@@ -155,3 +155,17 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Team Lab: local-only inputs and outputs
+/private/
+/local-data/
+/artifacts/
+**/*backup*.json
+**/*handoff*.md
+**/*HANDOFF*.md
+**/*engine52*.html
+**/*report*.json
+__pycache__/
+.venv/
+playwright-report/
+test-results/
