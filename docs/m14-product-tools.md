@@ -73,3 +73,20 @@ history, timeline, original JSON download, damage, input rejection,
 mobile width and page errors. Real private runtime E2E remains separate.
 
 The first browser run reached the history/timeline/download path but failed in a string-based Playwright wait under the actual restrictive CSP. Replaced those waits with locator assertions; no CSP relaxation or security bypass.
+
+## M14.5 — offensive and bulk Stat Point benchmarks
+
+The independent calculator now enumerates offensive investment 0..32
+and all HP/Def or HP/SpD pairs under an explicit available SP budget
+(0..66, each stat capped at 32). Nature is validated and uses the
+previously characterized Champions level-50 stat formula. The target
+is exact conditional cumulative KO or survival probability after
+one to three independent landed hits; comparisons use integer
+combination counts, not rounded display percentages. For bulk,
+max/current HP are recalculated from explicit base HP and chip;
+already-fainted candidates are skipped. Returns minimum total SP
+and the non-dominated qualifying allocations, or the best achievable
+chance if the target is impossible. No full-build legality claim.
+Seven public tests, including exhaustive small-budget frontier comparison,
+and new real-browser benchmark interactions. Actual damage kernel
+comparison remains pending.

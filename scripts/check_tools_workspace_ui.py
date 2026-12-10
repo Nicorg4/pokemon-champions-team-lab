@@ -40,6 +40,13 @@ def main():
                     page.fill('#damage-attack','0');page.click('#damage-calculate')
                     expect(page.locator('#damage-output')).to_contain_text('Invalid attack')
                     page.click('#damage-reset');assert page.locator('#damage-attack').input_value()=='123'
+                    page.locator('#benchmarks summary').click()
+                    page.fill('#benchmark-targetPercent','0');page.click('#benchmark-run')
+                    expect(page.locator('#benchmark-output')).to_contain_text('Inversión mínima')
+                    expect(page.locator('#benchmark-output')).to_contain_text('0 SP')
+                    page.select_option('#benchmark-kind','bulk');page.fill('#benchmark-budget','2');page.click('#benchmark-run')
+                    expect(page.locator('#benchmark-output')).to_contain_text('6 combinaciones evaluadas')
+                    expect(page.locator('#benchmark-output')).to_contain_text('0 total')
                     page.set_viewport_size({'width':390,'height':844})
                     assert page.evaluate('()=>document.documentElement.scrollWidth<=window.innerWidth')
                     assert not errors,errors

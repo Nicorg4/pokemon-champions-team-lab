@@ -7,6 +7,8 @@ const NATURE_EFFECTS = {
   Quiet:['SpA','Spe'],Quirky:[null,null],Rash:['SpA','SpD'],Relaxed:['Def','Spe'],Sassy:['SpD','Spe'],Serious:[null,null],Timid:['Spe','Atk']
 };
 
+export const battleNatures = Object.freeze(Object.keys(NATURE_EFFECTS));
+
 export function statPointEV(points) {
   return Math.min(OWN_STAT_ENGINE.evCap, Math.max(0, Math.round(Number(points) || 0) * OWN_STAT_ENGINE.pointToEV));
 }

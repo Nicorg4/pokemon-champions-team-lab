@@ -60,5 +60,48 @@ $('damage-reset').onclick=()=>{
  for(const [id,,value] of damageFields)damageNode(id).value=value;
  for(const [id] of damageMods)damageNode(id).value='';
  for(const [id] of damageFlags)damageNode(id).checked=false;
- $('damage-output').replaceChildren();
+ $('damage-output').replaceChildren();$('benchmark-output').replaceChildren();
+};
+
+const benchmarkFields=[
+ ['kind','Objetivo','offense',['offense','bulk']],['nature','Naturaleza','Hardy',['Adamant','Bashful','Bold','Brave','Calm','Careful','Docile','Gentle','Hardy','Hasty','Impish','Jolly','Lax','Lonely','Mild','Modest','Naive','Naughty','Quiet','Quirky','Rash','Relaxed','Sassy','Serious','Timid']],
+ ['hits','Golpes acertados',1,1,3],['targetPercent','Probabilidad objetivo (%)',100,0,100],
+ ['attackBase','Base Atk / SpA',100,1,255],['maxPoints','Máximo SP ofensivos',32,0,32],
+ ['hpBase','Base HP',100,1,255],['defenseBase','Base Def / SpD',100,1,255],
+ ['budget','SP disponibles para HP + defensa',32,0,66],['chip','HP ya perdidos',0,0,65534]
+];
+for(const [id,title,value,min,max] of benchmarkFields){
+ const label=element('label',title),input=element(Array.isArray(min)?'select':'input');input.id='benchmark-'+id;
+ if(Array.isArray(min))options(input,min.map(x=>({value:x,label:x==='offense'?'Ofensivo · KO':x==='bulk'?'Defensivo · supervivencia':x})));else{input.type='number';input.min=min;input.max=max;input.step=1;input.required=true;}
+ input.value=value;label.append(input);$('benchmark-inputs').append(label);
+}
+function updateBenchFields(){
+ const bulk=$('benchmark-kind').value==='bulk';
+ for(const id of ['attackBase','maxPoints'])$('benchmark-'+id).parentElement.hidden=bulk;
+ for(const id of ['hpBase','defenseBase','budget','chip'])$('benchmark-'+id).parentElement.hidden=!bulk;
+ $('benchmark-output').replaceChildren();
+}
+$('benchmark-kind').onchange=updateBenchFields;updateBenchFields();
+function renderBenchmark(result){
+ const root=$('benchmark-output');root.replaceChildren();
+ const format=r=>result.kind==='offense'?r.points+' SP · '+result.stat+' '+r.attack+' · KO '+r.probability.toFixed(2)+'%':r.hpPoints+' HP + '+r.defensePoints+' '+result.stat+' SP ('+r.total+' total) · supervivencia '+r.probability.toFixed(2)+'% · '+r.currentHP+'/'+r.maxHP+' HP · '+result.stat+' '+r.defense;
+ root.append(element('p',result.evaluated+' combinaciones evaluadas.'));
+ if(!result.minimum){
+  root.append(element('strong','No hay inversión que alcance el objetivo bajo estas condiciones.'));
+  if(result.bestAvailable)root.append(element('p','Mejor disponible: '+format(result.bestAvailable)));
+  return;
+ }
+ const top=element('div');top.className='top';top.append(element('strong','Inversión mínima'),element('p',format(result.minimum)),element('p','Daño: '+result.minimum.min+'–'+result.minimum.max+' HP'));root.append(top);
+ if(result.kind==='bulk'&&result.frontier.length>1){
+  root.append(element('h3','Alternativas no dominadas'));
+  for(const row of result.frontier)root.append(element('p',format(row)));
+ }
+}
+$('benchmark-run').onclick=async()=>{
+ const button=$('benchmark-run');button.disabled=true;
+ try{
+  const module=await import('/src/domain/damage-benchmarks.mjs'),read=id=>$('benchmark-'+id).value,num=id=>{const x=read(id);if(!/^\d+$/.test(x))throw Error('Ingresá un entero para '+id);return Number(x);};
+  const common={nature:read('nature'),hits:num('hits'),targetPercent:num('targetPercent')},input=readDamageForm();
+  renderBenchmark(read('kind')==='offense'?module.offenseBenchmark(input,{...common,attackBase:num('attackBase'),maxPoints:num('maxPoints')}):module.bulkBenchmark(input,{...common,hpBase:num('hpBase'),defenseBase:num('defenseBase'),budget:num('budget'),chip:num('chip')}));
+ }catch(e){$('benchmark-output').textContent=e.message;}finally{button.disabled=false;}
 };

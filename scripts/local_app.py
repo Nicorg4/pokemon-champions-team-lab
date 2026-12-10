@@ -16,7 +16,7 @@ from team_builder import Drafts, CATALOG, DETAILS, AUDIT, query, validate_reques
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'app'
-DOMAIN_ASSETS = frozenset(('/src/domain/resolved-damage.mjs','/src/domain/types.mjs','/src/domain/stats.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-projection.mjs','/src/engine/entry-state.mjs'))
+DOMAIN_ASSETS = frozenset(('/src/domain/resolved-damage.mjs','/src/domain/damage-benchmarks.mjs','/src/domain/types.mjs','/src/domain/stats.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-projection.mjs','/src/engine/entry-state.mjs'))
 
 
 class Application:
