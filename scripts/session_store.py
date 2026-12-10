@@ -36,8 +36,9 @@ class Journal:
         self.db = sqlite3.connect(self.path, timeout=5)
         self.db.execute('PRAGMA foreign_keys=ON')
         version = self.db.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (0, 1):
-            self.close(); raise ValueError('Unsupported journal schema')
+        tables={r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if version not in (0, 1) or tables-{'events'}:
+            self.close(); raise ValueError('Unsupported journal schema; use a separate file')
         with self.db:
             self.db.executescript('''
             CREATE TABLE IF NOT EXISTS events(
