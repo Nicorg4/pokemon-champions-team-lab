@@ -66,3 +66,18 @@ test('rocky helmet chip remains integer and wide guard blocks spread with one li
  r[1].moves=[wide,...r[1].moves.slice(0,3)];const y=board(o,r);mon(y,'r3').hp=0;
  const z=simulateTurn(y,[a('r4','wideguard',null,'wideguard'),a('o2','wave')],c);assert.equal(mon(z,'r4').hp,mon(y,'r4').hp);
 });
+
+test('Feint breaks side guards before partner damage but cannot bypass Psychic Terrain',()=>{
+ const o=roster().slice(0,2),r=roster().slice(2,4);
+ const hit=o[0].moves.find(m=>m.id==='hit'),feint={...hit,id:'feint',name:'Feint',power:30,priority:2,flags:[]};
+ o[0].moves=[feint];const guard=id=>({...r[0].moves.find(m=>m.id==='protect'),id,name:id,priority:3,target:'allySide'});
+ for(const id of ['quickguard','wideguard']){
+  r[0].moves=[guard(id)];const b=board(o,r);
+  const x=simulateTurn(b,[a('r3',id,null,id),a('o1','feint','r3'),a('o2','wave')],oracle());
+  assert.ok(x.trace.some(t=>t.type==='break-protection'));
+  assert.ok(x.trace.some(t=>t.type==='damage'&&t.from==='o2'&&t.to==='r3'));
+ }
+ r[0].ability='psychicsurge';const b=board(o,r);
+ const x=simulateTurn(b,[a('o1','feint','r3')],oracle());
+ assert.equal(mon(x,'r3').hp,mon(b,'r3').hp);assert.ok(!x.trace.some(t=>t.type==='break-protection'));
+});

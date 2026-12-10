@@ -79,3 +79,44 @@ compareCase('unaware defensive stage',fixture('lucario',1,{ability:'innerfocus',
 compareCase('grassy terrain attack modifier',fixture('rillaboom',1,{ability:'grassysurge',move:'woodhammer'}),fixture('blastoise',1,{ability:'torrent'}));
 compareCase('choice scarf speed',fixture('dragapult',1,{ability:'clearbody',item:'Choice Scarf',move:'shadowball'}),fixture('blastoise',1,{ability:'torrent'}));
 console.log(JSON.stringify({status:'PASS',secondarySimulator:true,statChecks,damageCases:rows.length,rollComparisons:rows.length*16,speedChecks:rows.length,rows,officialGameVerified:false}));
+
+const turns=[];
+function compareTurn(name,own,rival,targets){
+ const members=[...own,...rival],ids=members.map((m,i)=>(i<2?'o':'r')+m.member.slot);
+ const native=initializeBoard(own.map(x=>x.member),rival.map(x=>x.member));
+ const b=battle(own,rival);
+ try{
+  b.randomizer=damage=>Math.floor(damage*92/100);
+  const actions=members.map((m,i)=>({actor:ids[i],move:m.member.moves[0].id,kind:moveCapability(m.member.moves[0]).kind,target:targets[i]==null?null:ids[targets[i]]}));
+  const choices=members.map((m,i)=>'move '+m.member.moves[0].id+(targets[i]==null?'':' '+(targets[i]%2+1)));
+  const actual=simulateTurn(native,actions,createDamageOracle(),{rollMode:'mid'});
+  b.makeChoices(choices.slice(0,2).join(', '),choices.slice(2).join(', '));
+  for(const [i,p] of [...b.p1.active,...b.p2.active].entries()){
+   const a=actual.actors.find(a=>a.id===ids[i]);assert.equal(a.hp,p.hp,name+' HP '+a.id);
+   assert.equal(a.status??'',p.status,name+' status '+a.id);
+   for(const k of keys.slice(1))assert.equal(a.stages[k],p.boosts[k.toLowerCase()],name+' '+k+' '+a.id);
+  }
+  assert.equal(actual.field.ours.tailwind>0,!!b.p1.sideConditions.tailwind,name+' own Tailwind');
+  assert.equal(actual.field.rival.tailwind>0,!!b.p2.sideConditions.tailwind,name+' rival Tailwind');
+  assert.equal(actual.field.trickRoom>0,!!b.field.pseudoWeather.trickroom,name+' Trick Room');
+  turns.push({name,hp:actual.actors.map(a=>a.hp)});
+ }finally{b.destroy();}
+}
+compareTurn('Fake Out denies Tailwind',[
+ fixture('blastoise',1,{ability:'torrent',move:'fakeout'}),fixture('dragapult',2,{ability:'clearbody',move:'shadowball'})],[
+ fixture('pidgeot',1,{ability:'keeneye',move:'tailwind'}),fixture('charizard',2,{ability:'blaze'})],[2,3,null,null]);
+compareTurn('Feint opens Protect for ally',[
+ fixture('lucario',1,{ability:'innerfocus',move:'feint'}),fixture('dragapult',2,{ability:'clearbody',move:'shadowball'})],[
+ fixture('blastoise',1,{ability:'torrent'}),fixture('charizard',2,{ability:'blaze'})],[2,2,null,null]);
+compareTurn('Tailwind and setup resolve',[
+ fixture('pidgeot',1,{ability:'keeneye',move:'tailwind'}),fixture('lucario',2,{ability:'innerfocus',move:'swordsdance'})],[
+ fixture('blastoise',1,{ability:'torrent'}),fixture('charizard',2,{ability:'blaze'})],[null,null,null,null]);
+for(const guard of ['quickguard','wideguard']){
+ const candidates=catalog.species.filter(s=>!s.nonstandard&&!s.sourceBanned&&s.learnset.includes(guard)&&s.abilities.includes('innerfocus'));
+ assert.ok(candidates.length,guard+' fixture');
+ const g=candidates[0];
+ compareTurn('Feint removes '+guard,[
+  fixture('lucario',1,{ability:'innerfocus',move:'feint'}),fixture('dragapult',2,{ability:'clearbody',move:'shadowball'})],[
+  fixture(g.id,1,{ability:'innerfocus',move:guard}),fixture('blastoise',2,{ability:'torrent'})],[3,3,null,null]);
+}
+console.log(JSON.stringify({status:'PASS',deterministicTurnCases:turns.length,turns,officialGameVerified:false}));

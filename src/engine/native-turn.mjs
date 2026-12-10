@@ -212,7 +212,7 @@ function targetList(b,a,m,target){
 function priorityDenied(b,a,d,m){
  const p=priority(b,a,m);
  if(d.side===a.side||p<=0)return false;
- return b.field[d.side].quickguard||active(b,d.side).some(x=>PRIORITY_BLOCKERS.has(x.ability))||
+ return (b.field[d.side].quickguard&&!m.breaksProtect)||active(b,d.side).some(x=>PRIORITY_BLOCKERS.has(x.ability))||
  (b.field.terrain==='psychic'&&grounded(d))||(a.ability==='prankster'&&m.category==='Status'&&d.types.includes('Dark'));
 }
 function absorb(b,a,d,m){
@@ -277,10 +277,10 @@ function execute(b,action,oracle,rollMode){
  const targets=targetList(b,a,m,action.target),count=Math.max(1,targets.length);let total=0,hit=false;
  for(const d of targets){
   if(!live(d)||priorityDenied(b,a,d,m))continue;
-  if(m.breaksProtect)d.protect=false;
-  if(d.protect&&flags(m,'protect')||['allAdjacent','allAdjacentFoes'].includes(m.target)&&b.field[d.side].wideguard)continue;
+  if(!m.breaksProtect&&(d.protect&&flags(m,'protect')||['allAdjacent','allAdjacentFoes'].includes(m.target)&&b.field[d.side].wideguard))continue;
   const r=oracle.rolls(b,a,d,m,count);
   if(r.immune){absorb(b,a,d,m);event(b,'immune',{actor:d.id,move:m.id});continue;}
+  if(m.breaksProtect){d.protect=false;b.field[d.side].quickguard=false;b.field[d.side].wideguard=false;event(b,'break-protection',{actor:a.id,target:d.id});}
   const roll=rollMode==='stress'?(a.side==='ours'?r.min:r.max):r.mid;
   const damage=hurt(b,d,roll,{direct:true});total+=damage;hit=true;
   event(b,'damage',{from:a.id,to:d.id,move:m.id,amount:damage,hp:d.hp});
