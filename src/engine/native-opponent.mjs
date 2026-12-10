@@ -84,9 +84,12 @@ export function revealScenarios(preview,leadSlots){
  return {...preview,scenarios,coverage:{...preview.coverage,pairCount:1,scenarioCount:scenarios.length,revealedLead:[...leadSlots]}};
 }
 
-export function reserveScenarios(knowledge,names,leadSlots,{rivalDraft=null}={}){
- const preview=revealScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}),leadSlots);
+export function expandReserveScenarios(preview){
  const scenarios=preview.scenarios.flatMap(s=>combinations(s.reservePool,2).map(reserve=>({...s,id:s.id+'|reserve|'+pairId(reserve),reserve})));
  return {...preview,scenarios,coverage:{...preview.coverage,baseHypotheses:preview.scenarios.length,scenarioCount:scenarios.length,
   reservePairsPerHypothesis:6,limits:[...(preview.coverage.limits??[]),'All six rival reserve pairs for each selected lead hypothesis. No late Mega transition or probability of Bring 4.']}};
+}
+
+export function reserveScenarios(knowledge,names,leadSlots,{rivalDraft=null}={}){
+ return expandReserveScenarios(revealScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}),leadSlots));
 }
