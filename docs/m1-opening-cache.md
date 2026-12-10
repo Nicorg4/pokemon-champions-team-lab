@@ -25,6 +25,10 @@ Trusted Engine 52 I5b reference, local complete backup imported and execution hi
 
 All repeated control-mode scalar results were exactly equal. All 15 serialized recommendation rows and the Live T1 primary, alternative and cockpit actions were equal between control and candidate. Wall time decreased 55.9% in this single comparison; 73.4% of risk calls reused values. Both timings exceed the 8 s target. This is a single known team without execution history, not a full cold-start validation, statistical benchmark, tactical correctness check, or release gate. Instrumentation itself adds overhead. Do not compare directly with the M1.2 timing as if the environments and measurement methods were identical.
 
+## Second paired experiment (partial)
+
+Different known team, six-rival Trick Room-oriented preview, zero execution history, one quartet in base form. The first attempted input used unrecognized form aliases and stopped before analysis; after correction both runs completed. Control 2.98 s, candidate 2.54 s; 564 risk calls each, 418 repeated combinations, all scalar rechecks equal. Risk helper inclusive time 885.6 ms vs 261.1 ms. The serialized selected lead, runner-up pair and score, primary/alternative, opening audit and mode-risk data were equal; zero page errors. This is a one-quartet comparison only; no full Analyze or Live T1 for this case. Two known teams are not an unseen-team suite.
+
 ## Separate audit finding
 
 The legacy openingPairMemo caches a mutable result object before later tacticalPairScore wrappers. Some outer wrappers mutate score and notes on returned objects. That creates a plausible cache ownership/ordering risk. Static inspection supports the risk, not a demonstrated ranking defect in this run. Do not combine a fix for this with the scalar cache experiment. Characterize aliasing and order dependence, then use immutable values or copy-on-write with differential tests. Existing control/profile cache keys also deserve a field/evidence dependency audit before expanding reuse.
