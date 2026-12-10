@@ -21,6 +21,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: find src scripts tests -name '*.mjs' -exec node --check {} \;
+      - run: find src scripts tests -name '*.mjs' -print0 | xargs -0 -r -n1 node --check
       - run: python3 -m py_compile scripts/inspect_legacy.py
       - run: node --test tests/*.test.mjs
