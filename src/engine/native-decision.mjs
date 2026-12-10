@@ -459,5 +459,34 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
     'La apertura M19 se reevalúa contra el mismo conjunto de respuestas. Los planes candidatos son comunes a todas las hipótesis ocultas.',
     'No altera preview, journal ni Learning. Daño adverso condicionado a impactos, cobertura parcial de mecánicas.']};
  }
- return {analyze,adapt,adaptReserves,compareQuartets,adaptTwoTurn,challengeOpening};
+ function refineQuartet(bring,onProgress=()=>{}){
+  if(!analysis?.top)throw Error('Analyze before lead refinement');
+  if(!Array.isArray(bring)||bring.length!==4||new Set(bring).size!==4||bring.some(s=>!roster.some(m=>m.slot===s)))throw Error('Invalid quartet');
+  const fixed=analysis.ranking.find(r=>pairKey(r.bring)===pairKey(bring));
+  if(!fixed)throw Error('Quartet has no M16 finalist');
+  const four=roster.filter(m=>bring.includes(m.slot)),hypotheses=expandReserveScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}));
+  const groups=groupScenarios(hypotheses),localOracle=createDamageOracle(),localMetrics={branches:0};
+  // Identical bounds and scoring to M20. Threat reuse was compared
+  // against the control with exact semantic parity; no pruning by score.
+  const settings={ownPlans:6,rivalPlans:4,groupPlans:6};
+  const modes=combinations(four,2).flatMap(lead=>[null,...lead.filter(m=>m.mega).map(m=>m.slot)].map(mega=>({lead,mega})));
+  const rows=[],excluded=[];
+  for(const [i,m] of modes.entries()){
+   const reserve=four.filter(x=>!m.lead.includes(x));
+   const r=evaluateLead(m.lead,m.mega,groups,localOracle,settings,localMetrics,reserve,true);
+   if(r)rows.push({...r,bring:four.map(x=>x.slot),reserve:reserve.map(x=>x.slot),score:r.mean});
+   else excluded.push({lead:m.lead.map(x=>x.slot),mega:m.mega,reason:'no-supported-plan'});
+   onProgress({completed:i+1,total:modes.length,branches:localMetrics.branches});
+  }
+  rows.sort(compareLead);
+  const base=rows.find(r=>pairKey(r.lead)===pairKey(fixed.lead)&&r.mega===fixed.mega)??null;
+  return {revision:'native-reserve-lead-refinement-v1',status:rows.length?'experimental-partial':'no-supported-plan',
+   bring:four.map(m=>m.slot),scope:{...hypotheses.coverage,settings,leadPairs:6,modesAttempted:modes.length,modesRanked:rows.length,probabilities:null},
+   baseline:base?{...base,reads:undefined}:null,top:rows[0]??null,ranking:rows.map(({reads,...r},i)=>({...r,rank:i+1})),excluded,
+   metrics:{...localMetrics,damage:localOracle.metrics()},
+   warnings:['Refinamiento de un cuarteto explícito; se evalúan sus seis leads y sus Megas iniciales. No optimiza globalmente los quince cuartetos.',
+    'Mismos límites y función de valor M20; las reservas rivales son hipótesis, no evidencia revelada. No cambia el ranking M16 ni el journal.',
+    'Usar esta selección para jugar no demuestra superioridad competitiva; el feedback de M16 debe seguir atribuido a su recomendación real.']};
+ }
+ return {analyze,adapt,adaptReserves,compareQuartets,adaptTwoTurn,challengeOpening,refineQuartet};
 }

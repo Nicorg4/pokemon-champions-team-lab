@@ -41,3 +41,22 @@ test('conditional T2 does not rerank T1 or inject future evidence into preview',
  assert.ok(!Object.hasOwn(b.read.best,'resolvedWorstBoard'));assert.equal(JSON.stringify(p),before);
 });
 
+
+test('refine all six lead pairs and own Mega modes for one quartet, without changing preview',()=>{
+ const {catalog,draft}=tacticalFixture();draft.members[0].item='Stone';draft.members[0].megaForm='Unit 0 Mega';draft.members[0].megaAbility='Mega';
+ const k=createNativeCatalog(catalog),names=draft.members.map(m=>m.name);
+ const d=createNativeDecision(k,draft,names,{rivalDraft:draft,settings:{ownPlans:2,rivalPlans:2,groupPlans:2}});
+ assert.throws(()=>d.refineQuartet([1,2,3,4]),/Analyze/);
+ const p=d.analyze(),before=JSON.stringify(p),q=d.compareQuartets(()=>{},{optimize:true}),progress=[];
+ const r=d.refineQuartet([1,2,3,4],x=>progress.push(x));
+ assert.equal(r.scope.leadPairs,6);assert.equal(r.scope.modesAttempted,9);
+ assert.equal(progress.length,9);assert.equal(r.ranking.length+r.excluded.length,9);
+ assert.equal(r.scope.scenarioCount,q.scope.scenarioCount);assert.equal(r.scope.probabilities,null);
+ assert.deepEqual(r.bring,[1,2,3,4]);
+ assert.ok(r.ranking.some(x=>x.mega===1));assert.ok(r.ranking.every(x=>x.mega===null||x.lead.includes(x.mega)));
+ const fixed=q.ranking.find(x=>JSON.stringify(x.bring)===JSON.stringify(r.bring));
+ for(const f of ['coverage','lowerQuartile','mean','worst','mega'])assert.equal(r.baseline[f],fixed[f]);
+ assert.deepEqual(r.baseline.lead,fixed.lead);assert.ok(r.top.coverage>=r.baseline.coverage);
+ assert.equal(JSON.stringify(p),before);
+ assert.throws(()=>d.refineQuartet([1,1,3,4]),/Invalid quartet/);
+});

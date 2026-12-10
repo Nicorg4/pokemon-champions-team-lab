@@ -90,3 +90,13 @@ assert.equal(challenge.holdout.selectionUsed,false);
 assert.ok(challenge.holdout.sampled>0);
 console.log(JSON.stringify({status:'PASS',openingResponseHoldout:true,sampled:challenge.holdout.sampled,available:challenge.holdout.available,
  hypotheses:challenge.holdout.hypotheses,delta:challenge.holdout.delta,branches:challenge.holdout.branches,selectionUsed:false,independentGameEvidence:false}));
+
+const refineStart=performance.now(),refined=d.refineQuartet(quartets.top.bring),refineMs=performance.now()-refineStart;
+assert.equal(refined.scope.leadPairs,6);assert.equal(refined.scope.modesAttempted,6);
+assert.equal(refined.ranking.length+refined.excluded.length,6);
+assert.ok(refined.baseline&&refined.top);assert.deepEqual(refined.bring,quartets.top.bring);
+for(const k of ['coverage','lowerQuartile','mean','worst'])assert.equal(refined.baseline[k],quartets.top[k]);
+assert.equal(JSON.stringify(result),previewBefore);assert.ok(refineMs<90000);
+console.log(JSON.stringify({status:'PASS',reserveLeadRefinement:true,bring:refined.bring,baselineLead:refined.baseline.lead,
+ refinedLead:refined.top.lead,baselineLowerQuartile:refined.baseline.lowerQuartile,refinedLowerQuartile:refined.top.lowerQuartile,
+ modes:refined.scope.modesAttempted,branches:refined.metrics.branches,elapsedMs:Math.round(refineMs),semanticParityVerified:false}));
