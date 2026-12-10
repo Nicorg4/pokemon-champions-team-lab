@@ -1,0 +1,77 @@
+import json
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
+from native_journal import NativeJournal,REVISION,SOURCE_REVISION
+
+SHA='a'*64
+
+def fixture(name='Example',season='M-9'):
+    top={'bring':[1,2,3,4],'lead':[1,2],'mega':None}
+    return {'input':{'catalogSha256':SHA,'draft':{'name':name,'members':[{'name':str(i)} for i in range(6)]},
+                     'rivals':['a','b','c','d','e','f'],'season':season,'regulation':'M-D'},
+            'preview':{'revision':REVISION,'sourceRevision':SOURCE_REVISION,'scope':{'probabilities':None},'status':'experimental-partial','top':top,'ranking':[top]}}
+
+def revealed(sid,**overrides):
+    return {'id':sid,'live':{'revision':REVISION,'status':'experimental-partial','bring':[1,2,3,4],'lead':[1,2],'mega':None,
+                            'reveal':[3,4],'read':{'best':{'actions':[]},'alternative':None},**overrides}}
+
+def feedback(sid,**overrides):
+    return {'id':sid,'selection':'yes','lead':'yes','turn':'no','plan':'primary','adherence':'yes','result':'win',**overrides}
+
+class NativeJournalTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.path=Path(self.tmp.name)/'private'/'native.sqlite3'
+        self.j=NativeJournal(self.path,SHA);self.addCleanup(self.j.close)
+    def test_append_only_order_and_integrity(self):
+        p=self.j.preview(fixture());sid=p['session']
+        with self.assertRaises(ValueError):self.j.feedback(feedback(sid))
+        r=self.j.reveal(revealed(sid));f=self.j.feedback(feedback(sid))
+        self.assertEqual(r['previous'],p['sha256']);self.assertEqual(f['previous'],r['sha256'])
+        self.assertEqual(self.j.read(sid)['preview'],p)
+        self.assertEqual(self.j.detail({'id':sid})['events']['feedback'],f)
+        self.assertEqual(self.j.history()[0]['phase'],'feedback')
+        with self.assertRaises(ValueError):self.j.reveal(revealed(sid))
+        with self.assertRaises(ValueError):self.j.feedback(feedback(sid))
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.j.db:self.j.db.execute("UPDATE native_events SET body='{}'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.j.db:self.j.db.execute("DELETE FROM native_events")
+    def test_feedback_cutoff_and_attribution_are_separate(self):
+        early=self.j.preview(fixture())['session'];self.j.reveal(revealed(early));self.j.feedback(feedback(early))
+        own=self.j.preview(fixture())['session'];self.j.reveal(revealed(own,bring=[1,2,3,5]));self.j.feedback(feedback(own,plan='own'))
+        other=self.j.preview(fixture(season='M-8'))['session'];self.j.reveal(revealed(other));self.j.feedback(feedback(other))
+        late=self.j.preview(fixture())['session']
+        cutoff=self.j.preview(fixture())['session']
+        self.j.reveal(revealed(late));self.j.feedback(feedback(late))
+        report=self.j.evidence({'id':cutoff})
+        self.assertEqual(report['sample'],2)
+        self.assertEqual(report['feedback']['selection'],{'yes':1,'no':0,'unknown':0,'notAttributed':1})
+        self.assertEqual(report['feedback']['lead']['notAttributed'],1)
+        self.assertEqual(report['feedback']['turn']['no'],1)
+        self.assertEqual(report['feedback']['turn']['notAttributed'],1)
+        self.assertEqual(report['resultSecondary']['win'],2)
+        self.assertFalse(report['rankingActive'])
+    def test_reject_invalid_catalog_selection_and_plan(self):
+        p=fixture();p['input']['catalogSha256']='b'*64
+        with self.assertRaises(ValueError):self.j.preview(p)
+        sid=self.j.preview(fixture())['session']
+        with self.assertRaises(ValueError):self.j.reveal(revealed(sid,lead=[1,6]))
+        self.j.reveal(revealed(sid))
+        with self.assertRaises(ValueError):self.j.feedback(feedback(sid,plan='alternative'))
+    def test_reopen_preserves_events_and_separate_store(self):
+        sid=self.j.preview(fixture())['session']
+        other=NativeJournal(self.path,SHA)
+        try:self.assertEqual(other.read(sid),self.j.read(sid))
+        finally:other.close()
+    def test_tampering_detected_even_after_external_trigger_removal(self):
+        sid=self.j.preview(fixture())['session']
+        with self.j.db:
+            self.j.db.execute('DROP TRIGGER native_no_update')
+            self.j.db.execute("UPDATE native_events SET body='{}'")
+        with self.assertRaises(RuntimeError):self.j.read(sid)
+if __name__=='__main__':unittest.main()

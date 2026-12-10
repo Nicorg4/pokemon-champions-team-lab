@@ -8,9 +8,19 @@ from local_app import Server
 from product_data import history_page,history_detail,backup_export
 from native_catalog import load_catalog
 from native_legacy_bridge import legacy_team_choices,legacy_draft
+from native_journal import NativeJournal
 
 class DataWorkspace:
-    def __init__(self,raw,catalog=None):
+    def __init__(self,raw,catalog=None,journal=None):
+        self.journal=journal
+        if journal is not None:
+            if catalog is None or journal.catalog_sha!=catalog['sha256']:raise ValueError('Journal requires the loaded catalog')
+            self.native_journal_preview=journal.preview
+            self.native_journal_reveal=journal.reveal
+            self.native_journal_feedback=journal.feedback
+            self.native_journal_history=journal.history
+            self.native_journal_detail=journal.detail
+            self.native_journal_evidence=journal.evidence
         self.native=catalog
         if catalog is not None:
             self.native_catalog=lambda: self.native
@@ -19,9 +29,10 @@ class DataWorkspace:
         self.meta=manifest(raw) if raw is not None else None
         self.data=json.loads(raw) if raw is not None else None
     def expire(self):pass
-    def close(self):pass
+    def close(self):
+        if self.journal:self.journal.close()
     def state(self):
-        return {'dataOnly':True,'nativeCatalog':self.native is not None,'backup':self.meta,'teams':[],'history':[],'current':None,'expired':False}
+        return {'dataOnly':True,'nativeCatalog':self.native is not None,'nativeJournal':self.journal is not None,'backup':self.meta,'teams':[],'history':[],'current':None,'expired':False}
     def legacy_history(self,value):
         if self.data is None:raise ValueError('No backup loaded')
         return history_page(self.data,value)
@@ -33,13 +44,16 @@ class DataWorkspace:
         return backup_export(self.data,self.data,value)
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('backup',type=Path,nargs='?');p.add_argument('--port',type=int,default=8765);p.add_argument('--catalog',type=Path);p.add_argument('--catalog-sha256');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('backup',type=Path,nargs='?');p.add_argument('--port',type=int,default=8765);p.add_argument('--catalog',type=Path);p.add_argument('--catalog-sha256');p.add_argument('--native-journal',type=Path);a=p.parse_args()
     if bool(a.catalog)!=bool(a.catalog_sha256):p.error('Supply both --catalog and --catalog-sha256')
     catalog=load_catalog(a.catalog,a.catalog_sha256) if a.catalog else None
+    if a.native_journal and catalog is None:p.error('Native journal requires --catalog')
     if a.backup is not None and a.backup.stat().st_size>MAX_BYTES:raise ValueError('Backup too large')
     def stop(*_):raise KeyboardInterrupt
     signal.signal(signal.SIGINT,stop);signal.signal(signal.SIGTERM,stop)
-    with Server(DataWorkspace(a.backup.read_bytes() if a.backup is not None else None,catalog),a.port) as server:
+    raw=a.backup.read_bytes() if a.backup is not None else None
+    journal=NativeJournal(a.native_journal,catalog['sha256']) if a.native_journal else None
+    with Server(DataWorkspace(raw,catalog,journal),a.port) as server:
         print(server.origin,flush=True)
         try:server.serve_forever()
         except KeyboardInterrupt:pass

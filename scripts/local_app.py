@@ -192,6 +192,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in DOMAIN_ASSETS:
                 return self.send(200,(ROOT/self.path[1:]).read_text(encoding='utf-8'),'text/javascript; charset=utf-8')
             if self.path=='/api/state':return self.send(200,self.server.app.state())
+            if self.path=='/api/native/journal' and callable(getattr(self.server.app,'native_journal_history',None)):return self.send(200,self.server.app.native_journal_history())
             if self.path=='/api/native/teams' and callable(getattr(self.server.app,'native_teams',None)):return self.send(200,self.server.app.native_teams())
             if self.path=='/api/native/catalog' and callable(getattr(self.server.app,'native_catalog',None)):return self.send(200,self.server.app.native_catalog())
             if self.path=='/api/catalog' and callable(getattr(self.server.app,'catalog',None)):return self.send(200,self.server.app.catalog())
@@ -199,13 +200,14 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:return self.send(500,{'error':'Local operation failed'})
     def do_POST(self):
         if not self.authorized(True):return self.send(403,{'error':'Forbidden'})
-        actions={'/api/native/clone':'native_clone','/api/analyze':'analyze','/api/complete':'complete','/api/abandon':'abandon','/api/feedback':'feedback','/api/select':'select','/api/builder/source':'builder_source','/api/builder/options':'builder_options','/api/builder/audit':'builder_audit','/api/builder/save':'builder_save','/api/data/history':'legacy_history','/api/data/detail':'legacy_detail','/api/data/backup':'export_backup','/api/data/session':'export_session'}
+        actions={'/api/native/journal/preview':'native_journal_preview','/api/native/journal/reveal':'native_journal_reveal','/api/native/journal/feedback':'native_journal_feedback','/api/native/journal/detail':'native_journal_detail','/api/native/journal/evidence':'native_journal_evidence','/api/native/clone':'native_clone','/api/analyze':'analyze','/api/complete':'complete','/api/abandon':'abandon','/api/feedback':'feedback','/api/select':'select','/api/builder/source':'builder_source','/api/builder/options':'builder_options','/api/builder/audit':'builder_audit','/api/builder/save':'builder_save','/api/data/history':'legacy_history','/api/data/detail':'legacy_detail','/api/data/backup':'export_backup','/api/data/session':'export_session'}
         if self.path not in actions:return self.send(404,{'error':'Not found'})
         operation=getattr(self.server.app,actions[self.path],None)
         if not callable(operation):return self.send(404,{'error':'Operation not available in this workspace'})
         try:
             n=int(self.headers.get('Content-Length','0'))
-            if not 0<n<=16384 or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('Transfer-Encoding'):return self.send(400,{'error':'Invalid request body'})
+            maximum=4*1024*1024 if self.path in ('/api/native/journal/preview','/api/native/journal/reveal') else 16384
+            if not 0<n<=maximum or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('Transfer-Encoding'):return self.send(400,{'error':'Invalid request body'})
             value=json.loads(self.rfile.read(n))
             if not isinstance(value,dict):raise ValueError('Expected object')
             result=operation(value)

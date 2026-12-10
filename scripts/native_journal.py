@@ -1,0 +1,183 @@
+"""Append-only native decision journal, separate from legacy data and ranking.
+
+Client-reported decisions, not a signed or independently recomputed engine
+record. Availability comes from the local server, not client timestamps.
+"""
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import threading
+import uuid
+from datetime import datetime,timezone
+from pathlib import Path
+
+MAX_EVENT_BYTES=4*1024*1024
+REVISION='native-decision-m16-v1'
+SOURCE_REVISION='dd7a835cdc34cc02cbbfbc5c2e5dd6e21179ed24'
+HEX=re.compile(r'[0-9a-f]{64}')
+SID=re.compile(r'[0-9a-f]{32}')
+
+def encode(value):
+    return json.dumps(value,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')
+
+def digest(value):return hashlib.sha256(encode(value)).hexdigest()
+def now():return datetime.now(timezone.utc).isoformat(timespec='microseconds')
+def slots(value,n):
+    return isinstance(value,list) and len(value)==n and all(type(x) is int and 1<=x<=6 for x in value) and len(set(value))==n
+
+def selection(value):
+    return (isinstance(value,dict) and slots(value.get('bring'),4) and slots(value.get('lead'),2)
+            and set(value['lead'])<=set(value['bring']) and
+            (value.get('mega') is None or type(value.get('mega')) is int and value['mega'] in value['lead']))
+
+def preview_body(value,catalog_sha):
+    if not isinstance(value,dict) or set(value)!={'input','preview'}:raise ValueError('Expected preview-only body')
+    i,p=value['input'],value['preview']
+    if not isinstance(i,dict) or not isinstance(p,dict) or i.get('catalogSha256')!=catalog_sha or p.get('revision')!=REVISION or p.get('sourceRevision')!=SOURCE_REVISION:
+        raise ValueError('Catalog or revision mismatch')
+    draft=i.get('draft')
+    if not isinstance(draft,dict) or not isinstance(draft.get('name'),str) or not isinstance(draft.get('members'),list) or len(draft['members'])!=6 or any(not isinstance(m,dict) for m in draft['members']):
+        raise ValueError('Invalid draft')
+    if not isinstance(i.get('rivals'),list) or len(i['rivals'])!=6 or any(not isinstance(x,str) or not x or len(x)>100 for x in i['rivals']) or len(set(i['rivals']))!=6:
+        raise ValueError('Invalid rivals')
+    if not isinstance(i.get('season'),str) or not i['season'].strip() or len(i['season'])>40 or i.get('regulation')!='M-D':
+        raise ValueError('Explicit season and regulation required')
+    if not isinstance(p.get('scope'),dict) or p['scope'].get('probabilities','missing') is not None or p.get('status')!='experimental-partial' or not selection(p.get('top')):
+        raise ValueError('Expected successful experimental preview')
+    rows=p.get('ranking')
+    if not isinstance(rows,list) or not 1<=len(rows)<=15 or any(not selection(r) for r in rows):
+        raise ValueError('Invalid ranking')
+    if any(p['top'][k]!=rows[0][k] for k in ('bring','lead','mega')):raise ValueError('Top selection differs from ranking')
+    return value
+
+def reveal_body(value):
+    if not isinstance(value,dict) or set(value)!={'id','live'} or not isinstance(value['live'],dict):raise ValueError('Expected reveal body')
+    r=value['live']
+    if r.get('revision')!=REVISION or not selection(r) or not slots(r.get('reveal'),2) or not isinstance(r.get('read'),dict) or r.get('status') not in ('experimental-partial','no-supported-plan'):
+        raise ValueError('Invalid live snapshot')
+    if r['status']=='experimental-partial' and not isinstance(r['read'].get('best'),dict):raise ValueError('Missing principal plan')
+    return r
+
+def feedback_body(value,reveal):
+    fields={'id','selection','lead','turn','plan','adherence','result'}
+    if not isinstance(value,dict) or set(value)!=fields:raise ValueError('Expected explicit feedback fields')
+    for k in ('selection','lead','turn'):
+        if value[k] not in ('yes','no','unknown'):raise ValueError('Invalid worked label')
+    if value['plan'] not in ('primary','alternative','own','unknown') or value['adherence'] not in ('yes','no','unknown') or value['result'] not in ('win','loss','unknown'):
+        raise ValueError('Invalid execution evidence')
+    if value['plan'] in ('primary','alternative'):
+        plan_key='best' if value['plan']=='primary' else 'alternative'
+        if not isinstance(reveal['read'].get(plan_key),dict):raise ValueError('Selected plan was not present')
+    return {k:value[k] for k in fields-{'id'}}
+
+class NativeJournal:
+    def __init__(self,path,catalog_sha):
+        if not isinstance(catalog_sha,str) or not HEX.fullmatch(catalog_sha):raise ValueError('Expected catalog fingerprint')
+        self.catalog_sha=catalog_sha
+        self.path=Path(path).resolve()
+        if 'private' not in self.path.parts or self.path.suffix!='.sqlite3':raise ValueError('Use a private .sqlite3 journal')
+        self.path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        fd=os.open(self.path,os.O_CREAT|os.O_RDWR,0o600);os.close(fd)
+        if self.path.stat().st_mode & 0o077:raise PermissionError('Native journal must be private')
+        self.lock=threading.RLock()
+        self.db=sqlite3.connect(self.path,timeout=5,check_same_thread=False)
+        self.db.row_factory=sqlite3.Row
+        version=self.db.execute('PRAGMA user_version').fetchone()[0]
+        tables={r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if version not in (0,1) or tables-{'native_events'} or version==0 and tables:
+            self.close();raise ValueError('Use a separate native journal')
+        with self.db:
+            self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS native_events(session TEXT NOT NULL, phase TEXT NOT NULL, available_at TEXT NOT NULL,
+                previous TEXT, sha256 TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(session,phase),
+                CHECK(phase IN ('preview','reveal','feedback')));
+            CREATE TRIGGER IF NOT EXISTS native_no_update BEFORE UPDATE ON native_events BEGIN SELECT RAISE(ABORT,'append-only'); END;
+            CREATE TRIGGER IF NOT EXISTS native_no_delete BEFORE DELETE ON native_events BEGIN SELECT RAISE(ABORT,'append-only'); END;
+            PRAGMA user_version=1;
+            """)
+    def close(self):
+        with self.lock:self.db.close()
+    def _read(self,sid):
+        if not isinstance(sid,str) or not SID.fullmatch(sid):raise ValueError('Invalid native session')
+        records=self.db.execute("SELECT * FROM native_events WHERE session=? ORDER BY CASE phase WHEN 'preview' THEN 0 WHEN 'reveal' THEN 1 ELSE 2 END",(sid,)).fetchall()
+        events={};previous=None;at=None
+        for row in records:
+            body=json.loads(row['body'])
+            envelope={'session':sid,'phase':row['phase'],'availableAt':row['available_at'],'previous':row['previous'],'body':body}
+            if row['previous']!=previous or digest(envelope)!=row['sha256'] or at is not None and row['available_at']<at:
+                raise RuntimeError('Native journal integrity failure')
+            if row['phase']!='preview' and 'preview' not in events or row['phase']=='feedback' and 'reveal' not in events:
+                raise RuntimeError('Native journal phase sequence failure')
+            events[row['phase']]={**envelope,'sha256':row['sha256']}
+            previous=row['sha256'];at=row['available_at']
+        return events
+    def read(self,sid):
+        with self.lock:return self._read(sid)
+    def _append(self,sid,phase,body,previous):
+        raw=encode(body)
+        if len(raw)>MAX_EVENT_BYTES:raise ValueError('Native event too large')
+        stamp=now()
+        if previous and stamp<previous['availableAt']:raise ValueError('Server clock moved backwards')
+        env={'session':sid,'phase':phase,'availableAt':stamp,'previous':previous['sha256'] if previous else None,'body':body}
+        sha=digest(env)
+        self.db.execute('INSERT INTO native_events VALUES(?,?,?,?,?,?)',(sid,phase,stamp,env['previous'],sha,raw.decode('utf-8')))
+        return {**env,'sha256':sha}
+    def preview(self,value):
+        body=preview_body(value,self.catalog_sha)
+        with self.lock,self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            return self._append(uuid.uuid4().hex,'preview',body,None)
+    def reveal(self,value):
+        body=reveal_body(value);sid=value['id']
+        with self.lock,self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            events=self._read(sid)
+            if 'preview' not in events or 'reveal' in events:raise ValueError('Reveal requires one earlier preview')
+            if events['preview']['body']['input']['catalogSha256']!=self.catalog_sha:raise ValueError('Catalog changed')
+            return self._append(sid,'reveal',body,events['preview'])
+    def feedback(self,value):
+        sid=value.get('id')
+        with self.lock,self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            events=self._read(sid)
+            if 'reveal' not in events or 'feedback' in events:raise ValueError('Feedback requires one recorded reveal')
+            body=feedback_body(value,events['reveal']['body'])
+            return self._append(sid,'feedback',body,events['reveal'])
+    def history(self):
+        with self.lock:
+            ids=self.db.execute("SELECT session FROM native_events WHERE phase='preview' ORDER BY available_at DESC,session LIMIT 50").fetchall()
+            out=[]
+            for (sid,) in ids:
+                e=self._read(sid);p=e['preview']
+                out.append({'id':sid,'availableAt':p['availableAt'],'team':p['body']['input']['draft']['name'],
+                            'season':p['body']['input']['season'],'phase':'feedback' if 'feedback' in e else 'reveal' if 'reveal' in e else 'preview'})
+            return out
+    def detail(self,value):
+        if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected session id')
+        events=self.read(value['id'])
+        if not events:raise ValueError('Unknown native session')
+        return {'format':'team-lab-native-journal-v1','events':events,'clientReported':True}
+    def evidence(self,value):
+        # A preview is the trusted server-time cutoff and exact team/catalog
+        # context. No outcome from that preview or a later event can leak in.
+        if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected preview id')
+        with self.lock:
+            target=self._read(value['id'])
+            if not target:raise ValueError('Unknown preview')
+            context=target['preview'];i=context['body']['input'];fingerprint=digest(i['draft']['members'])
+            counts={k:{'yes':0,'no':0,'unknown':0,'notAttributed':0} for k in ('selection','lead','turn')}
+            results={k:0 for k in ('win','loss','unknown')}
+            considered=0
+            ids=self.db.execute("SELECT session FROM native_events WHERE phase='feedback' AND available_at<?",(context['availableAt'],)).fetchall()
+            for (sid,) in ids:
+                events=self._read(sid);p=events['preview']['body'];j=p['input']
+                if j['catalogSha256']!=i['catalogSha256'] or j['season']!=i['season'] or j['regulation']!=i['regulation'] or digest(j['draft']['members'])!=fingerprint:continue
+                f=events['feedback']['body'];r=events['reveal']['body'];top=p['preview']['top'];considered+=1;results[f['result']]+=1
+                eligible={'selection':set(r['bring'])==set(top['bring']),
+                          'lead':set(r['bring'])==set(top['bring']) and set(r['lead'])==set(top['lead']) and r.get('mega')==top.get('mega'),
+                          'turn':f['plan'] in ('primary','alternative') and f['adherence']=='yes'}
+                for k in counts:counts[k][f[k] if eligible[k] else 'notAttributed']+=1
+            return {'scope':'exact-build-prior-feedback-only','cutoff':context['availableAt'],'sample':considered,
+                    'feedback':counts,'resultSecondary':results,'rankingActive':False,'clientReported':True}
