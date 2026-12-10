@@ -93,11 +93,11 @@ function challengeScore(p,contexts,oracle,metrics,capture=false){
  }
  return values.length?{key:planKey(p),plan:p,actions:planLabel(p,contexts[0].board),worst:worstCase.value.score,mean:mean(values),branches:values.length,worstCase,...(capture?{resolved}:{})}:null;
 }
-export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baselinePlans=8,baselineGroupPlans=12,baselineRivalPlans=6,holdoutLimit=16,diagnostics=false,keyMode='object'}={}){
+export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baselinePlans=8,baselineGroupPlans=12,baselineRivalPlans=6,holdoutLimit=16,diagnostics=false,keyMode='object',pressureMode='actions'}={}){
  for(const n of [ownPlans,rivalPlans,baselinePlans,baselineGroupPlans,baselineRivalPlans])if(!limit(n,2,48))throw Error('Invalid challenge search bound');
  if(!limit(holdoutLimit,0,48))throw Error('Invalid holdout bound');
  if(!Array.isArray(boards)||!boards.length||boards.length>96)throw Error('Expected bounded resolved hypotheses');
- const oracle=createDamageOracle({keyMode}),metrics={branches:0},excluded=[],contexts=[];
+ const oracle=createDamageOracle({keyMode,pressureMode}),metrics={branches:0},excluded=[],contexts=[];
  for(const {id,board} of boards){
   if(!board){excluded.push({id,reason:'unresolved-board'});continue;}
   const base=boundedPlans(board,'ours',oracle,baselinePlans,true),baseRival=boundedPlans(board,'rival',oracle,baselineRivalPlans,true);
@@ -327,8 +327,8 @@ const warningList=Object.freeze([
  'No simula cambios/pivots, reemplazos, turnos completos T2+, todos los efectos ni todos los órdenes de entrada. Cobertura parcial de habilidades/items.',
  'El ranking no está calibrado contra partidas reales. No es un reemplazo certificado del motor HTML.'
 ]);
-export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,settings={},keyMode='object'}={}){
- const newOracle=()=>createDamageOracle({keyMode});
+export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,settings={},keyMode='object',pressureMode='actions'}={}){
+ const newOracle=()=>createDamageOracle({keyMode,pressureMode});
  const roster=knowledge.decisionRoster(draft),preview=opponentScenarios(knowledge,names,{rivalDraft}),bounds=normalizeSettings(settings);
  const groups=groupScenarios(preview),oracle=newOracle(),metrics={branches:0};
  let analysis=null;const reservePreviews=new Map();
@@ -466,7 +466,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   const own=lead.map(s=>roster.find(m=>m.slot===s)),reserve=selected.filter(s=>!lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
   const h=reserveScenarios(knowledge,names,revealedLead,{rivalDraft});
   const boards=h.scenarios.map(s=>({id:s.id,board:initializeBoard(own,s.pair,mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve})}));
-  const comparison=compareResolvedOpenings(boards,{...options,keyMode});
+  const comparison=compareResolvedOpenings(boards,{...options,keyMode,pressureMode});
   return {revision:'native-opening-challenge-v1',bring:[...selected],lead:[...lead],mega,reveal:[...revealedLead],...comparison,
    warnings:['Comparación de búsqueda sobre las mismas hipótesis y respuestas rivales ampliadas. El holdout interno no selecciona el plan ni es evidencia de juego independiente.',
     'La apertura M19 se reevalúa contra el mismo conjunto de respuestas. Los planes candidatos son comunes a todas las hipótesis ocultas.',

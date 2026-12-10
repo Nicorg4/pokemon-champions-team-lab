@@ -125,3 +125,10 @@ console.log(JSON.stringify({status:'PASS',compactKeyParity:true,controlAnalyzeMs
  controlLiveMs:Math.round(unifiedLiveMs),compactLiveMs:Math.round(compactLiveMs),branches:compact.metrics.branches,
  performanceGoal8s:compactMs<8000}));
 
+
+const directStart=performance.now(),directSession=createNativeDecision(knowledge,draft,preview,{keyMode:'compact',pressureMode:'direct'}),direct=directSession.analyzeUnified(),directMs=performance.now()-directStart;
+assert.deepEqual(direct,compact);
+const directLiveStart=performance.now(),directLive=directSession.adaptUnified([1,2]),directLiveMs=performance.now()-directLiveStart;
+assert.deepEqual(directLive,compactLive);
+console.log(JSON.stringify({status:'PASS',directPressureParity:true,controlAnalyzeMs:Math.round(compactMs),directAnalyzeMs:Math.round(directMs),
+ controlLiveMs:Math.round(compactLiveMs),directLiveMs:Math.round(directLiveMs),branches:direct.metrics.branches,performanceGoal8s:directMs<8000}));

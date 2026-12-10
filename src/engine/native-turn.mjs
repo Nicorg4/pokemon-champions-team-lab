@@ -216,7 +216,8 @@ function powerModifiers(b,a,d,m){
  if(a.help)mods.push(BOOST);
  return mods;
 }
-export function createDamageOracle({maxEntries=24000,keyMode='object'}={}){
+export function createDamageOracle({maxEntries=24000,keyMode='object',pressureMode='actions'}={}){
+ if(!['actions','direct'].includes(pressureMode))throw Error('Unknown pressure mode');
  if(!['object','compact'].includes(keyMode))throw Error('Unknown damage key mode');
  const cache=new Map();let calls=0,hits=0;
  function rolls(b,a,d,m,count){
@@ -251,7 +252,7 @@ export function createDamageOracle({maxEntries=24000,keyMode='object'}={}){
   const r=resolvedDamageRolls(input);const v=Object.freeze({min:r.min,max:r.max,mid:r.rolls[7],all:Object.freeze([...r.rolls]),immune:r.immune});
   if(cache.size>=maxEntries)cache.clear();cache.set(key,v);return v;
  }
- return {rolls,metrics:()=>({calls,hits,size:cache.size})};
+ return {rolls,pressureMode,metrics:()=>({calls,hits,size:cache.size})};
 }
 function targetList(b,a,m,target){
  if(m.target==='allAdjacentFoes')return active(b,other(a.side));
@@ -468,11 +469,38 @@ export function actionThreat(b,action,oracle){
   score+=(d.side===a.side?-1:1)*v;
  }return score;
 }
+// Exact option value for the deduplicated pressure path. This is not
+// action generation for play: only damaging moves can affect this score.
+// Pivot destinations do not affect actionThreat, and target resolution is
+// shared between damage scoring and order evaluation.
+function directPressure(b,a,oracle){
+ if(!able(a))return 0;
+ let best=0;
+ const foes=active(b,other(a.side));
+ for(const m of a.moves){
+  if(m.kind!=='damage'||!isLegal(b,a,m,{selection:true}))continue;
+  const targets=['allAdjacentFoes','allAdjacent'].includes(m.target)?[null]:foes.map(d=>d.id);
+  for(const target of targets){
+   const ds=targetList(b,a,m,target);let v=0;
+   for(const d of ds){
+    if(priorityDenied(b,a,d,m))continue;
+    const r=oracle.rolls(b,a,d,m,Math.max(1,ds.length));
+    v+=(d.side===a.side?-1:1)*(Math.min(d.hp,r.mid)/d.stats.HP);
+   }
+   const before=ds.every(d=>d.side===a.side||priority(b,a,m)>0||
+    (b.field.trickRoom?speed(b,a)<speed(b,d):speed(b,a)>speed(b,d)));
+   if(!before)v*=.5;
+   best=Math.max(best,v);
+  }
+ }
+ return best;
+}
 export function boardValue(b,oracle,{dedupeThreats=false}={}){
  // Material in HP/occupancy units; next-turn pressure is a discounted
  // option-value estimate, not a full search or calibrated win probability.
  const material=side=>[...b.actors,...(b.reserves??[])].filter(a=>a.side===side).reduce((s,a)=>s+a.hp/a.stats.HP+(a.hp>0?1:0),0);
  const pressure=side=>active(b,side).reduce((s,a)=>{
+  if(dedupeThreats&&oracle.pressureMode==='direct')return s+directPressure(b,a,oracle);
   let best=0;let seen=null;
   for(const action of actionCandidates(b,a,{turn:2})){
    const m=actionMove(a,action);if(m?.kind!=='damage')continue;

@@ -48,3 +48,11 @@ test('compact damage key preserves complete unified preview and live semantics',
  assert.deepEqual(b.adaptUnified([1,2]),a.adaptUnified([1,2]));
  assert.throws(()=>createNativeDecision(k,draft,rivals,{...options,keyMode:'bad'}),/key mode/);
 });
+
+test('direct pressure preserves the full compact-key unified preview and Live snapshot',()=>{
+ const {catalog,draft}=tacticalFixture(),k=createNativeCatalog(catalog),rivals=draft.members.map(m=>m.name);
+ const options={rivalDraft:draft,settings:{ownPlans:2,rivalPlans:2,groupPlans:2},keyMode:'compact'};
+ const a=createNativeDecision(k,draft,rivals,options),b=createNativeDecision(k,draft,rivals,{...options,pressureMode:'direct'});
+ assert.deepEqual(b.analyzeUnified(),a.analyzeUnified());
+ assert.deepEqual(b.adaptUnified([1,2]),a.adaptUnified([1,2]));
+});
