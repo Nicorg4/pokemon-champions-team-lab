@@ -37,3 +37,12 @@ console.log(JSON.stringify({status:'PASS',nativeDecision:true,sourceValidatedOwn
  quartetCount:result.ranking.length,leadModes:result.scope.leadModes,scenarioCount:result.scope.preview.scenarioCount,coverage:result.top.coverage,
  branches:result.metrics.branches,damage:result.metrics.damage,analyzeMs:Math.round(analyzeMs),liveMs:Math.round(liveMs),
  performanceGoal8s:analyzeMs<8000,semanticParityVerified:false}));
+
+const reserveStart=performance.now(),reserve=d.adaptReserves([1,2]),reserveMs=performance.now()-reserveStart;
+assert.deepEqual(reserve.bring,result.top.bring);assert.deepEqual(reserve.lead,result.top.lead);
+assert.ok(reserve.read.best);assert.equal(reserve.scope.reservePairsPerHypothesis,6);
+assert.equal(reserve.scope.scenarioCount,reserve.scope.baseHypotheses*6);
+assert.equal(reserve.read.best.worstCase.board.reserves.length,4);
+assert.ok(reserveMs<15000,'Reserve comparison exceeded diagnostic bound: '+reserveMs);
+console.log(JSON.stringify({status:'PASS',reserveLive:true,scope:reserve.scope.scenarioCount,branches:reserve.metrics.branches,
+ coverage:reserve.read.coverage,elapsedMs:Math.round(reserveMs),primary:reserve.read.best.actions,standardRankingChanged:false}));

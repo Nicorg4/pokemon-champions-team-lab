@@ -50,6 +50,13 @@ def main():
                     page.select_option('#native-reveal-2','2')
                     page.click('#native-adapt')
                     expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
+                    page.click('#native-compare-reserves')
+                    expect(page.locator('#native-reserve-result')).to_contain_text('T1 con reservas · principal',timeout=30000)
+                    with page.expect_download() as ev:page.click('#native-export-reserves')
+                    comparison=json.loads(Path(ev.value.path()).read_text())
+                    assert comparison['format']=='team-lab-native-reserve-comparison-v1'
+                    assert comparison['comparison']['scope']['reservePairsPerHypothesis']==6
+                    assert comparison['comparison']['reveal']==[1,2]
                     page.click('#native-save-reveal')
                     expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
                     expect(page.locator('#native-adapt')).to_be_disabled()
@@ -85,5 +92,5 @@ def main():
                     assert not errors,errors
                 finally:browser.close()
         finally:server.shutdown();thread.join()
-    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'cancel':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'reserveComparison':True,'cancel':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

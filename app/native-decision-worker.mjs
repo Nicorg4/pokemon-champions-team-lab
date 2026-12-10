@@ -15,6 +15,10 @@ self.onmessage=event=>{
    if(!session)throw Error('No preview session');
    const result=session.adapt(payload.reveal,payload.selection);
    self.postMessage({kind:'live',requestId,result,elapsedMs:performance.now()-started});
+  }else if(kind==='adapt-reserves'){
+   if(!session)throw Error('No preview session');
+   const result=session.adaptReserves(payload.reveal,payload.selection);
+   self.postMessage({kind:'reserve-live',requestId,result,elapsedMs:performance.now()-started});
   }else throw Error('Unknown worker operation');
  }catch(e){self.postMessage({kind:'error',requestId,error:e.message||String(e)});}
 };

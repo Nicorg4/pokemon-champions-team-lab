@@ -2,6 +2,7 @@
 // Worker-owned operation. Input edits invalidate the entire preview;
  // reveal is a separate, explicitly locked request.
 let nativeDecisionWorker=null,nativeDecisionSerial=0,nativeAnalysis=null,nativeLive=null,nativeRivalDraft=null,nativeDecisionReady=false,nativeDecisionBusy=false,nativeDecisionInput=null;
+let nativeReserveLive=null;
 let nativeJournalEnabled=false,nativeRecordedId=null,nativeRevealStarted=false,nativeRevealRecorded=false,nativeFeedbackRecorded=false,nativeSaving=false;
 const nativeDecisionEl=id=>$('native-'+id);
 function initNativeDecisionUI({journal=false}={}){
@@ -18,7 +19,7 @@ function initNativeDecisionUI({journal=false}={}){
  nativeDecisionEl('own-lead-2').onchange=updateNativeMega;
  live.addEventListener('change',()=>{
   if(nativeRevealRecorded)return;
-  nativeLive=null;
+  nativeLive=null;clearNativeReserveResult();
   nativeDecisionEl('live-result').textContent='Selección o reveal modificado. Volvé a adaptar antes de registrar.';
   syncNativeControls();
  });
@@ -33,7 +34,7 @@ function invalidateNativeDecision(){
  if(!nativeDecisionReady)return;
  const had=nativeAnalysis||nativeDecisionWorker;
  if(nativeDecisionWorker)nativeDecisionWorker.terminate();
- nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;nativeDecisionInput=null;nativeDecisionSerial++;
+ nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeDecisionInput=null;nativeDecisionSerial++;
  nativeRecordedId=null;nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
  for(const id of ['journal-status','prior-evidence','feedback-status'])nativeDecisionEl(id).replaceChildren();
  nativeDecisionEl('analysis-result').hidden=true;nativeDecisionEl('live-result').replaceChildren();nativeBusy(false);
@@ -62,14 +63,15 @@ function number(x){return typeof x==='number'?x.toFixed(3):'—';}
 function renderPlan(root,title,plan){
  root.append(element('h3',title));
  if(!plan){root.append(element('p','Sin plan dentro del alcance modelado.'));return;}
- for(const a of plan.actions)root.append(element('p',a.name+' · '+a.moveName+(a.targetName?' → '+a.targetName:'')));
+ for(const a of plan.actions)root.append(element('p',a.name+' · '+a.moveName+(a.targetName?' → '+a.targetName:'')+(a.replacementName?' · entra '+a.replacementName:'')));
  root.append(element('p','Peor rama '+number(plan.worst)+' · media de ramas '+number(plan.mean)+' · '+plan.branches+' ramas'));
  const details=element('details');details.append(element('summary','Tablero y acciones en la peor rama'));
  const w=plan.worstCase;
  if(w){
   details.append(element('p','Hipótesis: '+w.scenario));
-  for(const a of w.opponent)details.append(element('p','Rival · '+a.name+' · '+a.moveName+(a.targetName?' → '+a.targetName:'')));
+  for(const a of w.opponent)details.append(element('p','Rival · '+a.name+' · '+a.moveName+(a.targetName?' → '+a.targetName:'')+(a.replacementName?' · entra '+a.replacementName:'')));
   for(const a of w.board.actors)details.append(element('p',a.name+' · '+a.hp+'/'+a.maxHP+' HP · '+JSON.stringify(a.stages)+(a.status?' · '+a.status:'')));
+  for(const a of w.board.reserves??[])details.append(element('p','Reserva · '+a.name+' · '+a.hp+'/'+a.maxHP+' HP'));
   details.append(element('p','Campo: '+JSON.stringify(w.board.field)));
   for(const e of w.trace)details.append(element('p',e.type+' · '+[e.actor,e.from,e.to,e.move,e.reason,e.amount].filter(x=>x!==undefined&&x!==null).join(' · ')));
  }
@@ -132,6 +134,11 @@ nativeDecisionEl('analyze').onclick=()=>{
    if(m.kind==='progress')nativeDecisionEl('analysis-status').textContent='Leads '+m.progress.completed+'/'+m.progress.total+' · '+m.progress.branches+' ramas…';
    if(m.kind==='error'){nativeDecisionEl('analysis-status').textContent=m.error;nativeBusy(false);}
    if(m.kind==='analysis'){nativeAnalysis=m.result;renderNativeAnalysis(m.result,m.elapsedMs);}
+   if(m.kind==='reserve-live'){
+    nativeReserveLive=m.result;const root=nativeDecisionEl('reserve-result');root.replaceChildren(element('p',m.result.scope.scenarioCount+' hipótesis con reservas · '+m.result.metrics.branches+' ramas · '+(m.elapsedMs/1000).toFixed(2)+' s'));
+    renderPlan(root,'T1 con reservas · principal',m.result.read.best);renderPlan(root,'T1 con reservas · alternativa',m.result.read.alternative);
+    for(const w of m.result.warnings)root.append(element('p',w));nativeBusy(false);
+   }
    if(m.kind==='live'){
     nativeLive=m.result;const root=nativeDecisionEl('live-result');root.replaceChildren(element('p','Reveal · '+m.result.reveal.map(s=>nativeAnalysis.rivals[s-1]).join(' + ')+' · '+(m.elapsedMs/1000).toFixed(2)+' s'));
     renderPlan(root,'T1 principal adaptado',m.result.read.best);renderPlan(root,'Alternativa adaptada',m.result.read.alternative);nativeBusy(false);
@@ -148,7 +155,7 @@ nativeDecisionEl('adapt').onclick=()=>{
   const row=nativeAnalysis.ranking[Number(nativeDecisionEl('bring-row').value)],lead=['own-lead-1','own-lead-2'].map(id=>Number(nativeDecisionEl(id).value));
   const reveal=['reveal-1','reveal-2'].map(id=>Number(nativeDecisionEl(id).value));
   if(new Set(lead).size!==2||new Set(reveal).size!==2||reveal.some(x=>!x))throw Error('Elegí dos leads propios y dos rivales distintos.');
-  nativeLive=null;nativeRevealStarted=true;nativeBusy(true);nativeDecisionEl('live-result').textContent='Simulando el lead revelado…';
+  nativeLive=null;clearNativeReserveResult();nativeRevealStarted=true;nativeBusy(true);nativeDecisionEl('live-result').textContent='Simulando el lead revelado…';
   nativeDecisionWorker.postMessage({kind:'adapt',requestId:++nativeDecisionSerial,payload:{reveal,selection:{bring:row.bring,lead,mega:Number(nativeDecisionEl('live-mega').value)||null}}});
  }catch(e){nativeDecisionEl('live-result').textContent=e.message;nativeBusy(false);}
 };
@@ -170,6 +177,9 @@ function syncNativeControls(){
  nativeDecisionEl('adapt').disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top;
  for(const e of nativeDecisionEl('live-inputs').querySelectorAll('select'))e.disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('cancel').disabled=!nativeDecisionBusy;
+ nativeDecisionEl('reserve-panel').hidden=!nativeLive?.read?.best;
+ nativeDecisionEl('compare-reserves').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best;
+ nativeDecisionEl('export-reserves').disabled=nativeSaving||nativeDecisionBusy||!nativeReserveLive;
 }
 function initNativeJournalUI(){
  nativeDecisionEl('journal-history').hidden=false;
@@ -239,4 +249,19 @@ nativeDecisionEl('export-session').onclick=async()=>{
  try{const id=nativeDecisionEl('history').value;if(!id)throw Error('Elegí una sesión.');
   downloadLocalJson(await api('native/journal/detail',{id}),'team-lab-native-session.json');}
  catch(e){nativeDecisionEl('history-status').textContent=e.message;}
+};
+
+function clearNativeReserveResult(){
+ nativeReserveLive=null;nativeDecisionEl('reserve-result').replaceChildren();
+}
+nativeDecisionEl('compare-reserves').onclick=()=>{
+ if(nativeSaving||nativeDecisionBusy||!nativeDecisionWorker||!nativeLive?.read?.best)return;
+ clearNativeReserveResult();nativeBusy(true);
+ nativeDecisionEl('reserve-result').textContent='Evaluando reservas hipotéticas…';
+ const {reveal,bring,lead,mega}=nativeLive;
+ nativeDecisionWorker.postMessage({kind:'adapt-reserves',requestId:++nativeDecisionSerial,payload:{reveal,selection:{bring,lead,mega}}});
+};
+nativeDecisionEl('export-reserves').onclick=()=>{
+ if(!nativeReserveLive)return;
+ downloadLocalJson({format:'team-lab-native-reserve-comparison-v1',input:nativeDecisionInput,comparison:nativeReserveLive},'team-lab-reserve-comparison.json');
 };
