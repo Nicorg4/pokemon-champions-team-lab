@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M21.3, 2026-12-10)
+## Current checkpoint (M22.5, 2026-12-10)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -27,6 +27,7 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M19 | Opt-in explicit reserve state, hard switches, damage/status pivots, forced replacement API and isolated reserve-aware Live T1 comparison |
 | M20 | Reserve-aware comparison of all M16 quartet finalists, fixed lead/Mega, conditional resolved T2 search and forced replacement choices |
 | M21 | Per-target base-accuracy stress comparison of two finalists, partial feedback and stricter evidence reporting, structural legacy audit, measured optimization control |
+| M22 | Bounded opening coverage audit with common wider responses and withheld-response control; positive/negative tactical witnesses; all lead/Mega modes for one selected quartet with reserves, explicit UI selection |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
@@ -66,7 +67,8 @@ default, and is not certified as a replacement.
 See [M19 reserve-aware comparison](m19-reserves.md) for current behavior and
 verified switching controls. The standard preview ranking and journal still
 use the M16 path. See [M20–M21](m20-m21-decision-comparison.md) for quartet
-comparison, conditional continuation, accuracy and evidence gates.
+comparison, conditional continuation, accuracy and evidence gates, and
+[M22](m22-opening-coverage.md) for opening search and lead refinement.
 
 ## Original milestone checklist (historical)
 

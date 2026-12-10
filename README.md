@@ -2,7 +2,7 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: independent experimental native runtime (M21), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. The native ranking is partial and not certified against legacy history or the official game. The original compatibility path remains separate.
+**Status: independent experimental native runtime (M22), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. The native ranking is partial and not certified against legacy history or the official game. The original compatibility path remains separate.
 
 ## Product goal
 
@@ -31,6 +31,12 @@ M20 adds **Comparar cuartetos con reservas** before reveal and **Explorar T2**
 after Live T1. The latter also compares base-accuracy sensitivity of the two
 M19 finalist plans. These are separately exported diagnostics; the M16
 journal and default recommendation remain unchanged. See [M20–M21](docs/m20-m21-decision-comparison.md).
+
+M22 adds **Auditar apertura** in Live T1 (wider bounded candidate pool,
+common rival response set and withheld-response check) and **Evaluar los
+seis leads** for an explicitly selected quartet before reveal. The user
+may load the refined selection into Live without rewriting the original
+M16 preview. See [M22](docs/m22-opening-coverage.md).
 
 ## Development
 
