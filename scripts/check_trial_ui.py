@@ -1,0 +1,91 @@
+"""Actual trial CLI and Chromium restart; synthetic data only."""
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+from local_app import ROOT
+
+def main():
+    private=ROOT/'private';private.mkdir(exist_ok=True)
+    fixture=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {tacticalFixture} from './tests/tactical-fixture.mjs';console.log(JSON.stringify(tacticalFixture()));"],cwd=ROOT))
+    with tempfile.TemporaryDirectory(dir=private) as temp:
+        p=Path(temp);catalog=p/'catalog.json';config=p/'trial.json';journal=p/'native.sqlite3';backup=p/'source.json'
+        raw=json.dumps(fixture['catalog']).encode();catalog.write_bytes(raw)
+        legacy={'name':'Synthetic backup','members':[{'name':m['name'],'item':m['item'],'ability':m['ability'],'nature':m['nature'],'stats':'2 HP / 32 Atk / 32 Spe','moves':[{'name':x} for x in m['moves']]} for m in fixture['draft']['members']]}
+        original=json.dumps({'state':{'engineVersion':51,'dataSchemaVersion':36,'logs':[]},'teams':{'synthetic':legacy}}).encode();backup.write_bytes(original)
+        prefix=[sys.executable,'scripts/trial.py','--config',str(config)]
+        subprocess.run([*prefix,'init','--catalog',str(catalog.relative_to(ROOT)),'--sha256',hashlib.sha256(raw).hexdigest(),'--backup',str(backup.relative_to(ROOT)),'--journal',str(journal.relative_to(ROOT)),'--port','0'],cwd=ROOT,check=True,timeout=10)
+        report=json.loads(subprocess.check_output([*prefix,'check'],cwd=ROOT,timeout=10))
+        assert report['status']=='PASS' and report['backup']['engine']==51
+        exe=shutil.which('chromium') or shutil.which('google-chrome') or shutil.which('chromium-browser')
+        if not exe:raise RuntimeError('Chromium required')
+        errors=[]
+        def start():
+            proc=subprocess.Popen([*prefix,'run','--no-browser'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            return proc
+        def stop(proc):
+            proc.terminate()
+            try:out,err=proc.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill();proc.communicate();raise
+            assert proc.returncode==0,(out,err)
+        with sync_playwright() as w:
+            browser=w.chromium.launch(executable_path=exe,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+            try:
+                for phase in (1,2):
+                    proc=start()
+                    try:
+                        # Readiness is bounded by the CI job timeout; the
+                        # subprocess emits one local URL before serving.
+                        line=proc.stdout.readline().strip()
+                        assert line.startswith('M23 experimental'),line
+                        page=browser.new_page(accept_downloads=True)
+                        page.on('pageerror',lambda e:errors.append(str(e)))
+                        page.goto(line.split()[-1],wait_until='domcontentloaded',timeout=15000)
+                        expect(page.locator('#status')).to_contain_text('Listo.')
+                        assert page.evaluate('()=>window.nativeTrialReady===true')
+                        assert page.locator('#native-engine-revision').input_value()=='native-decision-m23-v1'
+                        if phase==1:
+                            page.click('#native-clone')
+                            expect(page.locator('#native-result')).to_contain_text('Copia de builds')
+                            page.click('#native-save-draft')
+                            expect(page.locator('#native-saved-status')).to_contain_text('Revisión guardada')
+                            page.locator('#native-rival-draft').set_input_files({'name':'rival.json','mimeType':'application/json','buffer':json.dumps(fixture['draft']).encode()})
+                            expect(page.locator('#native-rival-status')).to_contain_text('Draft rival aportado')
+                            page.click('#native-analyze')
+                            expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
+                            page.click('#native-save-preview')
+                            expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
+                            page.select_option('#native-reveal-1','1');page.select_option('#native-reveal-2','2')
+                            page.click('#native-adapt')
+                            expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
+                            page.click('#native-save-reveal')
+                            expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                        else:
+                            page.click('#native-load-saved')
+                            expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
+                            assert page.locator('#native-name').input_value()=='Synthetic backup'
+                            page.click('#native-review-session')
+                            expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
+                            page.select_option('#native-review-plan','primary')
+                            page.select_option('#native-review-adherence','yes')
+                            page.select_option('#native-review-turn','partial')
+                            page.click('#native-review-save')
+                            expect(page.locator('#native-review-status')).to_contain_text('Feedback pendiente guardado')
+                            with page.expect_download() as ev:page.click('#native-export-session')
+                            r=json.loads(Path(ev.value.path()).read_text())
+                            assert r['events']['feedback']['body']['turn']=='partial'
+                            assert r['events']['feedback']['previous']==r['events']['reveal']['sha256']
+                            assert r['events']['preview']['body']['preview']['revision']=='native-decision-m23-v1'
+                        page.close()
+                    finally:stop(proc)
+            finally:browser.close()
+        assert backup.read_bytes()==original and catalog.read_bytes()==raw
+        assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
+        assert not errors,errors
+    print(json.dumps({'status':'PASS','trialCLI':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'pageErrors':len(errors)}))
+if __name__=='__main__':main()

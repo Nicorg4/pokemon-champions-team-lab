@@ -78,6 +78,7 @@ def main():
     if a.command=='check':
         print(json.dumps({'status':'PASS','catalogSha256':catalog['sha256'],'backup':meta,'journalExists':path.is_file(),'officialLegality':'unknown','learningActive':False}))
         return
+    if os.name=='nt':raise RuntimeError('Native trial currently requires POSIX private file permissions; use Linux/macOS or WSL inside its Linux filesystem')
     def stop(*_):raise KeyboardInterrupt
     signal.signal(signal.SIGINT,stop);signal.signal(signal.SIGTERM,stop)
     journal=NativeJournal(path,catalog['sha256'])

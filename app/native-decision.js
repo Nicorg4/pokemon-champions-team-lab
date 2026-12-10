@@ -429,3 +429,43 @@ function renderLiveEvidence(r){
  }
  root.append(element('p','No es probabilidad de victoria ni confianza calibrada.'));
 }
+
+let nativeReviewSerial=0;
+nativeDecisionEl('history').addEventListener('change',()=>{
+ nativeReviewSerial++;nativeDecisionEl('review-result').replaceChildren();nativeDecisionEl('review-result').hidden=true;
+});
+nativeDecisionEl('review-session').onclick=async()=>{
+ const id=nativeDecisionEl('history').value;if(!id)return;
+ const serial=++nativeReviewSerial,root=nativeDecisionEl('review-result');
+ root.hidden=false;root.textContent='Recuperando sesión registrada…';
+ try{
+  const r=await api('native/journal/detail',{id});
+  if(serial!==nativeReviewSerial)return;
+  const p=r.events.preview.body,live=r.events.reveal?.body,feedback=r.events.feedback?.body;
+  const names=xs=>xs.map(x=>p.input.draft.members[x-1].name).join(' / ');
+  root.replaceChildren(element('h3',p.input.draft.name+' · '+p.preview.revision),element('p','Preview registrado · '+r.events.preview.availableAt),element('p','Bring recomendado · '+names(p.preview.top.bring)),element('p','Lead recomendado · '+names(p.preview.top.lead)));
+  if(!live){root.append(element('p','Preview sin reveal registrado. No se puede reconstruir evidencia de ejecución ni reanudar el motor desde aquí.'));return;}
+  root.append(element('p','Bring real · '+names(live.bring)),element('p','Lead real · '+names(live.lead)),element('p','Reveal · '+live.reveal.map(s=>p.input.rivals[s-1]).join(' / ')));
+  renderPlan(root,'Principal registrado',live.read.best);renderPlan(root,'Alternativa registrada',live.read.alternative);
+  if(feedback){root.append(element('p','Feedback ya registrado; no se modifica.'),element('p',JSON.stringify(feedback)));return;}
+  root.append(element('h3','Feedback pendiente'),element('p','Evaluá solo esta sesión guardada. No cambia el análisis abierto ni utiliza builds actuales.'));
+  const fields=element('div');fields.className='fields';root.append(fields);
+  const selects={};
+  for(const key of ['selection','lead','turn','plan','adherence','result']){
+   const source=nativeDecisionEl('feedback-'+key);
+   const choices=Array.from(source.options).filter(o=>o.value&&!(key==='plan'&&(o.value==='primary'&&!live.read.best||o.value==='alternative'&&!live.read.alternative))).map(o=>({value:o.value,label:o.textContent}));
+   selects[key]=nativeSelect(fields,source.parentElement.firstChild.textContent,'native-review-'+key,choices,'unknown');
+  }
+  const button=element('button','Guardar feedback pendiente');button.id='native-review-save';
+  const status=element('p');status.id='native-review-status';status.setAttribute('role','status');root.append(button,status);
+  button.onclick=async()=>{
+   if(button.disabled||serial!==nativeReviewSerial)return;button.disabled=true;
+   try{
+    const value={id,...Object.fromEntries(Object.entries(selects).map(([k,s])=>[k,s.value]))};
+    await api('native/journal/feedback',value);
+    if(serial===nativeReviewSerial){status.textContent='Feedback pendiente guardado.';for(const s of Object.values(selects))s.disabled=true;}
+    await refreshNativeJournal();
+   }catch(e){if(serial===nativeReviewSerial){status.textContent=e.message;button.disabled=false;}}
+  };
+ }catch(e){if(serial===nativeReviewSerial)root.textContent=e.message;}
+};
