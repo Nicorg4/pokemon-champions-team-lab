@@ -147,3 +147,25 @@ to the production risk cache and has no performance certification.
 The first M13.4 CI comparison failed on JavaScript signed zero in the
 synthetic reference (Math.ceil can return -0); normalized mathematical zero
 in the test oracle, without changing stat arithmetic. Six cache tests added.
+
+## M13.7 — private environment preflight
+
+`scripts/check_private_inputs.py` checks the exact trusted GK-01 bundle,
+seven pinned projection files, both registered HTML hashes and structural
+engine/schema-36 backup inputs. It prints only statuses, projection
+filenames and aggregate backup counts; no raw data, paths or player notes.
+A log count below the prior M12 baseline is flagged, but a larger count
+does not certify freshness. Diagnostic, session and legacy input readiness
+are separate; an unavailable check exits nonzero. It never claims runtime,
+legality or historical regression verification.
+
+    python scripts/check_private_inputs.py --require diagnostics
+    python scripts/check_private_inputs.py --require session --backup private/backup.json
+    python scripts/check_private_inputs.py --require legacy
+
+With verified diagnostics inputs, run M12 entry, M13 differential and M13
+Slow Start diagnostics first. Then integrate the exact generated forward
+ports in a separate validation runner, including real speed consumers and
+critical/Unaware controls; test broad cold starts, historical semantics and
+performance. A private diagnostic does not need the personal backup, but
+sessions and legacy comparisons do. Six Python preflight tests added.

@@ -119,7 +119,15 @@ See [M12 verification and reproduction](docs/m12-entry-state-tailwind.md), inclu
 
 ## M13 resolved-state projection (partial)
 
-The detached entry-state consumer ports project action eligibility, actual foe targets, damage stages, speed factors and a versioned cache key fragment. A separate differential diagnostic can compare the M12 direct and M13 projected paths against the same private kernel. Rankings and unsupported-effect guards are unchanged. See [M13 scope and verification](docs/m13-entry-projection.md).
+The detached entry-state ports and ordered plan executor project action eligibility, actual foe targets, damage stages, speed factors and explicit branch transitions. A scoped Slow Start damage diagnostic and an opt-in audited plan memo remain separate from ranking. Before running the private diagnostics, use:
+
+```sh
+python scripts/check_private_inputs.py --require diagnostics
+python scripts/check_entry_projection.py private/node-gk01-bundle.json private/md
+python scripts/check_entry_slowstart.py private/node-gk01-bundle.json private/md
+```
+
+Input preflight is not runtime validation; the actual M13 private diagnostics have not yet been executed in the new environment. Rankings and unsupported-effect guards are unchanged. See [M13 scope and verification](docs/m13-entry-projection.md).
 
 ## Contributing
 
