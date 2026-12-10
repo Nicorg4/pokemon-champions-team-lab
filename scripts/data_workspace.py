@@ -11,8 +11,14 @@ from native_legacy_bridge import legacy_team_choices,legacy_draft
 from native_journal import NativeJournal
 
 class DataWorkspace:
-    def __init__(self,raw,catalog=None,journal=None,*,trial=False):
+    def __init__(self,raw,catalog=None,journal=None,*,trial=False,drafts=None):
         self.trial=bool(trial)
+        self.drafts=drafts
+        if drafts is not None:
+            if catalog is None or drafts.catalog_sha!=catalog['sha256']:raise ValueError('Draft store requires matching catalog')
+            self.native_draft_list=drafts.list
+            self.native_draft_save=drafts.save
+            self.native_draft_get=drafts.get
         if self.trial and (catalog is None or journal is None):raise ValueError('Trial requires catalog and journal')
         self.journal=journal
         if journal is not None:
@@ -33,9 +39,12 @@ class DataWorkspace:
         self.data=json.loads(raw) if raw is not None else None
     def expire(self):pass
     def close(self):
-        if self.journal:self.journal.close()
+        try:
+            if self.journal:self.journal.close()
+        finally:
+            if self.drafts:self.drafts.close()
     def state(self):
-        return {'dataOnly':True,'nativeTrial':self.trial,'nativeCatalog':self.native is not None,'nativeJournal':self.journal is not None,'backup':self.meta,'teams':[],'history':[],'current':None,'expired':False}
+        return {'dataOnly':True,'nativeTrial':self.trial,'nativeDraftStore':self.drafts is not None,'nativeCatalog':self.native is not None,'nativeJournal':self.journal is not None,'backup':self.meta,'teams':[],'history':[],'current':None,'expired':False}
     def legacy_history(self,value):
         if self.data is None:raise ValueError('No backup loaded')
         return history_page(self.data,value)

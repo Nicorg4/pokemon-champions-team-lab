@@ -72,7 +72,7 @@ function refreshNativeMatchup(){
  options(move,(f?.moves||[]).filter(x=>x.value).map(x=>x.value));
  if(Array.from(move.options).some(o=>o.value===previous))move.value=previous;
 }
-async function initNativeBuilder({journal=false,trial=false}={}){
+async function initNativeBuilder({journal=false,trial=false,draftStore=false}={}){
  try{
   const [data,module,legacyTeams]=await Promise.all([api('native/catalog'),import('/src/knowledge/native-catalog.mjs'),api('native/teams')]);
   if(legacyTeams.length){options($('native-legacy-team'),legacyTeams.map(t=>({value:t.key,label:t.name})));$('native-clone-panel').hidden=false;}
@@ -85,6 +85,7 @@ async function initNativeBuilder({journal=false,trial=false}={}){
   $('native-attacker').onchange=refreshNativeMatchup;
   nativeDraw({name:'Nuevo equipo',members:Array.from({length:6},nativeEmpty)});$('native-defender').value='1';
   $('native-builder').hidden=false;
+  if(draftStore){$('native-saved-drafts').hidden=false;await refreshSavedDrafts();}
  }catch(e){$('native-builder').hidden=false;$('native-result').textContent='Catálogo rechazado: '+e.message;for(const id of ['native-audit','native-profile','native-export','native-prepare','native-import'])$(id).disabled=true;}
 }
 $('native-import').onchange=async()=>{
@@ -155,4 +156,26 @@ $('native-clone').onclick=async()=>{
  const button=$('native-clone');button.disabled=true;
  try{loadNativeDraft(await api('native/clone',{key:$('native-legacy-team').value}),'Copia de builds; no se copió historial, reglas ni Learning. Auditá antes de usar.');}
  catch(e){$('native-result').textContent=e.message;}finally{button.disabled=false;}
+};
+
+async function refreshSavedDrafts(){
+ const rows=await api('native/drafts');
+ options($('native-saved-choice'),rows.map(r=>({value:r.id,label:r.name+' · '+r.created.slice(0,16)+(r.catalogMatches?'':' · catálogo anterior')})));
+ $('native-load-saved').disabled=!rows.length;
+}
+$('native-save-draft').onclick=async()=>{
+ const button=$('native-save-draft');button.disabled=true;
+ try{
+  const draft=nativeImportShape(nativeDraft()),audit=nativeKnowledge.auditTeam(draft);
+  if(audit.projectionCheck!=='pass')throw Error('Auditá y corregí el equipo antes de guardarlo.');
+  const r=await api('native/drafts/save',{draft});await refreshSavedDrafts();$('native-saved-choice').value=r.id;
+  $('native-saved-status').textContent='Revisión guardada localmente. No modifica el backup ni Learning.';
+ }catch(e){$('native-saved-status').textContent=e.message;}finally{button.disabled=false;}
+};
+$('native-load-saved').onclick=async()=>{
+ try{
+  const r=await api('native/drafts/get',{id:$('native-saved-choice').value});
+  loadNativeDraft(r.draft,'Revisión local cargada; auditá antes de usar.');
+  $('native-saved-status').textContent=r.catalogMatches?'Revisión recuperada.':'Catálogo diferente: revisá y auditá las builds.';
+ }catch(e){$('native-saved-status').textContent=e.message;}
 };

@@ -12,6 +12,7 @@ from pathlib import Path
 from backup_archive import manifest, MAX_BYTES
 from native_catalog import load_catalog
 from native_journal import NativeJournal
+from native_drafts import DraftStore
 from data_workspace import DataWorkspace
 from local_app import Server
 
@@ -80,11 +81,16 @@ def main():
     def stop(*_):raise KeyboardInterrupt
     signal.signal(signal.SIGINT,stop);signal.signal(signal.SIGTERM,stop)
     journal=NativeJournal(path,catalog['sha256'])
+    drafts=None
     try:
-        app=DataWorkspace(raw,catalog,journal,trial=True)
+        draft_path=path.with_name(path.stem+'-drafts.sqlite3')
+        drafts=DraftStore(draft_path,catalog['sha256'])
+        app=DataWorkspace(raw,catalog,journal,trial=True,drafts=drafts)
         server=Server(app,c['port'])
     except BaseException:
-        journal.close();raise
+        journal.close()
+        if drafts:drafts.close()
+        raise
     with server:
         print('M23 experimental · datos locales · '+server.origin,flush=True)
         if not getattr(a,'no_browser',False):
