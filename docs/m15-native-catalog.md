@@ -37,3 +37,5 @@ upstream checkout remain under private/, not committed or uploaded as
 public artifacts. Separate CI job builds upstream and runs a synthetic
 team validation and rejection controls; runtime and data-source
 verification distinct from official legality or Team Lab ranking.
+
+Initial real source CI compiled successfully and reached upstream validation; the positive fixture incorrectly contained Clear Amulet, which the pinned Champions item override marks Past. Replaced the fixture item with Rocky Helmet and added Clear Amulet as an explicit negative test. The initial upstream npm audit reported 21 findings (2 low, 6 moderate, 11 high, 2 critical); this is not a security-reviewed dependency. Do not run the upstream server or use this checkout on sensitive data. Reduce dependency surface before integrating as a product runtime; local build commands are for trusted isolated development only.

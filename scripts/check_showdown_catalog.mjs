@@ -15,7 +15,7 @@ assert.equal(indexed.get('rotomwash')?.num,indexed.get('rotomheat')?.num);
 assert.ok(catalog.items.some(x=>Object.keys(x.megaStone).length));
 assert.ok(catalog.moves.every(x=>x.category&&x.target&&x.type));
 const names=['venusaur','charizard','blastoise','beedrill','pidgeot','arbok'];
-const items=['Sitrus Berry','Leftovers','Choice Scarf','Life Orb','Focus Sash','Clear Amulet'];
+const items=['Sitrus Berry','Leftovers','Choice Scarf','Life Orb','Focus Sash','Rocky Helmet'];
 const draft={name:'Synthetic source fixture',members:names.map((key,i)=>{
  const s=indexed.get(key);assert.ok(s&&!s.nonstandard&&!s.sourceBanned&&s.learnset?.length>=4);
  const ability=source.dex.abilities.get(s.abilities[0]).name;
@@ -33,6 +33,7 @@ for(const result of [
  edit(d=>{d.members[0].points.Def=1;}),
  edit(d=>{d.members[0].moves[0]='Not a real move';}),
  edit(d=>{d.members[0].megaForm='Charizard-Mega-X';d.members[0].megaAbility='Tough Claws';}),
- edit(d=>{d.members[0].moves[0]='Spacial Rend';})
+ edit(d=>{d.members[0].moves[0]='Spacial Rend';}),
+ edit(d=>{d.members[0].item='Clear Amulet';})
 ])assert.equal(result.sourceValidation,'fail',JSON.stringify(result));
-console.log(JSON.stringify({status:'PASS',counts:catalog.counts,positiveTeams:1,negativeTeams:6,officialLegality:'unknown',legacyKernel:false}));
+console.log(JSON.stringify({status:'PASS',counts:catalog.counts,positiveTeams:1,negativeTeams:7,officialLegality:'unknown',legacyKernel:false}));
