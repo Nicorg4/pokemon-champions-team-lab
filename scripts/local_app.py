@@ -16,7 +16,7 @@ from team_builder import Drafts, CATALOG, DETAILS, AUDIT, query, validate_reques
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'app'
-DOMAIN_ASSETS = frozenset(('/src/domain/resolved-damage.mjs','/src/domain/damage-benchmarks.mjs','/src/domain/types.mjs','/src/domain/stats.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-projection.mjs','/src/engine/entry-state.mjs'))
+DOMAIN_ASSETS = frozenset(('/src/knowledge/native-catalog.mjs','/src/domain/resolved-damage.mjs','/src/domain/damage-benchmarks.mjs','/src/domain/types.mjs','/src/domain/stats.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-projection.mjs','/src/engine/entry-state.mjs'))
 
 
 class Application:
@@ -184,7 +184,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
     def do_GET(self):
         if not self.authorized():return self.send(403,{'error':'Forbidden'})
-        assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/builder.js':('builder.js','text/javascript; charset=utf-8'),'/product-data.js':('product-data.js','text/javascript; charset=utf-8'),'/damage-tool.js':('damage-tool.js','text/javascript; charset=utf-8')}
+        assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/builder.js':('builder.js','text/javascript; charset=utf-8'),'/product-data.js':('product-data.js','text/javascript; charset=utf-8'),'/damage-tool.js':('damage-tool.js','text/javascript; charset=utf-8'),'/native-builder.js':('native-builder.js','text/javascript; charset=utf-8')}
         try:
             if self.path in assets:
                 name,kind=assets[self.path];data=(ASSETS/name).read_text(encoding='utf-8')
@@ -192,6 +192,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in DOMAIN_ASSETS:
                 return self.send(200,(ROOT/self.path[1:]).read_text(encoding='utf-8'),'text/javascript; charset=utf-8')
             if self.path=='/api/state':return self.send(200,self.server.app.state())
+            if self.path=='/api/native/catalog' and callable(getattr(self.server.app,'native_catalog',None)):return self.send(200,self.server.app.native_catalog())
             if self.path=='/api/catalog' and callable(getattr(self.server.app,'catalog',None)):return self.send(200,self.server.app.catalog())
             return self.send(404,{'error':'Not found'})
         except Exception:return self.send(500,{'error':'Local operation failed'})

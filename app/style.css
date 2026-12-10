@@ -4,3 +4,5 @@
 .data-json{white-space:pre-wrap;overflow-wrap:anywhere;max-height:460px;overflow:auto;background:var(--bg);border:1px solid var(--edge);padding:12px;border-radius:6px;font-size:.8rem}
 
 #damage-output{margin-top:16px;overflow-wrap:anywhere}#damage-output details{padding:8px 12px;border:1px solid var(--edge);border-radius:8px}#damage-flags{margin:12px 0}
+
+#native-provenance,#native-result,#native-damage-status{overflow-wrap:anywhere}#native-result .build{margin:8px 0}#native-builder summary{font-weight:600}

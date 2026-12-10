@@ -1,0 +1,115 @@
+'use strict';
+// Separate workspace. No upstream execution, no session/ranking mutation.
+let nativeKnowledge=null,nativeSlots=[],nativeLists=null;
+const nativeStats=['HP','Atk','Def','SpA','SpD','Spe'];
+const nativeEmpty=()=>({name:'',item:'',ability:'',nature:'Hardy',megaForm:'',megaAbility:'',points:Object.fromEntries(nativeStats.map(k=>[k,0])),moves:['','','','']});
+function nativeSelect(parent,label,id,values,selected=''){
+ const wrapper=element('label',label),input=element('select');input.id=id;
+ options(input,[{value:'',label:'Elegir…'},...values.map(x=>typeof x==='string'?{value:x,label:x}:x)]);
+ if(selected&&!Array.from(input.options).some(x=>x.value===selected))input.append(new Option(selected+' · fuera del listado',selected));
+ input.value=selected;wrapper.append(input);parent.append(wrapper);return input;
+}
+function nativeDraw(draft){
+ $('native-name').value=draft.name;$('native-members').replaceChildren();nativeSlots=[];
+ draft.members.forEach((m,i)=>{
+  const panel=element('details');panel.className='draft-build';panel.open=i===0;
+  const heading=element('summary','Slot '+(i+1)+(m.name?' · '+m.name:''));panel.append(heading);
+  const fields=element('div');fields.className='fields';panel.append(fields);
+  const f={};const select=(key,label,values)=>f[key]=nativeSelect(fields,label,'native-'+i+'-'+key,values,m[key]);
+  select('name','Especie',nativeLists.species.map(s=>s.name));select('item','Item',nativeLists.items.map(s=>s.name));
+  select('nature','Nature',nativeLists.natures);
+  select('ability','Ability',[]);select('megaForm','Forma Mega',[]);select('megaAbility','Mega Ability',[]);
+  const moveFields=element('div');moveFields.className='fields';panel.append(element('strong','Moves'),moveFields);
+  f.moves=m.moves.map((v,j)=>nativeSelect(moveFields,'Move '+(j+1),'native-'+i+'-move-'+j,[],v));
+  const points=element('div');points.className='fields';panel.append(element('strong','Stat Points'),points);
+  f.points={};const budget=element('p');panel.append(budget);
+  function updateBudget(){const values=nativeStats.map(k=>f.points[k].valueAsNumber),total=values.reduce((a,b)=>a+b,0);
+   budget.textContent='Asignados: '+total+' / 66';budget.className=values.some(n=>!Number.isInteger(n)||n<0||n>32)||total>66?'invalid-budget':'muted';}
+  for(const key of nativeStats){const label=element('label',key),input=element('input');input.type='number';input.min=0;input.max=32;input.step=1;input.id='native-'+i+'-'+key;input.value=m.points[key];f.points[key]=input;input.oninput=updateBudget;label.append(input);points.append(label);}
+  function refill(input,values,preserve=true){const prev=preserve?input.value:'';
+   options(input,[{value:'',label:'Elegir…'},...values.map(x=>({value:x,label:x}))]);
+   if(prev&&!values.includes(prev))input.append(new Option(prev+' · fuera del listado',prev));input.value=prev;}
+  function updateChoices(preserve=true){
+   const info=nativeKnowledge.getOptions(f.name.value);
+   refill(f.ability,info?.abilities.map(a=>a.name)||[],preserve);
+   const mega=info?.megas.filter(x=>x.item.name===f.item.value)||[];
+   refill(f.megaForm,mega.map(x=>x.form.name),preserve);
+   refill(f.megaAbility,mega.find(x=>x.form.name===f.megaForm.value)?.abilities.map(x=>x.name)||[],preserve);
+   for(const input of f.moves)refill(input,info?.moves.map(x=>x.name)||[],preserve);
+   heading.textContent='Slot '+(i+1)+(f.name.value?' · '+f.name.value:'');
+   refreshNativeMatchup();
+  }
+  f.name.onchange=()=>updateChoices(false);
+  f.item.onchange=()=>{f.megaForm.value='';f.megaAbility.value='';updateChoices();};
+  f.megaForm.onchange=()=>{f.megaAbility.value='';updateChoices();};
+  for(const input of f.moves)input.onchange=refreshNativeMatchup;
+  nativeSlots.push(f);$('native-members').append(panel);updateBudget();updateChoices();
+ });
+ refreshNativeMatchup();$('native-result').replaceChildren();
+}
+function nativeDraft(){
+ return {name:$('native-name').value.trim(),members:nativeSlots.map(f=>({...Object.fromEntries(['name','item','nature','ability','megaForm','megaAbility'].map(k=>[k,f[k].value])),
+  points:Object.fromEntries(nativeStats.map(k=>[k,f.points[k].valueAsNumber])),moves:f.moves.map(m=>m.value)}))};
+}
+function nativeImportShape(d){
+ if(!d||typeof d.name!=='string'||!d.name.trim()||d.name.length>80||!Array.isArray(d.members)||d.members.length!==6)throw Error('Draft inválido');
+ for(const m of d.members){
+  if(!m||['name','item','nature','ability','megaForm','megaAbility'].some(k=>typeof m[k]!=='string'||m[k].length>100)||
+   !m.points||nativeStats.some(k=>!Number.isInteger(m.points[k])||m.points[k]<0||m.points[k]>32)||
+   !Array.isArray(m.moves)||m.moves.length!==4||m.moves.some(v=>typeof v!=='string'||v.length>100))throw Error('Build inválida en draft');
+ }
+ return {name:d.name,members:d.members.map(m=>({...Object.fromEntries(['name','item','nature','ability','megaForm','megaAbility'].map(k=>[k,m[k]])),
+  points:Object.fromEntries(nativeStats.map(k=>[k,m.points[k]])),moves:[...m.moves]}))};
+}
+function refreshNativeMatchup(){
+ if(!$('native-attacker'))return;
+ for(const id of ['native-attacker','native-defender']){
+  const field=$(id),previous=field.value;
+  options(field,nativeSlots.map((f,i)=>({value:String(i),label:'Slot '+(i+1)+' · '+(f.name.value||'vacío')})));
+  if(nativeSlots[Number(previous)]&&previous!=='')field.value=previous;
+ }
+ const f=nativeSlots[Number($('native-attacker').value)],move=$('native-move'),previous=move.value;
+ options(move,(f?.moves||[]).filter(x=>x.value).map(x=>x.value));
+ if(Array.from(move.options).some(o=>o.value===previous))move.value=previous;
+}
+async function initNativeBuilder(){
+ try{
+  const [data,module]=await Promise.all([api('native/catalog'),import('/src/knowledge/native-catalog.mjs')]);
+  nativeKnowledge=module.createNativeCatalog(data.catalog);nativeLists=nativeKnowledge.lists();
+  $('native-provenance').textContent='Fuente secundaria M-D · '+nativeKnowledge.revision.slice(0,12)+' · '+nativeLists.species.length+' identidades seleccionables · SHA-256 '+data.sha256;
+  const match=$('native-matchup');nativeSelect(match,'Atacante','native-attacker',[]);nativeSelect(match,'Defensor','native-defender',[]);nativeSelect(match,'Move','native-move',[]);
+  for(const [id,label] of [['native-atk-mega','Atacante Mega'],['native-def-mega','Defensor Mega']]){const wrap=element('label',label),input=element('input');input.type='checkbox';input.id=id;wrap.append(input);match.append(wrap);}
+  $('native-attacker').onchange=refreshNativeMatchup;
+  nativeDraw({name:'Nuevo equipo',members:Array.from({length:6},nativeEmpty)});$('native-defender').value='1';
+  $('native-builder').hidden=false;
+ }catch(e){$('native-builder').hidden=false;$('native-result').textContent='Catálogo rechazado: '+e.message;for(const id of ['native-audit','native-export','native-prepare','native-import'])$(id).disabled=true;}
+}
+$('native-import').onchange=async()=>{
+ try{const file=$('native-import').files[0];if(!file)return;if(file.size>65536)throw Error('Draft demasiado grande');
+  nativeDraw(nativeImportShape(JSON.parse(await file.text())));$('native-result').textContent='Draft cargado en memoria; todavía no auditado.';
+ }catch(e){$('native-result').textContent=e.message;}finally{$('native-import').value='';}
+};
+$('native-audit').onclick=()=>{
+ const root=$('native-result');
+ try{const r=nativeKnowledge.auditTeam(nativeDraft());root.replaceChildren(element('strong','Auditoría proyectada: '+r.projectionCheck+' · legalidad oficial desconocida · validador upstream no ejecutado'));
+  for(const e of r.errors)root.append(element('p','Error · '+e));for(const u of r.unknown)root.append(element('p','Sin confirmar · '+u));
+  for(const {build:b} of r.rows)if(b){const p=element('div');p.className='build';p.append(element('strong',b.name+' · '+b.points+'/66 SP'),element('p',Object.entries(b.stats).map(([k,v])=>k+' '+v).join(' / ')));
+   if(b.mega)p.append(element('p','Mega · '+Object.entries(b.mega.stats).map(([k,v])=>k+' '+v).join(' / ')));root.append(p);}
+ }catch(e){root.textContent=e.message;}
+};
+$('native-export').onclick=()=>{try{const d=nativeImportShape(nativeDraft());downloadLocalJson(d,'team-lab-native-draft.json');$('native-result').textContent='Draft exportado; no certifica legalidad.';}catch(e){$('native-result').textContent=e.message;}};
+$('native-prepare').onclick=()=>{
+ const root=$('native-damage-status');
+ try{const d=nativeDraft(),a=Number($('native-attacker').value),b=Number($('native-defender').value);
+  if(a===b)throw Error('Elegí dos slots distintos');
+  const r=nativeKnowledge.prepareDamage({attacker:d.members[a],defender:d.members[b],move:$('native-move').value,attackerMega:$('native-atk-mega').checked,defenderMega:$('native-def-mega').checked});
+  $('damage-reset').click();
+  for(const k of ['power','attack','defense','maxHP','currentHP','category','moveType'])damageNode(k).value=r.input[k];
+  for(const [prefix,types] of [['attacker',r.input.attackerTypes],['defender',r.input.defenderTypes]]){damageNode(prefix+'1').value=types[0];damageNode(prefix+'2').value=types[1]||'';}
+  const physical=r.input.category==='physical';
+  $('benchmark-attackBase').value=r.attackerBase[physical?'Atk':'SpA'];$('benchmark-hpBase').value=r.defenderBase.HP;$('benchmark-defenseBase').value=r.defenderBase[physical?'Def':'SpD'];
+  $('benchmark-nature').value=$('benchmark-kind').value==='bulk'?r.defenderNature:r.attackerNature;
+  root.textContent=r.move+' · '+r.sourceTarget+' · '+r.warnings.join(' ')+' Revisá nature y presupuesto del benchmark antes de ejecutarlo.';
+  $('damage-tool').scrollIntoView({block:'start'});
+ }catch(e){root.textContent=e.message;}
+};
