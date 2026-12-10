@@ -60,3 +60,11 @@ console.log(JSON.stringify({status:'PASS',reservePreview:true,quartets:quartets.
  baselineBring:result.top.bring,comparisonBring:quartets.top.bring,baselineRank:quartets.top.baselineRank,
  conditionalT2:true,t2Branches:t2.metrics.continuationBranches,t2Ms:Math.round(t2Ms),t2Status:t2.read.best.continuation.status,
  semanticParityVerified:false}));
+
+const controlStart=performance.now(),controlQuartets=d.compareQuartets(()=>{},{optimize:false}),controlMs=performance.now()-controlStart;
+const {metrics:fastMetrics,...fastResult}=quartets,{metrics:controlMetrics,...controlResult}=controlQuartets;
+assert.deepEqual(fastResult,controlResult);assert.equal(fastMetrics.branches,controlMetrics.branches);
+assert.ok(fastMetrics.damage.calls<controlMetrics.damage.calls);
+console.log(JSON.stringify({status:'PASS',reserveOptimizationParity:true,branches:fastMetrics.branches,optimizedMs:Math.round(quartetMs),controlMs:Math.round(controlMs),
+ optimizedDamageCalls:fastMetrics.damage.calls,controlDamageCalls:controlMetrics.damage.calls,boardValueCalls:fastMetrics.valueCalls,boardValueHits:fastMetrics.valueHits,
+ performanceGoal8s:quartetMs<8000}));

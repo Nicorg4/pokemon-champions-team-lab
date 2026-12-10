@@ -20,10 +20,19 @@ function actionsFor(b,side){
  return pair.length===2?pair.map(a=>actionCandidates(b,a)):[[],[]];
 }
 function planThreat(b,p,oracle){return sum(p.map(a=>actionThreat(b,a,oracle)));}
-function boundedPlans(board,side,oracle,max){
+function boundedPlans(board,side,oracle,max,optimize=false){
  const [a,b]=actionsFor(board,side);
  if(!a.length||!b.length)return {plans:[],total:0};
- const all=joint(a,b).filter(p=>!p[0].replacement||p[0].replacement!==p[1].replacement).map(p=>({p,key:planKey(p),threat:planThreat(board,p,oracle)}));
+ const threatMemo=optimize?new Map():null;
+ function threat(p){
+  if(!threatMemo)return planThreat(board,p,oracle);
+  return sum(p.map(action=>{
+   const k=JSON.stringify([action.actor,action.move??null,action.target??null]);
+   if(!threatMemo.has(k))threatMemo.set(k,actionThreat(board,action,oracle));
+   return threatMemo.get(k);
+  }));
+ }
+ const all=joint(a,b).filter(p=>!p[0].replacement||p[0].replacement!==p[1].replacement).map(p=>({p,key:planKey(p),threat:threat(p)}));
  const ordered=sorted(all,(a,b)=>b.threat-a.threat||a.key.localeCompare(b.key,'en'));
  const selected=new Map();
  const add=row=>{if(row&&selected.size<max)selected.set(row.key,row.p);};
@@ -51,6 +60,22 @@ function boundedPlans(board,side,oracle,max){
  for(const row of ordered)add(row);
  return {plans:[...selected.values()],total:all.length};
 }
+// Operation-scoped exact evaluation memo. Actor facts are immutable
+// references within this scenario; every remaining actor field and field
+// state is included, preserving order and occupancy. Trace is not consumed
+// by boardValue. Never reuse a memo across independent operations.
+export function createValueMemo(oracle){
+ const refs=new WeakMap(),values=new Map();let serial=0;
+ const ref=x=>{if(x==null)return null;if(!refs.has(x))refs.set(x,++serial);return refs.get(x);};
+ const actor=a=>{const {stats,types,moves,mega,...dynamic}=a;return [ref(stats),ref(types),ref(moves),ref(mega),dynamic];};
+ return (b,metrics)=>{
+  const k=JSON.stringify([b.turn??null,b.field,b.actors.map(actor),b.reserves?.map(actor)??null]);
+  metrics.valueCalls=(metrics.valueCalls??0)+1;
+  if(values.has(k)){metrics.valueHits=(metrics.valueHits??0)+1;return values.get(k);}
+  const v=Object.freeze(boardValue(b,oracle,{dedupeThreats:true}));values.set(k,v);return v;
+ };
+}
+
 function compactBoard(b){
  return {field:b.field,actors:b.actors.map(a=>({id:a.id,side:a.side,slot:a.rosterSlot,name:a.name,hp:a.hp,maxHP:a.stats.HP,
   stages:a.stages,status:a.status,choiceLock:a.choiceLock,swallowedBy:a.swallowedBy,mega:a.revealedMega})),...(b.reserves?{reserves:b.reserves.map(a=>({id:a.id,name:a.name,side:a.side,hp:a.hp,maxHP:a.stats.HP,status:a.status,consumed:a.consumed}))}:{})};
@@ -60,12 +85,12 @@ function planLabel(plan,board){
   moveName:find(board,a.actor)?.moves.find(m=>m.id===a.move)?.name??(a.kind==='unavailable'?'Sin acción disponible':a.kind==='switch'?'Cambio':a.move),
   target:a.target??null,targetName:a.target?find(board,a.target)?.name??a.target:null,kind:a.kind,...(a.replacement?{replacement:a.replacement,replacementName:board.reserves?.find(x=>x.id===a.replacement)?.name??a.replacement}:{})}));
 }
-function contextForScenario(lead,mega,s,oracle,settings,reserve=null){
+function contextForScenario(lead,mega,s,oracle,settings,reserve=null,optimize=false){
  const board=initializeBoard(lead,s.pair,mega,s.mega,reserve?{ownReserve:reserve,rivalReserve:s.reserve}:{});
  if(!board)return {id:s.id,reason:'incompatible-resolved-Mega-entry'};
- const own=boundedPlans(board,'ours',oracle,settings.ownPlans),rival=boundedPlans(board,'rival',oracle,settings.rivalPlans);
+ const own=boundedPlans(board,'ours',oracle,settings.ownPlans,optimize),rival=boundedPlans(board,'rival',oracle,settings.rivalPlans,optimize);
  if(!own.plans.length||!rival.plans.length)return {id:s.id,reason:'no-supported-action-for-active-actor'};
- return {id:s.id,board,own,rival,s};
+ return {id:s.id,board,own,rival,s,...(optimize?{valueMemo:createValueMemo(oracle)}:{})};
 }
 // Exact resolved-board continuation only. The opponent replacement is
 // visible before T2 actions; own replacement choice is made before knowing
@@ -117,8 +142,8 @@ export function resolvedContinuation(board,oracle=createDamageOracle(),metrics={
   branches:metrics.continuationBranches-before,best:choices[0]??null};
 }
 
-function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,continuation=false){
- const ctx=scenarios.map(s=>contextForScenario(lead,mega,s,oracle,settings,reserve));
+function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,continuation=false,optimize=false){
+ const ctx=scenarios.map(s=>contextForScenario(lead,mega,s,oracle,settings,reserve,optimize));
  const valid=ctx.filter(x=>x.board&&x.own&&x.rival),excluded=ctx.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason}));
  if(!valid.length)return {leadSlots:scenarios[0].leadSlots,coverage:0,excluded,best:null,alternative:null};
  // Common plan identity is fixed across *hidden* build/Mega hypotheses
@@ -136,7 +161,7 @@ function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,
   let worst=null,worstBoard=null;const values=[];
   for(const c of valid){
    for(const q of c.rival.plans){
-    const b=simulateTurn(c.board,[...p,...q],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(b,oracle);
+    const b=simulateTurn(c.board,[...p,...q],oracle,{rollMode:'stress',tie:'rival-first'}),v=c.valueMemo?c.valueMemo(b,metrics):boardValue(b,oracle);
     metrics.branches++;
     values.push(v.score);
     if(!worst||v.score<worst.value.score){worst={scenario:c.id,value:v,board:compactBoard(b),opponent:planLabel(q,c.board),trace:b.trace};if(continuation)worstBoard=b;}
@@ -154,8 +179,8 @@ function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,
   rivalPlanCount:sum(valid.map(c=>c.rival.plans.length)),rivalPlanUniverse:sum(valid.map(c=>c.rival.total)),
   best:rank[0]??null,alternative:rank[1]??null};
 }
-function evaluateLead(lead,mega,groups,oracle,settings,metrics,reserve=null){
- const reads=groups.map(g=>evaluateGroup(lead,mega,g,oracle,settings,metrics,reserve));
+function evaluateLead(lead,mega,groups,oracle,settings,metrics,reserve=null,optimize=false){
+ const reads=groups.map(g=>evaluateGroup(lead,mega,g,oracle,settings,metrics,reserve,false,optimize));
  const good=reads.filter(r=>r.best);
  if(!good.length)return null;
  const coverage=sum(reads.map(r=>r.coverage))/reads.length;
@@ -196,7 +221,7 @@ const warningList=Object.freeze([
 export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,settings={}}={}){
  const roster=knowledge.decisionRoster(draft),preview=opponentScenarios(knowledge,names,{rivalDraft}),bounds=normalizeSettings(settings);
  const groups=groupScenarios(preview),oracle=createDamageOracle(),metrics={branches:0};
- let analysis=null,reservePreview=null;
+ let analysis=null;const reservePreviews=new Map();
  function analyze(onProgress=()=>{}){
   if(analysis)return analysis;
   const modes=new Map(),pairs=combinations(roster,2);
@@ -276,9 +301,10 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
     'Reservas rivales hipotéticas: seis pares por hipótesis de lead. No probabilidades ni información revelada adicional.',
     'Cambios y pivots con destino preseleccionado. No reemplazos automáticos, segunda Mega, búsqueda completa T2 ni azar. Cobertura parcial de efectos y orden de entrada.']};
  }
- function compareQuartets(onProgress=()=>{}){
+ function compareQuartets(onProgress=()=>{},{optimize=true}={}){
   if(!analysis?.top)throw Error('Analyze before reserve preview comparison');
-  if(reservePreview)return reservePreview;
+  if(typeof optimize!=='boolean')throw Error('Expected explicit optimization flag');
+  if(reservePreviews.has(optimize))return reservePreviews.get(optimize);
   // Evaluate the same fifteen M16 quartet finalists, holding each one's
   // lead and initial Mega fixed. This isolates the effect of the reserves,
   // not a claim of a globally optimal joint quartet/lead search.
@@ -287,14 +313,14 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   const settings={ownPlans:6,rivalPlans:4,groupPlans:6},rows=[],excluded=[];
   for(const [i,row] of analysis.ranking.entries()){
    const lead=row.lead.map(s=>roster.find(m=>m.slot===s)),reserve=row.reserve.map(s=>roster.find(m=>m.slot===s));
-   const r=evaluateLead(lead,row.mega,groups,localOracle,settings,localMetrics,reserve);
+   const r=evaluateLead(lead,row.mega,groups,localOracle,settings,localMetrics,reserve,optimize);
    if(r)rows.push({...r,bring:[...row.bring],reserve:[...row.reserve],baselineRank:row.rank,score:r.mean});
    else excluded.push({bring:[...row.bring],baselineRank:row.rank,reason:'no-supported-plan'});
    onProgress({completed:i+1,total:analysis.ranking.length,branches:localMetrics.branches});
   }
   rows.sort(compareLead);
   const ranking=rows.map(({reads,...r},i)=>({...r,rank:i+1}));
-  reservePreview={revision:'native-reserve-preview-v1',status:rows.length?'experimental-partial':'no-supported-plan',
+  const reservePreview={revision:'native-reserve-preview-v1',status:rows.length?'experimental-partial':'no-supported-plan',
    scope:{...hypotheses.coverage,settings,totalQuartets:15,baselineFinalists:analysis.ranking.length,rowsRanked:rows.length,
     leadPolicy:'fixed-M16-finalist-per-quartet',probabilities:null},ranking,
    top:rows[0]??null,baselineTop:analysis.top.bring,excluded,
@@ -302,7 +328,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
     'Se evalúan todos los pares de lead y las seis reservas rivales por hipótesis. Sin probabilidad ni sets observados.',
     'Score de T1 y presión posterior; T2 completo no forma parte de este ranking. Sin reemplazos automáticos en T1, azar, late Mega ni cobertura completa de efectos.'],
    metrics:{...localMetrics,damage:localOracle.metrics()}};
-  return reservePreview;
+  reservePreviews.set(optimize,reservePreview);return reservePreview;
  }
  function adaptTwoTurn(revealedLead,selection={}){
   if(!analysis?.top)throw Error('Analyze before continuation');

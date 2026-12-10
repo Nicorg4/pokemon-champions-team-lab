@@ -427,14 +427,16 @@ export function actionThreat(b,action,oracle){
   score+=(d.side===a.side?-1:1)*v;
  }return score;
 }
-export function boardValue(b,oracle){
+export function boardValue(b,oracle,{dedupeThreats=false}={}){
  // Material in HP/occupancy units; next-turn pressure is a discounted
  // option-value estimate, not a full search or calibrated win probability.
  const material=side=>[...b.actors,...(b.reserves??[])].filter(a=>a.side===side).reduce((s,a)=>s+a.hp/a.stats.HP+(a.hp>0?1:0),0);
  const pressure=side=>active(b,side).reduce((s,a)=>{
-  let best=0;
+  let best=0;const seen=dedupeThreats?new Set():null;
   for(const action of actionCandidates(b,a,{turn:2})){
    const m=actionMove(a,action);if(m?.kind!=='damage')continue;
+   // Immediate pressure does not depend on a pivot's replacement ID.
+   if(seen){const k=JSON.stringify([action.move,action.target??null]);if(seen.has(k))continue;seen.add(k);}
    const targets=targetList(b,a,m,action.target);
    let v=actionThreat(b,action,oracle);
    const before=targets.every(d=>d.side===a.side||priority(b,a,m)>0||
