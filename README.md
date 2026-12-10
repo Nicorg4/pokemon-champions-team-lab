@@ -2,11 +2,29 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: independent experimental native runtime (M23), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is an explicit unified candidate for normal play through Live T1, with versioned feedback and replay. M16 remains the default control; neither is certified against legacy history or the official game. The original compatibility path remains separate.
+**Status: independent experimental native runtime (M24 trial), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is an explicit unified candidate for normal play through Live T1, with versioned feedback and replay. M16 remains the default control; neither is certified against legacy history or the official game. The original compatibility path remains separate.
 
 ## Product goal
 
 Enter six legal builds and six opponents, even with zero own match history. Obtain Bring 4, lead, primary and alternative turn-one actions, and an adaptation after revealing the opposing lead. Predictions are hypotheses, not guarantees.
+
+## Competitive trial (M24)
+
+After the one-time trusted local catalog build, configure the trial once and run it with one command:
+
+```sh
+python3 scripts/trial.py init --sha256 COMPILER_PRINTED_SHA256 --backup private/backup.json
+python3 scripts/trial.py check
+python3 scripts/trial.py
+```
+
+Omit `--backup` for a new workspace. Copy builds from the backup, audit and save a local revision. M23 is preselected **only in explicit trial mode**. Use the printed loopback URL if the browser does not open automatically. Linux/macOS or WSL inside its Linux filesystem; Windows native is not supported by the trial launcher yet. To export all native evidence after closing the server:
+
+```sh
+python3 scripts/trial.py export private/new-trial-evidence.json
+```
+
+See [M24 trial guide](docs/m24-competitive-trial.md) for first-time setup, privacy and limitations. No external catalog is downloaded or executed by the launcher.
 
 ## Start the independent native workspace
 

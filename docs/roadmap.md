@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M23.9, 2026-12-10)
+## Current checkpoint (M24.5, 2026-12-10)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -29,6 +29,7 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M21 | Per-target base-accuracy stress comparison of two finalists, partial feedback and stricter evidence reporting, structural legacy audit, measured optimization control |
 | M22 | Bounded opening coverage audit with common wider responses and withheld-response control; positive/negative tactical witnesses; all lead/Mega modes for one selected quartet with reserves, explicit UI selection |
 | M23 | Explicit consolidated native preview + reserve lead refinement + widened Live T1 with same-plan accuracy/T2 diagnostics; versioned journal/replay, exact prior plan evidence, compact cache parity, full default three-team cold-start and private A/B review |
+| M24 | Explicit trial launcher, persistent private draft revisions, session review and deferred feedback after restart, quick opponent preview, complete bounded evidence export |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
@@ -70,7 +71,8 @@ use the M16 path. See [M20–M21](m20-m21-decision-comparison.md) for quartet
 comparison, conditional continuation, accuracy and evidence gates, and
 [M22](m22-opening-coverage.md) for opening search and lead refinement.
 [M23](m23-unified-candidate.md) consolidates the candidate into one versioned
-workflow with the M16 control still available.
+workflow with the M16 control still available. [M24](m24-competitive-trial.md)
+adds an opt-in local trial workflow without changing the decision policy.
 
 ## Original milestone checklist (historical)
 
