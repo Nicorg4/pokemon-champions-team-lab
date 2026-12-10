@@ -2,7 +2,7 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: repository bootstrap / experimental.** The public repository does not yet contain a runnable game engine. The existing standalone implementation is being migrated incrementally, with behavior preservation and regression tests before strategic changes.
+**Status: experimental local Node compatibility runtime.** The migration now runs recommendations and decision replay without a browser after generating a private, hash-verified bundle from an approved legacy reference. It still contains legacy mechanics and catalogs; the public repo alone does not contain the data or standalone clean engine required for execution.
 
 ## Product goal
 
@@ -28,6 +28,21 @@ python scripts/inspect_legacy.py private/legacy/pokemon_champions_team_lab_engin
 The extracted domain modules can be tested with Node 22: `node --test tests/*.test.mjs`. See the M1.2 results for the local differential and browser diagnostic commands.
 
 Private artifacts are not distributed through this repository. A static check is not a battle regression, legality check or release certification.
+
+## Local browser-free runtime (M6)
+
+On Linux, with Python 3, Node 22, the exact trusted HTML and a local schema-36 backup:
+
+```sh
+python scripts/build_node_bundle.py private/legacy/reference.html private/engine.json
+python scripts/node_runtime.py private/engine.json --timeout 150 analyze private/backup.json \
+  --team TEAM_KEY --season SEASON_LABEL \
+  --rivals RIVAL1 RIVAL2 RIVAL3 RIVAL4 RIVAL5 RIVAL6 \
+  --reveal RIVAL1 RIVAL2 --out private/decision.json
+python scripts/node_runtime.py private/engine.json replay private/decision.json
+```
+
+Replace placeholders with actual local values; quote multiword names. Omit reveal for preview only. The HTML is needed for bundle generation, not for each Analyze. Generated bundles and snapshots must remain private. This is a zero-execution-history runtime, not a current-legality validator or production release. The compatibility VM is not a security sandbox; only use verified source. See [M6 runtime and verification](docs/m6-node-runtime.md) for scope, exact comparisons and the separate experimental risk-cache probe.
 
 ## Contributing
 
