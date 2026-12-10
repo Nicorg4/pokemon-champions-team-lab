@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from prepare_trial import adopt,write_new,CATALOG,BACKUP
+from prepare_trial import adopt,write_new,build_catalog,CATALOG,BACKUP
+from types import SimpleNamespace
 from native_catalog import REVISION,FORMAT
 from trial import load_trial
 
@@ -35,6 +36,23 @@ class PrepareTrialTests(unittest.TestCase):
         self.backup.write_text('{}')
         with self.assertRaises(ValueError):adopt(self.root,self.config,self.catalog,self.sha,self.backup)
         self.assertFalse((self.root/CATALOG).exists())
+    def test_fresh_build_orchestration_pinned_and_hash_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            calls=[]
+            def run(args,**kwargs):
+                calls.append(args)
+                self.assertTrue(kwargs['check']);self.assertGreater(kwargs['timeout'],0)
+                if args==['node','--version']:return SimpleNamespace(stdout='v22.23.5\n')
+                if args==['git','rev-parse','HEAD']:return SimpleNamespace(stdout=REVISION+'\n')
+                if len(args)>2 and args[2]=='catalog':
+                    p=Path(args[-1]);p.parent.mkdir();p.write_bytes(self.raw)
+                    return SimpleNamespace(stdout=json.dumps({'status':'PASS','revision':REVISION,'sha256':self.sha}))
+                return SimpleNamespace(stdout='')
+            path,sha=build_catalog(self.root,tmp,run)
+            self.assertEqual(sha,self.sha);self.assertEqual(path.read_bytes(),self.raw)
+            self.assertIn(['git','fetch','--depth=1','origin',REVISION],calls)
+            self.assertIn(['npm','ci','--omit=dev','--ignore-scripts'],calls)
+            self.assertFalse(any(str(self.backup) in args for args in calls))
     def test_existing_identical_catalog_reused(self):
         p=self.root/CATALOG;self.assertTrue(write_new(p,self.raw));self.assertFalse(write_new(p,self.raw))
         adopt(self.root,self.config,p,self.sha)
