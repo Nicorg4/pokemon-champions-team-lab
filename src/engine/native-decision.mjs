@@ -27,7 +27,7 @@ function boundedPlans(board,side,oracle,max,optimize=false){
  function threat(p){
   if(!threatMemo)return planThreat(board,p,oracle);
   return sum(p.map(action=>{
-   const k=JSON.stringify([action.actor,action.move??null,action.target??null]);
+   const k=action.actor+'|'+(action.move??'')+'|'+(action.target??'');
    if(!threatMemo.has(k))threatMemo.set(k,actionThreat(board,action,oracle));
    return threatMemo.get(k);
   }));
@@ -60,22 +60,6 @@ function boundedPlans(board,side,oracle,max,optimize=false){
  for(const row of ordered)add(row);
  return {plans:[...selected.values()],total:all.length};
 }
-// Operation-scoped exact evaluation memo. Actor facts are immutable
-// references within this scenario; every remaining actor field and field
-// state is included, preserving order and occupancy. Trace is not consumed
-// by boardValue. Never reuse a memo across independent operations.
-export function createValueMemo(oracle){
- const refs=new WeakMap(),values=new Map();let serial=0;
- const ref=x=>{if(x==null)return null;if(!refs.has(x))refs.set(x,++serial);return refs.get(x);};
- const actor=a=>{const {stats,types,moves,mega,...dynamic}=a;return [ref(stats),ref(types),ref(moves),ref(mega),dynamic];};
- return (b,metrics)=>{
-  const k=JSON.stringify([b.turn??null,b.field,b.actors.map(actor),b.reserves?.map(actor)??null]);
-  metrics.valueCalls=(metrics.valueCalls??0)+1;
-  if(values.has(k)){metrics.valueHits=(metrics.valueHits??0)+1;return values.get(k);}
-  const v=Object.freeze(boardValue(b,oracle,{dedupeThreats:true}));values.set(k,v);return v;
- };
-}
-
 function compactBoard(b){
  return {field:b.field,actors:b.actors.map(a=>({id:a.id,side:a.side,slot:a.rosterSlot,name:a.name,hp:a.hp,maxHP:a.stats.HP,
   stages:a.stages,status:a.status,choiceLock:a.choiceLock,swallowedBy:a.swallowedBy,mega:a.revealedMega})),...(b.reserves?{reserves:b.reserves.map(a=>({id:a.id,name:a.name,side:a.side,hp:a.hp,maxHP:a.stats.HP,status:a.status,consumed:a.consumed}))}:{})};
@@ -90,7 +74,7 @@ function contextForScenario(lead,mega,s,oracle,settings,reserve=null,optimize=fa
  if(!board)return {id:s.id,reason:'incompatible-resolved-Mega-entry'};
  const own=boundedPlans(board,'ours',oracle,settings.ownPlans,optimize),rival=boundedPlans(board,'rival',oracle,settings.rivalPlans,optimize);
  if(!own.plans.length||!rival.plans.length)return {id:s.id,reason:'no-supported-action-for-active-actor'};
- return {id:s.id,board,own,rival,s,...(optimize?{valueMemo:createValueMemo(oracle)}:{})};
+ return {id:s.id,board,own,rival,s};
 }
 // Exact resolved-board continuation only. The opponent replacement is
 // visible before T2 actions; own replacement choice is made before knowing
@@ -192,7 +176,7 @@ function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,
   let worst=null,worstBoard=null;const values=[];
   for(const c of valid){
    for(const q of c.rival.plans){
-    const b=simulateTurn(c.board,[...p,...q],oracle,{rollMode:'stress',tie:'rival-first'}),v=c.valueMemo?c.valueMemo(b,metrics):boardValue(b,oracle);
+    const b=simulateTurn(c.board,[...p,...q],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(b,oracle,{dedupeThreats:optimize});
     metrics.branches++;
     values.push(v.score);
     if(!worst||v.score<worst.value.score){worst={scenario:c.id,value:v,board:compactBoard(b),opponent:planLabel(q,c.board),trace:b.trace};if(continuation)worstBoard=b;}
@@ -333,7 +317,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
     'Reservas rivales hipotéticas: seis pares por hipótesis de lead. No probabilidades ni información revelada adicional.',
     'Cambios y pivots con destino preseleccionado. No reemplazos automáticos, segunda Mega, búsqueda completa T2 ni azar. Cobertura parcial de efectos y orden de entrada.']};
  }
- function compareQuartets(onProgress=()=>{},{optimize=true}={}){
+ function compareQuartets(onProgress=()=>{},{optimize=false}={}){
   if(!analysis?.top)throw Error('Analyze before reserve preview comparison');
   if(typeof optimize!=='boolean')throw Error('Expected explicit optimization flag');
   if(reservePreviews.has(optimize))return reservePreviews.get(optimize);

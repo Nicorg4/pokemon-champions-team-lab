@@ -47,7 +47,7 @@ assert.ok(reserveMs<15000,'Reserve comparison exceeded diagnostic bound: '+reser
 console.log(JSON.stringify({status:'PASS',reserveLive:true,scope:reserve.scope.scenarioCount,branches:reserve.metrics.branches,
  coverage:reserve.read.coverage,elapsedMs:Math.round(reserveMs),primary:reserve.read.best.actions,standardRankingChanged:false}));
 
-const previewBefore=JSON.stringify(result),quartetStart=performance.now(),quartets=d.compareQuartets(),quartetMs=performance.now()-quartetStart;
+const previewBefore=JSON.stringify(result),quartetStart=performance.now(),quartets=d.compareQuartets(()=>{},{optimize:true}),quartetMs=performance.now()-quartetStart;
 assert.equal(quartets.scope.scenarioCount,result.scope.preview.scenarioCount*6);
 assert.equal(quartets.ranking.length,15);assert.ok(quartets.top.reads.length===15);
 assert.equal(JSON.stringify(result),previewBefore);
@@ -66,7 +66,7 @@ const {metrics:fastMetrics,...fastResult}=quartets,{metrics:controlMetrics,...co
 assert.deepEqual(fastResult,controlResult);assert.equal(fastMetrics.branches,controlMetrics.branches);
 assert.ok(fastMetrics.damage.calls<controlMetrics.damage.calls);
 console.log(JSON.stringify({status:'PASS',reserveOptimizationParity:true,branches:fastMetrics.branches,optimizedMs:Math.round(quartetMs),controlMs:Math.round(controlMs),
- optimizedDamageCalls:fastMetrics.damage.calls,controlDamageCalls:controlMetrics.damage.calls,boardValueCalls:fastMetrics.valueCalls,boardValueHits:fastMetrics.valueHits,
+ optimizedDamageCalls:fastMetrics.damage.calls,controlDamageCalls:controlMetrics.damage.calls,optimization:'threat-reuse-only',
  performanceGoal8s:quartetMs<8000}));
 
 assert.ok(t2.read.accuracy?.candidates.length);
