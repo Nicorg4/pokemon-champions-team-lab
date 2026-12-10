@@ -57,3 +57,12 @@ test('Mega form uses base entry and updates ability only on resolved transition'
  const b=initializeBoard(o,roster().slice(2,4),1);
  assert.equal(mon(b,'o1').stats.Atk,200);assert.equal(b.field.weather,'sun');assert.equal(mon(b,'r3').stages.Atk,-1);
 });
+
+test('rocky helmet chip remains integer and wide guard blocks spread with one live target',()=>{
+ const o=roster().slice(0,2),r=roster().slice(2,4);r[0].item='rockyhelmet';
+ o[0].moves[0].flags.push('contact');const b=board(o,r),c=oracle();
+ const x=simulateTurn(b,[a('o1','hit','r3')],c);assert.ok(Number.isInteger(mon(x,'o1').hp));
+ const wide={...r[1].moves[2],id:'wideguard',name:'Wide Guard',category:'Status',priority:3,target:'allySide'};
+ r[1].moves=[wide,...r[1].moves.slice(0,3)];const y=board(o,r);mon(y,'r3').hp=0;
+ const z=simulateTurn(y,[a('r4','wideguard',null,'wideguard'),a('o2','wave')],c);assert.equal(mon(z,'r4').hp,mon(y,'r4').hp);
+});

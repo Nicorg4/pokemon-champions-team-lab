@@ -1,0 +1,193 @@
+// Independent bounded decision candidate. No historical training, calibrated
+// lead probabilities, full battle optimality, or hidden-build hindsight.
+import {capabilityProfile} from './native-capabilities.mjs';
+import {combinations,opponentScenarios,revealScenarios} from './native-opponent.mjs';
+import {initializeBoard,actionCandidates,simulateTurn,createDamageOracle,actionThreat,boardValue} from './native-turn.mjs';
+export const NATIVE_DECISION_REVISION='native-decision-m16-v1';
+const key=a=>[a.actor,a.move??'',a.target??''].join(':');
+const planKey=p=>p.map(key).sort().join('|');
+const pairKey=xs=>xs.map(x=>typeof x==='number'?x:x.slot).sort((a,b)=>a-b).join(':');
+const sum=xs=>xs.reduce((a,b)=>a+b,0);
+const mean=xs=>xs.length?sum(xs)/xs.length:null;
+const sorted=(xs,cmp)=>[...xs].sort(cmp);
+const joint=(a,b)=>a.flatMap(x=>b.map(y=>[x,y]));
+const find=(b,id)=>b.actors.find(a=>a.id===id);
+const isControl=(b,a)=>a.kind!=='unavailable'&&(a.kind!=='damage'||find(b,a.actor)?.moves.find(m=>m.id===a.move)?.firstOnly);
+const limit=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+const comparePlans=(a,b)=>b.worst-a.worst||b.mean-a.mean||a.key.localeCompare(b.key,'en');
+function actionsFor(b,side){
+ const pair=b.actors.filter(a=>a.side===side);
+ return pair.length===2?pair.map(a=>actionCandidates(b,a)):[[],[]];
+}
+function planThreat(b,p,oracle){return sum(p.map(a=>actionThreat(b,a,oracle)));}
+function boundedPlans(board,side,oracle,max){
+ const [a,b]=actionsFor(board,side);
+ if(!a.length||!b.length)return {plans:[],total:0};
+ const all=joint(a,b).map(p=>({p,key:planKey(p),threat:planThreat(board,p,oracle)}));
+ const ordered=sorted(all,(a,b)=>b.threat-a.threat||a.key.localeCompare(b.key,'en'));
+ const selected=new Map();
+ const add=row=>{if(row&&selected.size<max)selected.set(row.key,row.p);};
+ // First preserve best immediate offense and both focus-fire alternatives.
+ add(ordered[0]);
+ for(const target of board.actors.filter(x=>x.side!==side&&x.hp>0).map(x=>x.id))
+  add(ordered.find(x=>x.p.every(a=>a.kind==='damage'&&(a.target===target||a.target===null))));
+ // Keep distinct control actions on both sides of the pair, and joint
+ // control+control where supported. No claim that this is exhaustive minimax.
+ const strategic=[a,b].flatMap(list=>list.filter(x=>isControl(board,x)));
+ const priorityKinds=['tailwind','trickroom','taunt','redirect','damage','help','protect','screen','wideguard','quickguard','boost','status','weather','terrain','heal'];
+ strategic.sort((x,y)=>priorityKinds.indexOf(x.kind)-priorityKinds.indexOf(y.kind)||key(x).localeCompare(key(y),'en'));
+ for(const action of strategic)add(ordered.find(x=>x.p.some(y=>key(y)===key(action))));
+ add(ordered.find(x=>x.p.every(y=>isControl(board,y))));
+ for(const row of ordered)add(row);
+ return {plans:[...selected.values()],total:all.length};
+}
+function compactBoard(b){
+ return {field:b.field,actors:b.actors.map(a=>({id:a.id,side:a.side,slot:a.rosterSlot,name:a.name,hp:a.hp,maxHP:a.stats.HP,
+  stages:a.stages,status:a.status,choiceLock:a.choiceLock,swallowedBy:a.swallowedBy,mega:a.revealedMega}))};
+}
+function planLabel(plan,board){
+ return plan.map(a=>({actor:a.actor,name:find(board,a.actor)?.name??a.actor,move:a.move,
+  moveName:find(board,a.actor)?.moves.find(m=>m.id===a.move)?.name??(a.kind==='unavailable'?'Sin acción disponible':a.move),
+  target:a.target,targetName:a.target?find(board,a.target)?.name??a.target:null,kind:a.kind}));
+}
+function contextForScenario(lead,mega,s,oracle,settings){
+ const board=initializeBoard(lead,s.pair,mega,s.mega);
+ if(!board)return {id:s.id,reason:'incompatible-resolved-Mega-entry'};
+ const own=boundedPlans(board,'ours',oracle,settings.ownPlans),rival=boundedPlans(board,'rival',oracle,settings.rivalPlans);
+ if(!own.plans.length||!rival.plans.length)return {id:s.id,reason:'no-supported-action-for-active-actor'};
+ return {id:s.id,board,own,rival,s};
+}
+function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics){
+ const ctx=scenarios.map(s=>contextForScenario(lead,mega,s,oracle,settings));
+ const valid=ctx.filter(x=>x.board&&x.own&&x.rival),excluded=ctx.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason}));
+ if(!valid.length)return {leadSlots:scenarios[0].leadSlots,coverage:0,excluded,best:null,alternative:null};
+ // Common plan identity is fixed across *hidden* build/Mega hypotheses
+ // for the same visible lead. We never maximize a different own action
+ // independently in each hidden scenario. Union plans may fail in a
+ // branch; that failed action remains in the simulation.
+ const candidates=new Map();
+ for(const c of valid)for(const p of c.own.plans)candidates.set(planKey(p),p);
+ // Cap across variants, preserving a representative from each variant
+ // before filling the pool in deterministic order.
+ const chosen=new Map(),add=p=>{if(p&&chosen.size<settings.groupPlans)chosen.set(planKey(p),p);};
+ for(let i=0;i<settings.ownPlans;i++)for(const c of valid)add(c.own.plans[i]);
+ const rank=[];
+ for(const [k,p] of chosen){
+  let worst=null;const values=[];
+  for(const c of valid){
+   for(const q of c.rival.plans){
+    const b=simulateTurn(c.board,[...p,...q],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(b,oracle);
+    metrics.branches++;
+    values.push(v.score);
+    if(!worst||v.score<worst.value.score)worst={scenario:c.id,value:v,board:compactBoard(b),opponent:planLabel(q,c.board),trace:b.trace};
+   }
+  }
+  if(values.length)rank.push({key:k,plan:p,actions:planLabel(p,valid[0].board),worst:worst.value.score,mean:mean(values),branches:values.length,worstCase:worst});
+ }
+ rank.sort(comparePlans);
+ return {leadSlots:scenarios[0].leadSlots,coverage:valid.length/scenarios.length,excluded,
+  candidateCount:chosen.size,candidateUniverse:candidates.size,
+  rivalPlanCount:sum(valid.map(c=>c.rival.plans.length)),rivalPlanUniverse:sum(valid.map(c=>c.rival.total)),
+  best:rank[0]??null,alternative:rank[1]??null};
+}
+function evaluateLead(lead,mega,groups,oracle,settings,metrics){
+ const reads=groups.map(g=>evaluateGroup(lead,mega,g,oracle,settings,metrics));
+ const good=reads.filter(r=>r.best);
+ if(!good.length)return null;
+ const coverage=sum(reads.map(r=>r.coverage))/reads.length;
+ // Equal weight per visible lead pair, not per number of synthetic Mega
+ // forms or enemy plans. Missing groups remain disclosed; coverage is a
+ // primary sort key rather than silently assigned an optimistic score.
+ const scores=good.map(r=>r.best.worst),ordered=sorted(scores,(a,b)=>a-b);
+ const lowerQuartile=ordered[Math.floor((ordered.length-1)*.25)];
+ return {lead:lead.map(m=>m.slot),mega,coverage,groupCount:good.length,lowerQuartile,
+  worst:ordered[0],mean:mean(scores),reads};
+}
+const compareLead=(a,b)=>b.coverage-a.coverage||b.lowerQuartile-a.lowerQuartile||b.mean-a.mean||b.worst-a.worst||
+ (a.mega!==null)-(b.mega!==null)||pairKey(a.lead).localeCompare(pairKey(b.lead),'en')||(a.mega??0)-(b.mega??0);
+function groupScenarios(preview){
+ const groups=new Map();
+ for(const s of preview.scenarios){const k=pairKey(s.leadSlots);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s);}
+ return [...groups.values()];
+}
+function normalizeSettings(settings={}){
+ const s={ownPlans:10,rivalPlans:5,groupPlans:14,...settings};
+ if(!limit(s.ownPlans,2,24)||!limit(s.rivalPlans,2,16)||!limit(s.groupPlans,2,48))throw Error('Invalid search bounds');
+ return s;
+}
+const modeKey=(pair,mega)=>pairKey(pair)+'|'+(mega??0);
+function memberWarnings(roster){
+ return roster.map(m=>{const p=capabilityProfile(m);
+  return {slot:m.slot,name:m.name,supported:p.moves.filter(x=>x.supported).map(x=>x.name),unsupported:p.unsupported,
+   ability:p.abilityCoverage,item:p.itemCoverage,randomSecondary:p.moves.filter(x=>x.randomSecondary).map(x=>x.name),
+   lowAccuracy:p.moves.filter(x=>x.supported&&typeof x.accuracy==='number'&&x.accuracy<100).map(x=>x.name)};
+ });
+}
+const warningList=Object.freeze([
+ 'Candidato nativo parcial: las hipótesis son escenarios de estrés, no probabilidades ni sets revelados.',
+ 'Daño mínimo propio y máximo rival condicionado a impactos; empate rival primero. No azar de precisión, críticos aleatorios o efectos secundarios probabilísticos.',
+ 'No simula cambios/pivots, reemplazos, turnos completos T2+, todos los efectos ni todos los órdenes de entrada. Cobertura parcial de habilidades/items.',
+ 'El ranking no está calibrado contra partidas reales. No es un reemplazo certificado del motor HTML.'
+]);
+export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,settings={}}={}){
+ const roster=knowledge.decisionRoster(draft),preview=opponentScenarios(knowledge,names,{rivalDraft}),bounds=normalizeSettings(settings);
+ const groups=groupScenarios(preview),oracle=createDamageOracle(),metrics={branches:0};
+ let analysis=null;
+ function analyze(onProgress=()=>{}){
+  if(analysis)return analysis;
+  const modes=new Map(),pairs=combinations(roster,2);
+  for(const [i,pair] of pairs.entries()){
+   for(const mega of [null,...pair.filter(x=>x.mega).map(x=>x.slot)]){
+    const r=evaluateLead(pair,mega,groups,oracle,bounds,metrics);
+    if(r)modes.set(modeKey(pair,mega),r);
+   }
+   onProgress({completed:i+1,total:pairs.length,branches:metrics.branches});
+  }
+  const rows=[];
+  for(const four of combinations(roster,4)){
+   const candidates=[];
+   for(const lead of combinations(four,2)){
+    const reserve=four.filter(x=>!lead.includes(x));
+    for(const mega of [null,...lead.filter(x=>x.mega).map(x=>x.slot)]){
+     const r=modes.get(modeKey(lead,mega));if(!r)continue;
+     // Reserve pair is an alternative fresh-entry coverage diagnostic,
+     // never simulated as already active or as a guaranteed T2 switch.
+     const reserveModes=[null,...(mega===null?reserve.filter(x=>x.mega).map(x=>x.slot):[])].map(m=>modes.get(modeKey(reserve,m))).filter(Boolean).sort(compareLead);
+     const bench=reserveModes[0]??null;
+     const baseScores=r.reads.map((x,i)=>x.best&&bench?.reads[i]?.best?Math.max(0,bench.reads[i].best.worst-x.best.worst):0);
+     const reserveCoverage=mean(baseScores)||0;
+     candidates.push({bring:four.map(x=>x.slot),lead:r.lead,mega:r.mega,reserve:reserve.map(x=>x.slot),coverage:r.coverage,
+      lowerQuartile:r.lowerQuartile,worst:r.worst,mean:r.mean,score:r.mean+.25*reserveCoverage,reserveCoverage,
+      reserveMode:bench?.mega??null,reserveEvaluated:!!bench,reads:r.reads});
+    }
+   }
+   candidates.sort((a,b)=>b.coverage-a.coverage||b.lowerQuartile-a.lowerQuartile||b.score-a.score||b.worst-a.worst||
+    (a.mega!==null)-(b.mega!==null)||pairKey(a.lead).localeCompare(pairKey(b.lead),'en'));
+   if(candidates.length)rows.push(candidates[0]);
+  }
+  rows.sort((a,b)=>b.coverage-a.coverage||b.lowerQuartile-a.lowerQuartile||b.score-a.score||b.worst-a.worst||
+    pairKey(a.bring).localeCompare(pairKey(b.bring),'en'));
+  const ranking=rows.map((r,i)=>({rank:i+1,...r,reads:undefined}));
+  const top=rows[0]??null;
+  analysis={revision:NATIVE_DECISION_REVISION,status:top?'experimental-partial':'no-supported-plan',sourceRevision:knowledge.revision,
+   scope:{preview:preview.coverage,settings:bounds,rowsRanked:rows.length,totalQuartets:15,leadModes:modes.size,
+    probabilities:null},ranking,top,roster:roster.map(m=>({slot:m.slot,name:m.name,mega:m.mega?.name??null})),
+   rivals:preview.names,coverage:memberWarnings(roster),warnings:[...warningList],metrics:{...metrics,damage:oracle.metrics()}};
+  return analysis;
+ }
+ function adapt(revealedLead,{bring=null,lead=null,mega=undefined}={}){
+  if(!analysis)throw Error('Analyze before reveal');
+  if(!analysis.top)throw Error('No supported preview plan');
+  const selected=bring??analysis.top.bring,activeLead=lead??analysis.top.lead,activeMega=mega===undefined?analysis.top.mega:mega;
+  if(!Array.isArray(selected)||selected.length!==4||new Set(selected).size!==4||selected.some(s=>!roster.some(m=>m.slot===s))||
+   !Array.isArray(activeLead)||activeLead.length!==2||new Set(activeLead).size!==2||activeLead.some(s=>!selected.includes(s))||
+   activeMega!==null&&!activeLead.includes(activeMega))throw Error('Invalid locked selection/lead/Mega');
+  const own=activeLead.map(s=>roster.find(m=>m.slot===s));
+  if(activeMega!==null&&!own.find(m=>m.slot===activeMega)?.mega)throw Error('Invalid Mega candidate');
+  const revealed=revealScenarios(preview,revealedLead),before=metrics.branches;
+  const read=evaluateGroup(own,activeMega,revealed.scenarios,oracle,bounds,metrics);
+  return {revision:NATIVE_DECISION_REVISION,status:read.best?'experimental-partial':'no-supported-plan',bring:[...selected],lead:[...activeLead],mega:activeMega,
+   reveal:[...revealedLead],scope:revealed.coverage,read,warnings:[...warningList],metrics:{branches:metrics.branches-before,damage:oracle.metrics()}};
+ }
+ return {analyze,adapt};
+}

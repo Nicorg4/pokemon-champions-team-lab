@@ -49,6 +49,7 @@ function faint(b,a){
 }
 function heal(b,a,amount){if(live(a))a.hp=Math.min(a.stats.HP,a.hp+Math.max(1,Math.floor(amount)));}
 function hurt(b,a,amount,{direct=false}={}){
+ amount=Math.floor(amount);
  if(!live(a)||amount<=0)return 0;
  if(!direct&&ability(a,'magicguard'))return 0;
  let hp=a.hp;
@@ -131,6 +132,7 @@ export function initializeBoard(own,rivals,ownMega=null,rivalMega=null){
   const old=a.ability;
   a.formId=a.mega.id;a.name=a.mega.name;a.stats=a.mega.stats;a.types=a.mega.types;a.ability=a.mega.ability;a.hp=a.stats.HP;a.revealedMega=true;
   if(a.ability!==old)activation(a,true);
+  eb.actors.find(x=>x.id===a.id).formId=a.formId;
  }
  return b;
 }
@@ -164,7 +166,7 @@ export function createDamageOracle({maxEntries=24000}={}){
   if(physical&&ability(a,'hugepower','purepower'))attackModifiers.push(DOUBLE);
   if(physical&&a.slowStartTurns>0)attackModifiers.push(HALF);
   if(physical&&a.ability==='guts'&&a.status)attackModifiers.push(BOOST);
-  if((a.ability==='transistor'&&m.type==='Electric')||(a.ability==='dragonsmaw'&&m.type==='Dragon'))attackModifiers.push(6144);
+  if((a.ability==='transistor'&&m.type==='Electric')||(a.ability==='dragonsmaw'&&m.type==='Dragon'))attackModifiers.push(a.ability==='transistor'?5325:6144);
   if(!physical&&item(d,'assaultvest'))defenseModifiers.push(BOOST);
   if(physical&&d.ability==='furcoat')defenseModifiers.push(DOUBLE);
   if(!physical&&b.field.weather==='sand'&&d.types.includes('Rock')||physical&&b.field.weather==='snow'&&d.types.includes('Ice'))defenseModifiers.push(BOOST);
@@ -221,8 +223,8 @@ function absorb(b,a,d,m){
  if(ability(d,'sapsipper'))adjust(b,d,{Atk:1},d);
  if(d.ability==='flashfire')d.flashFire=true;
 }
-function isLegal(b,a,m){
- if(!m.supported||!able(a)||a.choiceLock&&a.choiceLock!==m.id||m.firstOnly&&!a.first||m.terrainRequired&&!b.field.terrain)return false;
+function isLegal(b,a,m,{selection=false}={}){
+ if(!m.supported||!able(a)||a.choiceLock&&a.choiceLock!==m.id||m.firstOnly&&!a.first||m.terrainRequired&&!b.field.terrain&&!selection)return false;
  if(m.category==='Status'&&(a.taunt||item(a,'assaultvest')))return false;
  if(m.kind==='protect'&&a.priorProtect)return false; // repeated-protect RNG outside scope
  return true;
@@ -231,7 +233,7 @@ export function actionCandidates(b,a,{turn=1}={}){
  if(!able(a))return [{actor:a.id,kind:'unavailable',move:null,target:null}];
  const rows=[];
  for(const m of a.moves){
-  if(!isLegal(b,a,m))continue;
+  if(!isLegal(b,a,m,{selection:true}))continue;
   const add=(target=null)=>rows.push({actor:a.id,kind:m.kind,move:m.id,target});
   if(m.kind==='help'){for(const d of active(b,a.side).filter(x=>x.id!==a.id))add(d.id);}
   else if(m.kind==='taunt'||m.kind==='status'||m.kind==='damage'&&!['allAdjacentFoes','allAdjacent'].includes(m.target)){
@@ -276,7 +278,7 @@ function execute(b,action,oracle,rollMode){
  for(const d of targets){
   if(!live(d)||priorityDenied(b,a,d,m))continue;
   if(m.breaksProtect)d.protect=false;
-  if(d.protect&&flags(m,'protect')||count>1&&b.field[d.side].wideguard)continue;
+  if(d.protect&&flags(m,'protect')||['allAdjacent','allAdjacentFoes'].includes(m.target)&&b.field[d.side].wideguard)continue;
   const r=oracle.rolls(b,a,d,m,count);
   if(r.immune){absorb(b,a,d,m);event(b,'immune',{actor:d.id,move:m.id});continue;}
   const roll=rollMode==='stress'?(a.side==='ours'?r.min:r.max):r.mid;
