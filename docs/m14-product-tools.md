@@ -71,3 +71,5 @@ missing data. Standard app and validation app also expose the calculator.
 Added actual browser-to-loopback synthetic-data E2E CI job covering
 history, timeline, original JSON download, damage, input rejection,
 mobile width and page errors. Real private runtime E2E remains separate.
+
+The first browser run reached the history/timeline/download path but failed in a string-based Playwright wait under the actual restrictive CSP. Replaced those waits with locator assertions; no CSP relaxation or security bypass.

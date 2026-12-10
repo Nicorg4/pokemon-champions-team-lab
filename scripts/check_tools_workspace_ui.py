@@ -3,7 +3,7 @@ import json
 import shutil
 import threading
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 from data_workspace import DataWorkspace
 from local_app import Server
 
@@ -23,12 +23,12 @@ def main():
                     page=browser.new_page(viewport={'width':1100,'height':900},accept_downloads=True)
                     page.on('pageerror',lambda e:errors.append(str(e)))
                     page.goto(server.origin,wait_until='domcontentloaded')
-                    page.wait_for_function("document.getElementById('status').textContent.startsWith('Listo')")
+                    expect(page.locator('#status')).to_contain_text('Listo.')
                     assert page.locator('#setup').is_hidden() and page.locator('#builder').is_hidden()
                     page.click('#legacy-search')
-                    page.wait_for_function("document.getElementById('legacy-rows').children.length===1")
+                    expect(page.locator('#legacy-rows tr')).to_have_count(1)
                     page.locator('#legacy-rows button').click()
-                    page.wait_for_function("!document.getElementById('legacy-timeline').hidden")
+                    expect(page.locator('#legacy-timeline')).to_be_visible()
                     page.locator('#legacy-timeline summary').click()
                     assert 'attemptedMove: Protect' in page.locator('#legacy-timeline').inner_text()
                     with page.expect_download() as event:page.click('#export-original')
@@ -36,12 +36,12 @@ def main():
                     assert downloaded==fixture
                     page.fill('#damage-attack','137');page.fill('#damage-defense','119');page.select_option('#damage-category','special')
                     page.click('#damage-calculate')
-                    page.wait_for_function("document.getElementById('damage-output').textContent.includes('35–42 HP')")
+                    expect(page.locator('#damage-output')).to_contain_text('35–42 HP')
                     page.fill('#damage-attack','0');page.click('#damage-calculate')
-                    page.wait_for_function("document.getElementById('damage-output').textContent.includes('Invalid attack')")
+                    expect(page.locator('#damage-output')).to_contain_text('Invalid attack')
                     page.click('#damage-reset');assert page.locator('#damage-attack').input_value()=='123'
                     page.set_viewport_size({'width':390,'height':844})
-                    assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
+                    assert page.evaluate('()=>document.documentElement.scrollWidth<=window.innerWidth')
                     assert not errors,errors
                 finally:browser.close()
         finally:server.shutdown();thread.join()
