@@ -86,3 +86,22 @@ Actual move selection, event ordering, damage, status effects and eligibility
 remain external; an explicit plan is not an autonomous full-turn simulator.
 Forced switches are not supported. Eleven synthetic tests exercise these
 contracts. No ranking activation.
+
+## M13.4 — action budget and resolved stat arithmetic
+
+The branch key now includes the spent action IDs as well as the lifetime
+occupancy IDs. Continuing an incomplete plan in the same turn cannot repeat
+an executed or blocked action. An explicitly resolved end-turn resets the
+action budget; an unresolved action is not silently consumed.
+
+`entry-stat.mjs` implements the staged integer stat and 4096 fixed-point
+modifier arithmetic already exercised by the M11 attack-stat diagnostics.
+The adapter exposes a resolved physical attack modifier and a speed-stat
+candidate with explicit external modifiers. Slow Start remains a timer-based
+effect, not a species-name shortcut. Current secondary reference:
+https://www.pokechamp.gg/database/abilities/slow-start (five turns, Attack
+and Speed halved). The speed rounding candidate is not yet checked against
+the actual Champions speed consumer. Critical hits, Unaware and eligibility
+remain external; no final damage multiplier or production activation.
+Five stat tests (including 637 arithmetic comparisons) and one additional
+branch action-budget test were added.

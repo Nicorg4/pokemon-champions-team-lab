@@ -89,3 +89,15 @@ test('early or action-internal end-turn cannot invalidate pending schedule',()=>
  assert.throws(()=>runEntryPlan(fixture(),[event({type:'end-turn',turn:1}),move('host')],()=>done()),/premature/);
  assert.throws(()=>runEntryPlan(fixture(),[move('host')],()=>done([{type:'end-turn',turn:1}])),/Invalid resolved/);
 });
+
+test('partial plans consume resolved or blocked actions once, and end-turn resets the budget',()=>{
+ const b=active(),r=runEntryPlan(b,[move('host'),move('fish'),move('r0',0,'status')],x=>
+  x.action.actorId==='r0'?{status:'unresolved',reason:'unknown'}:done());
+ assert.equal(r.status,'incomplete');
+ assert.deepEqual(r.branch.spentIds,['host','fish']);
+ assert.notEqual(entryBranchKey(r.branch),entryBranchKey(b));
+ for(const id of ['host','fish'])assert.throws(()=>runEntryPlan(r.branch,[move(id)],()=>done()),/unspent/);
+ const next=runEntryPlan(r.branch,[move('r0'),event({type:'end-turn',turn:1})],()=>done());
+ assert.deepEqual(next.branch.spentIds,[]);
+ assert.equal(runEntryPlan(next.branch,[move('host')],()=>done()).trace[0].status,'resolved');
+});
