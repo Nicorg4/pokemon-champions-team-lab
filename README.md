@@ -93,6 +93,17 @@ python scripts/md_candidate.py private/node-gk01-bundle.json private/md audit pr
 
 See [M10 candidate and verification](docs/m10-md-knowledge-candidate.md) for analyze/replay commands, source limits, Species Clause and Mega mapping checks, and actual performance. The full M-D official roster and effects are not certified; the default application remains unchanged.
 
+## M-D damage and validation app (M11)
+
+Reuse the M10 projection package and exact GK-01 bundle. The separate M11 candidate adds the typed offensive-stat effects of Transistor and Dragon's Maw, and exposes officially listed type-boosting items already supported by the generic damage formula.
+
+```sh
+python scripts/check_md_damage.py private/node-gk01-bundle.json private/md
+python scripts/md_local_app.py private/node-gk01-bundle.json private/md private/backup.json private/md-validation.sqlite3 --port 8765
+```
+
+Open the printed loopback address locally. Use a separate validation journal and drafts. The M-D UI defaults to audited mode; the cached candidate is optional. It displays known rule errors, unknown eligibility and unsupported effects, and rejects feedback. It does not certify current legality or full simulation. The standard local app and M10 replay path remain unchanged. See [M11 verification](docs/m11-md-damage-app.md) for results, replay and limitations.
+
 ## Contributing
 
 Develop on a branch; keep knowledge updates, behavior changes and refactors separate. Explain the evidence, invariant, before/after behavior and verification limits in each pull request. Do not upload personal backups or raw logs. Only reviewed synthetic fixtures and approved third-party data may be committed.
