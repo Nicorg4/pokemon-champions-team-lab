@@ -67,3 +67,22 @@ The three Python tests check anchor replacement, fail-closed behavior and
 generated JavaScript syntax. They do not execute private damage calculations.
 Actual-kernel diagnostic execution, actual speed arithmetic and ranking
 integration remain NOT VERIFIED until the trusted private inputs are available.
+
+## M13.3 — ordered resolved-event plan
+
+The existing M12 occupancy check only rejects duplicate *current* IDs, so a
+later entrant could reuse a departed ID. Its Mega event also records ability
+but does not replace form identity. The separate `entry-branch.mjs` layer
+tracks lifetime IDs and requires explicit Mega form/ability identity. No
+changes to the M12 component or prior runtime/replay contracts.
+
+The plan executor consumes a caller-provided action/event sequence, reprojects
+each selected action immediately before resolution, and cancels removed or
+unavailable occupancies. A switch must replace its own slot; replacement IDs
+cannot inherit selected actions. Resolved effects can affect later damage
+projection. Unknown resolution stops the branch without inventing a neutral
+outcome. Branches are detached, with a versioned state/lifetime key fragment.
+Actual move selection, event ordering, damage, status effects and eligibility
+remain external; an explicit plan is not an autonomous full-turn simulator.
+Forced switches are not supported. Eleven synthetic tests exercise these
+contracts. No ranking activation.
