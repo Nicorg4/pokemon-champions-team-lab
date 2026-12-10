@@ -120,6 +120,14 @@ class NativeJournalTests(unittest.TestCase):
         self.assertEqual(r['plans']['primary']['yes'],1)
         self.assertIsNone(r['plans']['primary']['workedInterval95'])
         self.assertFalse(r['rankingActive'])
+    def test_optional_feedback_notes_preserved_without_changing_labels(self):
+        sid=self.j.preview(fixture())['session'];self.j.reveal(revealed(sid))
+        with self.assertRaisesRegex(ValueError,'notes'):self.j.feedback({**feedback(sid),'notes':'x'*2001})
+        self.j.feedback({**feedback(sid,turn='partial'),'notes':'Observed action; no inferred learning.'})
+        stored=self.j.detail({'id':sid})['events']['feedback']['body']
+        self.assertEqual(stored['notes'],'Observed action; no inferred learning.')
+        self.assertEqual(stored['turn'],'partial')
+        self.assertEqual(self.j.export_sessions()[0]['events']['feedback']['body'],stored)
     def test_export_includes_all_sessions_and_checks_byte_bound(self):
         ids=[self.j.preview(fixture())['session'] for _ in range(52)]
         self.j.reveal(revealed(ids[0]));self.j.feedback(feedback(ids[0]))

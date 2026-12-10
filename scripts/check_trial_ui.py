@@ -59,6 +59,7 @@ def main():
                             page.select_option('#native-workers','2')
                             page.click('#native-analyze')
                             expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
+                            expect(page.locator('#native-adapt')).to_be_disabled()
                             page.click('#native-save-preview')
                             expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
                             page.select_option('#native-reveal-1','1');page.select_option('#native-reveal-2','2')
@@ -86,11 +87,13 @@ def main():
                             page.select_option('#native-review-field-plan','primary')
                             page.select_option('#native-review-field-adherence','yes')
                             page.select_option('#native-review-field-turn','partial')
+                            page.fill('#native-review-notes','Observed target and partial execution.')
                             page.click('#native-review-save')
                             expect(page.locator('#native-review-status')).to_contain_text('Feedback pendiente guardado')
                             with page.expect_download() as ev:page.click('#native-export-session')
                             r=json.loads(Path(ev.value.path()).read_text())
                             assert r['events']['feedback']['body']['turn']=='partial'
+                            assert r['events']['feedback']['body']['notes']=='Observed target and partial execution.'
                             assert r['events']['feedback']['previous']==r['events']['reveal']['sha256']
                             assert r['events']['preview']['body']['preview']['revision']=='native-decision-m23-v1'
                             assert r['events']['preview']['body']['input']['execution']['workers']==2

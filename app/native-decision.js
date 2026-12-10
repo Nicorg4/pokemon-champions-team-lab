@@ -3,10 +3,10 @@
  // reveal is a separate, explicitly locked request.
 let nativeDecisionWorker=null,nativeDecisionSerial=0,nativeAnalysis=null,nativeLive=null,nativeRivalDraft=null,nativeDecisionReady=false,nativeDecisionBusy=false,nativeDecisionInput=null;
 let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null,nativeChallenge=null,nativeRefined=null;
-let nativeJournalEnabled=false,nativeRecordedId=null,nativeRevealStarted=false,nativeRevealRecorded=false,nativeFeedbackRecorded=false,nativeSaving=false;
+let nativeJournalEnabled=false,nativeTrialEnabled=false,nativeRecordedId=null,nativeRevealStarted=false,nativeRevealRecorded=false,nativeFeedbackRecorded=false,nativeSaving=false;
 const nativeDecisionEl=id=>$('native-'+id);
 const nativeUnified=()=>nativeDecisionInput?.engineRevision==='native-decision-m23-v1';
-function initNativeDecisionUI({journal=false}={}){
+function initNativeDecisionUI({journal=false,trial=false}={}){
  if(nativeDecisionReady)return;
  const root=nativeDecisionEl('rivals');
  for(let i=0;i<6;i++)nativeSelect(root,'Rival '+(i+1),'native-rival-'+i,nativeLists.species.map(s=>s.name));
@@ -24,7 +24,7 @@ function initNativeDecisionUI({journal=false}={}){
   nativeDecisionEl('live-result').textContent='Selección o reveal modificado. Volvé a adaptar antes de registrar.';
   syncNativeControls();
  });
- nativeDecisionReady=true;nativeDecisionEl('decision').hidden=false;nativeJournalEnabled=!!journal;
+ nativeDecisionReady=true;nativeDecisionEl('decision').hidden=false;nativeJournalEnabled=!!journal;nativeTrialEnabled=!!trial;
  if(nativeJournalEnabled){initNativeJournalUI();refreshNativeJournal();}
 }
 function nativeBusy(value){
@@ -37,7 +37,7 @@ function invalidateNativeDecision(){
  if(nativeDecisionWorker)nativeDecisionWorker.terminate();
  nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeQuartetComparison=null;clearNativeRefinement();nativeDecisionEl('quartet-result').replaceChildren();nativeDecisionInput=null;nativeDecisionSerial++;
  nativeRecordedId=null;nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
- if(nativeJournalEnabled)for(const id of ['selection','lead','turn','plan','adherence','result'])nativeDecisionEl('feedback-'+id).value='unknown';
+ if(nativeJournalEnabled){for(const id of ['selection','lead','turn','plan','adherence','result'])nativeDecisionEl('feedback-'+id).value='unknown';nativeDecisionEl('feedback-notes').value='';}
  for(const id of ['journal-status','prior-evidence','feedback-status','live-evidence'])nativeDecisionEl(id).replaceChildren();
  nativeDecisionEl('analysis-result').hidden=true;nativeDecisionEl('live-result').replaceChildren();nativeBusy(false);
  if(had)nativeDecisionEl('analysis-status').textContent='Entradas modificadas. Ejecutá un nuevo Analyze.';
@@ -193,6 +193,7 @@ nativeDecisionEl('analyze').onclick=()=>{
 nativeDecisionEl('cancel').onclick=()=>{invalidateNativeDecision();nativeDecisionEl('analysis-status').textContent='Analyze cancelado; no se registró una recomendación.';};
 nativeDecisionEl('adapt').onclick=()=>{
  try{
+  if(nativeTrialEnabled&&nativeUnified()&&!nativeRecordedId)throw Error('Guardá el preview original antes del reveal.');
   if(nativeRevealRecorded||nativeSaving||!nativeDecisionWorker||!nativeAnalysis?.top)throw Error('Ejecutá Analyze primero y finalizá el guardado en curso.');
   const row=nativeAnalysis.ranking[Number(nativeDecisionEl('bring-row').value)],lead=['own-lead-1','own-lead-2'].map(id=>Number(nativeDecisionEl(id).value));
   const reveal=['reveal-1','reveal-2'].map(id=>Number(nativeDecisionEl(id).value));
@@ -220,7 +221,7 @@ function syncNativeControls(){
  nativeDecisionEl('workers').disabled=nativeDecisionBusy||nativeSaving||nativeDecisionEl('engine-revision').value!=='native-decision-m23-v1';
  nativeDecisionEl('apply-preview').disabled=nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('next-match').disabled=nativeDecisionBusy||nativeSaving;
- nativeDecisionEl('adapt').disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top;
+ nativeDecisionEl('adapt').disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top||(nativeTrialEnabled&&nativeUnified()&&!nativeRecordedId);
  for(const e of nativeDecisionEl('live-inputs').querySelectorAll('select'))e.disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('cancel').disabled=!nativeDecisionBusy;
  nativeDecisionEl('reserve-panel').hidden=nativeUnified()||!nativeLive?.read?.best;
@@ -303,6 +304,7 @@ nativeDecisionEl('save-feedback').onclick=()=>{
  journalAction(async serial=>{
   const value={id:nativeRecordedId};
   for(const id of ['selection','lead','turn','plan','adherence','result'])value[id]=nativeDecisionEl('feedback-'+id).value;
+  const notes=nativeDecisionEl('feedback-notes').value;if(notes)value.notes=notes;
   const r=await api('native/journal/feedback',value);
   if(serial!==nativeDecisionSerial)return;
   nativeFeedbackRecorded=true;nativeDecisionEl('feedback-status').textContent='Feedback registrado · '+r.availableAt+' · evidencia todavía en modo lectura.';
@@ -486,14 +488,16 @@ nativeDecisionEl('review-session').onclick=async()=>{
    const choices=Array.from(source.options).filter(o=>o.value&&!(key==='plan'&&(o.value==='primary'&&!live.read.best||o.value==='alternative'&&!live.read.alternative))).map(o=>({value:o.value,label:o.textContent}));
    selects[key]=nativeSelect(fields,source.parentElement.firstChild.textContent,'native-review-field-'+key,choices,'unknown');
   }
+  const noteLabel=element('label','Observaciones de la partida (opcional)'),notes=element('textarea');notes.id='native-review-notes';notes.maxLength=2000;notes.rows=4;noteLabel.append(notes);root.append(noteLabel);
   const button=element('button','Guardar feedback pendiente');button.id='native-review-save';
   const status=element('p');status.id='native-review-status';status.setAttribute('role','status');root.append(button,status);
   button.onclick=async()=>{
    if(button.disabled||serial!==nativeReviewSerial)return;button.disabled=true;
    try{
     const value={id,...Object.fromEntries(Object.entries(selects).map(([k,s])=>[k,s.value]))};
+    if(notes.value)value.notes=notes.value;
     await api('native/journal/feedback',value);
-    if(serial===nativeReviewSerial){status.textContent='Feedback pendiente guardado.';for(const s of Object.values(selects))s.disabled=true;}
+    if(serial===nativeReviewSerial){status.textContent='Feedback pendiente guardado.';for(const s of Object.values(selects))s.disabled=true;notes.disabled=true;}
     await refreshNativeJournal();
    }catch(e){if(serial===nativeReviewSerial){status.textContent=e.message;button.disabled=false;}}
   };

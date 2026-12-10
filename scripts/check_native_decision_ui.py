@@ -100,6 +100,7 @@ def main():
                     page.select_option('#native-feedback-plan','primary')
                     page.select_option('#native-feedback-adherence','yes')
                     page.select_option('#native-feedback-result','win')
+                    page.fill('#native-feedback-notes','Original session note')
                     page.click('#native-save-feedback')
                     expect(page.locator('#native-feedback-status')).to_contain_text('Feedback registrado')
                     expect(page.locator('#native-history-status')).to_contain_text('1 sesiones')
@@ -107,6 +108,7 @@ def main():
                     stored=json.loads(Path(ev.value.path()).read_text())
                     assert stored['events']['feedback']['body']['turn']=='no'
                     assert stored['events']['feedback']['body']['result']=='win'
+                    assert stored['events']['feedback']['body']['notes']=='Original session note'
                     assert stored['events']['reveal']['previous']==stored['events']['preview']['sha256']
                     with page.expect_download() as ev:page.click('#native-export-analysis')
                     record=json.loads(Path(ev.value.path()).read_text())
@@ -129,6 +131,7 @@ def main():
                     page.click('#native-save-reveal')
                     expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
                     expect(page.locator('#native-live-evidence')).to_contain_text('0 sesiones con contexto exacto')
+                    assert page.locator('#native-feedback-notes').input_value()==''
                     for key in ('selection','lead','turn','plan','adherence','result'):
                         assert page.locator('#native-feedback-'+key).input_value()=='unknown'
                     page.select_option('#native-feedback-plan','primary')

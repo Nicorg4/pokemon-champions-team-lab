@@ -65,7 +65,8 @@ def reveal_body(value):
 
 def feedback_body(value,reveal):
     fields={'id','selection','lead','turn','plan','adherence','result'}
-    if not isinstance(value,dict) or set(value)!=fields:raise ValueError('Expected explicit feedback fields')
+    if not isinstance(value,dict) or set(value) not in (fields,fields|{'notes'}):raise ValueError('Expected explicit feedback fields')
+    if 'notes' in value and (not isinstance(value['notes'],str) or len(value['notes'])>2000):raise ValueError('Invalid feedback notes')
     for k in ('selection','lead','turn'):
         if value[k] not in ('yes','partial','no','unknown'):raise ValueError('Invalid worked label')
     if value['plan'] not in ('primary','alternative','own','unknown') or value['adherence'] not in ('yes','partial','no','unknown') or value['result'] not in ('win','loss','unknown'):
@@ -73,7 +74,7 @@ def feedback_body(value,reveal):
     if value['plan'] in ('primary','alternative'):
         plan_key='best' if value['plan']=='primary' else 'alternative'
         if not isinstance(reveal['read'].get(plan_key),dict):raise ValueError('Selected plan was not present')
-    return {k:value[k] for k in fields-{'id'}}
+    return {k:value[k] for k in set(value)-{'id'}}
 
 class NativeJournal:
     def __init__(self,path,catalog_sha):
