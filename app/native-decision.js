@@ -71,7 +71,7 @@ nativeDecisionEl('next-match').onclick=()=>{
 };
 nativeDecisionEl('season').addEventListener('input',invalidateNativeDecision);
 nativeDecisionEl('workers').onchange=invalidateNativeDecision;
-nativeDecisionEl('engine-revision').onchange=()=>{invalidateNativeDecision();nativeDecisionEl('engine-description').textContent=nativeDecisionEl('engine-revision').value==='native-decision-m23-v1'?'M23: reservas y refinamiento automáticos, Live ampliado, journal propio por revisión. Experimental; puede superar 8 s.':'Control M16: diagnóstico de reservas y refinamiento opcionales.';};
+nativeDecisionEl('engine-revision').onchange=()=>{invalidateNativeDecision();nativeDecisionEl('engine-description').textContent=nativeDecisionEl('engine-revision').value==='native-decision-m23-v1'?'M23: reservas y refinamiento automáticos, Live ampliado, journal propio por revisión. Experimental; dos workers recomendados en Trial. Puede superar 8 s.':'Control M16: diagnóstico de reservas y refinamiento opcionales.';};
 nativeDecisionEl('rival-clear').onclick=()=>{
  nativeRivalDraft=null;nativeDecisionEl('rival-status').textContent='Solo identidades; builds rivales desconocidas.';invalidateNativeDecision();
 };

@@ -6,7 +6,8 @@ import threading
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from local_app import Server
+from local_app import Server,Handler
+from unittest.mock import Mock
 
 class Fake:
     def __init__(self):self.calls=0
@@ -46,6 +47,15 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(self.request('POST',path,t,'{}')[0],200)
         self.assertEqual(self.app.calls,4)
         self.assertEqual(self.request('GET','/product-data.js')[0],200)
+    def test_disconnect_during_response_is_not_a_second_http_error(self):
+        h=Handler.__new__(Handler);h.send_response=Mock();h.send_header=Mock();h.end_headers=Mock()
+        h.wfile=Mock();h.wfile.write.side_effect=BrokenPipeError()
+        h.send(200,{'ok':True})
+        h.send_response.assert_called_once_with(200);self.assertTrue(h.close_connection)
+        with self.assertRaises(ValueError):h.send(200,{'bad':float('nan')})
+        h.end_headers.side_effect=ConnectionResetError()
+        h.send(200,{'ok':True})
+        self.assertEqual(h.send_response.call_count,2)
     def test_only_explicit_static_assets_served(self):
         status,body,_=self.request('GET','/');self.assertEqual(status,200);self.assertIn(self.server.token.encode(),body)
         self.assertEqual(self.request('GET','/../private/backup.json')[0],404)

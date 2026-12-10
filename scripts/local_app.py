@@ -171,10 +171,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass  # do not log private session data
     def send(self,status,data,kind='application/json; charset=utf-8'):
         raw=json.dumps(data,ensure_ascii=False,allow_nan=False).encode() if isinstance(data,(dict,list)) else data.encode()
-        self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(raw)))
-        self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-        self.end_headers();self.wfile.write(raw)
+        try:
+            self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(raw)))
+            self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer')
+            self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            self.end_headers();self.wfile.write(raw)
+        except (BrokenPipeError,ConnectionResetError):
+            # Browser closed/cancelled the request. Do not attempt to send
+            # a second response or conceal an application-level exception.
+            self.close_connection=True
     def authorized(self,post=False):
         if self.headers.get('Host')!=self.server.authority:return False
         if self.path.startswith('/api/'):

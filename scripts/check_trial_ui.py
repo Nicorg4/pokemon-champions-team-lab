@@ -49,6 +49,7 @@ def main():
                         expect(page.locator('#status')).to_contain_text('Listo.')
                         assert page.evaluate('()=>window.nativeTrialReady===true')
                         assert page.locator('#native-engine-revision').input_value()=='native-decision-m23-v1'
+                        assert page.locator('#native-workers').input_value()==('2' if page.evaluate('()=>navigator.hardwareConcurrency>=2') else '0')
                         if phase==1:
                             page.click('#native-clone')
                             expect(page.locator('#native-result')).to_contain_text('Copia de builds')

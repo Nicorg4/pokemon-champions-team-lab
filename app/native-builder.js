@@ -78,7 +78,7 @@ async function initNativeBuilder({journal=false,trial=false,draftStore=false}={}
   if(legacyTeams.length){options($('native-legacy-team'),legacyTeams.map(t=>({value:t.key,label:t.name})));$('native-clone-panel').hidden=false;}
   nativeKnowledge=module.createNativeCatalog(data.catalog);nativeLists=nativeKnowledge.lists();nativeCatalogPayload=data;
   initNativeDecisionUI({journal,trial});
-  if(trial){$('native-engine-revision').value='native-decision-m23-v1';$('native-engine-revision').dispatchEvent(new Event('change'));}
+  if(trial){$('native-workers').value=(navigator.hardwareConcurrency??1)>=2?'2':'0';$('native-engine-revision').value='native-decision-m23-v1';$('native-engine-revision').dispatchEvent(new Event('change'));}
   $('native-provenance').textContent='Fuente secundaria M-D · '+nativeKnowledge.revision.slice(0,12)+' · '+nativeLists.species.length+' identidades seleccionables · SHA-256 '+data.sha256;
   const match=$('native-matchup');nativeSelect(match,'Atacante','native-attacker',[]);nativeSelect(match,'Defensor','native-defender',[]);nativeSelect(match,'Move','native-move',[]);
   for(const [id,label] of [['native-atk-mega','Atacante Mega'],['native-def-mega','Defensor Mega']]){const wrap=element('label',label),input=element('input');input.type='checkbox';input.id=id;wrap.append(input);match.append(wrap);}
