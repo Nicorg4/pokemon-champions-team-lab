@@ -40,3 +40,18 @@ existing methods. M-D validation drafts cannot be exported as ordinary
 working backup revisions. First M14.1 CI failed on an overly broad
 single-character test query; refined the fixture filter, not search
 semantics. Tests cover standalone HTTP behavior without engine.
+
+## M14.3 — independent resolved-input damage calculator
+
+The new domain module implements level-50 ordinary damage from explicitly
+resolved stats, power, typing, stages, stat/power/final fixed modifiers,
+actual target count, weather, critical, resolved burn and immunity.
+Damage order follows the independently reviewed secondary Champions guide
+https://pokespread.com/articles/pokemon-champions-damage-formula/ and the
+existing M11 neutral attack-stat references. Includes 16 rolls, percentage
+of maximum HP, guaranteed survival and exact cumulative KO odds for one,
+two and three independent landed hits at unchanged state. No accuracy,
+healing, Sash, conditional power, multihit, inferred item/ability effects,
+full battle simulation or legality. No change to ranking. This is a
+candidate pending actual-kernel/in-game differential checks, not full
+damage-calculator certification. Twelve public Node tests added.
