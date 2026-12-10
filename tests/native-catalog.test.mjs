@@ -85,3 +85,13 @@ test('native speed prefill preserves nature, exact form and remaining budget',()
  a.points.Spe=10;a.points.Def=20;
  assert.equal(k.prepareSpeed({attacker:a,defender:d}).maxPoints,12);
 });
+
+test('damage benchmark budgets reserve the points in all other stats',()=>{
+ const {catalog,draft}=nativeFixture();const k=createNativeCatalog(catalog),a=draft.members[0],d=draft.members[1];
+ a.points.Atk=12;a.points.Def=20;
+ d.points.HP=12;d.points.Atk=10;d.points.Def=12;d.points.Spe=32;
+ const r=k.prepareDamage({attacker:a,defender:d,move:'hit'});
+ assert.equal(r.offensiveBudget,12);assert.equal(r.bulkBudget,24);
+ d.points={HP:0,Atk:0,Def:0,SpA:0,SpD:0,Spe:0};
+ assert.equal(k.prepareDamage({attacker:a,defender:d,move:'hit'}).bulkBudget,64);
+});

@@ -107,9 +107,7 @@ $('native-prepare').onclick=()=>{
   $('damage-reset').click();
   for(const k of ['power','attack','defense','maxHP','currentHP','category','moveType'])damageNode(k).value=r.input[k];
   for(const [prefix,types] of [['attacker',r.input.attackerTypes],['defender',r.input.defenderTypes]]){damageNode(prefix+'1').value=types[0];damageNode(prefix+'2').value=types[1]||'';}
-  const physical=r.input.category==='physical';
-  $('benchmark-attackBase').value=r.attackerBase[physical?'Atk':'SpA'];$('benchmark-hpBase').value=r.defenderBase.HP;$('benchmark-defenseBase').value=r.defenderBase[physical?'Def':'SpD'];
-  $('benchmark-nature').value=$('benchmark-kind').value==='bulk'?r.defenderNature:r.attackerNature;
+  loadBuildDamageContext(r);
   root.textContent=r.move+' · '+r.sourceTarget+' · '+r.warnings.join(' ')+' Revisá nature y presupuesto del benchmark antes de ejecutarlo.';
   $('damage-tool').scrollIntoView({block:'start'});
  }catch(e){root.textContent=e.message;}

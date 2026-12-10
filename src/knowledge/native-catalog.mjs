@@ -182,6 +182,8 @@ export function createNativeCatalog(raw){
   calculateResolvedDamage(input);
   return clone({input,move:m.name,sourceTarget:m.target,attackerBase:species.get(attackerMega?ma.id:a.build.species).baseStats,
    defenderBase:species.get(defenderMega?md.id:d.build.species).baseStats,attackerNature:attacker.nature,defenderNature:defender.nature,
+   offensiveBudget:Math.min(32,66-statKeys.filter(k=>k!==atk).reduce((s,k)=>s+attacker.points[k],0)),
+   bulkBudget:Math.min(64,66-statKeys.filter(k=>k!=='HP'&&k!==def).reduce((s,k)=>s+defender.points[k],0)),
    warnings:['Potencia base y tipos de la fuente; habilidades, items, cambios de tipo, prioridad, efectos especiales y campo no se resuelven automáticamente.',
     'Spread inicial = 1; indicá los objetivos realmente alcanzados. No es una recomendación ni una simulación completa.']});
  }

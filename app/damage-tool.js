@@ -13,6 +13,7 @@ const damageFields=[
 const damageMods=[['attackModifiers','Factores de ataque'],['defenseModifiers','Factores de defensa'],['powerModifiers','Factores de potencia'],['finalModifiers','Factores finales']];
 const damageFlags=[['critical','Golpe crítico'],['ignoreAttackStage','Ignorar stage ofensivo (resuelto)'],['ignoreDefenseStage','Ignorar stage defensivo (resuelto)'],['burnPenalty','Penalización física de burn'],['abilityImmune','Inmunidad adicional resuelta'],['adaptability','Adaptability activo']];
 const damageNode=id=>$('damage-'+id);
+let damageBuildContext=null;
 function buildDamageForm(){
  for(const [id,title,value,min,max] of damageFields){
   const label=element('label',title),input=element(Array.isArray(min)?'select':'input');input.id='damage-'+id;
@@ -60,7 +61,7 @@ $('damage-reset').onclick=()=>{
  for(const [id,,value] of damageFields)damageNode(id).value=value;
  for(const [id] of damageMods)damageNode(id).value='';
  for(const [id] of damageFlags)damageNode(id).checked=false;
- $('damage-output').replaceChildren();$('benchmark-output').replaceChildren();
+ $('damage-output').replaceChildren();$('benchmark-output').replaceChildren();damageBuildContext=null;$('damage-context').textContent='';
 };
 
 const benchmarkFields=[
@@ -80,6 +81,7 @@ function updateBenchFields(){
  for(const id of ['attackBase','maxPoints'])$('benchmark-'+id).parentElement.hidden=bulk;
  for(const id of ['hpBase','defenseBase','budget','chip'])$('benchmark-'+id).parentElement.hidden=!bulk;
  $('benchmark-output').replaceChildren();
+ if(damageBuildContext)$('benchmark-nature').value=bulk?damageBuildContext.defenderNature:damageBuildContext.attackerNature;
 }
 $('benchmark-kind').onchange=updateBenchFields;updateBenchFields();
 function renderBenchmark(result){
@@ -105,3 +107,26 @@ $('benchmark-run').onclick=async()=>{
   renderBenchmark(read('kind')==='offense'?module.offenseBenchmark(input,{...common,attackBase:num('attackBase'),maxPoints:num('maxPoints')}):module.bulkBenchmark(input,{...common,hpBase:num('hpBase'),defenseBase:num('defenseBase'),budget:num('budget'),chip:num('chip')}));
  }catch(e){$('benchmark-output').textContent=e.message;}finally{button.disabled=false;}
 };
+
+function loadBuildDamageContext(r){
+ damageBuildContext=r;
+ const physical=r.input.category==='physical';
+ $('benchmark-attackBase').value=r.attackerBase[physical?'Atk':'SpA'];
+ $('benchmark-hpBase').value=r.defenderBase.HP;
+ $('benchmark-defenseBase').value=r.defenderBase[physical?'Def':'SpD'];
+ $('benchmark-maxPoints').value=r.offensiveBudget;
+ $('benchmark-budget').value=r.bulkBudget;
+ $('benchmark-chip').value=0;
+ updateBenchFields();
+ $('damage-context').textContent='Snapshot de builds · '+r.move+' · SP disponibles: ofensivos '+r.offensiveBudget+', HP + defensa '+r.bulkBudget+'. Modificadores neutrales; revisá efectos antes de calcular.';
+}
+function invalidateDamageFromEdit(){
+ $('damage-output').replaceChildren();$('benchmark-output').replaceChildren();
+ if(damageBuildContext){damageBuildContext=null;$('damage-context').textContent='Escenario editado manualmente. Revisá las bases, nature y presupuestos del benchmark; ya no se sincronizan con las builds.';}
+}
+for(const id of ['damage-inputs','damage-modifiers','damage-flags']){
+ $(id).addEventListener('input',invalidateDamageFromEdit);
+ $(id).addEventListener('change',invalidateDamageFromEdit);
+}
+$('benchmark-inputs').addEventListener('input',()=>$('benchmark-output').replaceChildren());
+$('benchmark-inputs').addEventListener('change',()=>$('benchmark-output').replaceChildren());

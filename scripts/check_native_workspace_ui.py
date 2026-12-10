@@ -54,8 +54,13 @@ def main():
                     assert page.locator('#damage-attack').input_value()=='192'
                     assert page.locator('#damage-defender1').input_value()=='Normal'
                     assert page.locator('#damage-attacker1').input_value()=='Fire'
+                    assert page.locator('#benchmark-maxPoints').input_value()=='32'
+                    assert page.locator('#benchmark-budget').input_value()=='2'
                     page.click('#damage-calculate')
                     expect(page.locator('#damage-output')).to_contain_text('HP')
+                    page.fill('#damage-attack','191')
+                    expect(page.locator('#damage-output')).to_have_text('')
+                    expect(page.locator('#damage-context')).to_contain_text('Escenario editado')
                     page.click('#native-prepare-speed');assert page.locator('#speed-own-points').input_value()=='32'
                     assert page.locator('#speed-budget').input_value()=='32'
                     page.click('#speed-run');expect(page.locator('#speed-output')).to_contain_text('Actúa después')
