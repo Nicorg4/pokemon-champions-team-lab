@@ -82,6 +82,17 @@ The editor checks the local stat budget, four moves, unique canonical identities
 
 See [M9 builder and regression verification](docs/m9-team-builder-validation.md) and the [M-D source baseline](docs/m9-md-source-baseline.md). The standard runner remains the default, and the faster path remains opt-in.
 
+## Partial M-D knowledge candidate (M10)
+
+A separate, validation-only data overlay for the exact GK-01 bundle is available. It uses seven hash-pinned local text projections derived from the identified Showdown revision and official item/balance publications. Obtain the separately supplied projection package and extract it under `private/md`. Do not replace the original bundle or enable this candidate for normal learning sessions.
+
+```sh
+python scripts/check_md_candidate.py private/node-gk01-bundle.json private/md
+python scripts/md_candidate.py private/node-gk01-bundle.json private/md audit private/md/authored-example.json
+```
+
+See [M10 candidate and verification](docs/m10-md-knowledge-candidate.md) for analyze/replay commands, source limits, Species Clause and Mega mapping checks, and actual performance. The full M-D official roster and effects are not certified; the default application remains unchanged.
+
 ## Contributing
 
 Develop on a branch; keep knowledge updates, behavior changes and refactors separate. Explain the evidence, invariant, before/after behavior and verification limits in each pull request. Do not upload personal backups or raw logs. Only reviewed synthetic fixtures and approved third-party data may be committed.
