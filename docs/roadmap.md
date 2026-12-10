@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M24.5, 2026-12-10)
+## Current checkpoint (M25.9, 2026-12-10)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -30,6 +30,7 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M22 | Bounded opening coverage audit with common wider responses and withheld-response control; positive/negative tactical witnesses; all lead/Mega modes for one selected quartet with reserves, explicit UI selection |
 | M23 | Explicit consolidated native preview + reserve lead refinement + widened Live T1 with same-plan accuracy/T2 diagnostics; versioned journal/replay, exact prior plan evidence, compact cache parity, full default three-team cold-start and private A/B review |
 | M24 | Explicit trial launcher, persistent private draft revisions, session review and deferred feedback after restart, quick opponent preview, complete bounded evidence export |
+| M25 | Direct pressure parity, deterministic 2/4-worker M23 Analyze with exact snapshots, one-time pinned catalog adoption, source-resolved private review preparation, backup provenance audit and trial feedback notes |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
@@ -50,7 +51,7 @@ default, and is not certified as a replacement.
 2. Run actual private current-build A/B and collect attributable M23 feedback;
    investigate negative withheld-response controls without tuning on the
    same held-out sample. Joint quartet/lead search and observable-state T2
-   remain partial. Improve full default latency without sacrificing coverage.
+   remain partial. Measure latency on the user's actual teams/hardware; initial two-worker full-default control met 8 s on three authored rosters without sacrificing coverage.
    Do not promote M23 to the default or merge main before gates justify it.
 3. Verify official M-D legality and remaining mechanics independently;
    integrate current meta priors only with actual evidence and clear version
@@ -73,6 +74,8 @@ comparison, conditional continuation, accuracy and evidence gates, and
 [M23](m23-unified-candidate.md) consolidates the candidate into one versioned
 workflow with the M16 control still available. [M24](m24-competitive-trial.md)
 adds an opt-in local trial workflow without changing the decision policy.
+[M25](m25-performance-and-preparation.md) optimizes execution of that same
+policy and improves trial preparation.
 
 ## Original milestone checklist (historical)
 

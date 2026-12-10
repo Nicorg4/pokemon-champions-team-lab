@@ -2,29 +2,32 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: independent experimental native runtime (M24 trial), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is an explicit unified candidate for normal play through Live T1, with versioned feedback and replay. M16 remains the default control; neither is certified against legacy history or the official game. The original compatibility path remains separate.
+**Status: independent experimental native runtime (M25 trial), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is an explicit unified candidate for normal play through Live T1, with versioned feedback and replay. M16 remains the default control; neither is certified against legacy history or the official game. The original compatibility path remains separate.
 
 ## Product goal
 
 Enter six legal builds and six opponents, even with zero own match history. Obtain Bring 4, lead, primary and alternative turn-one actions, and an adaptation after revealing the opposing lead. Predictions are hypotheses, not guarantees.
 
-## Competitive trial (M24)
+## Competitive trial (M25)
 
-After the one-time trusted local catalog build, configure the trial once and run it with one command:
+After a one-time trusted catalog preparation, adopt the inert data and
+optionally copy a legacy backup byte-for-byte:
 
 ```sh
-python3 scripts/trial.py init --sha256 COMPILER_PRINTED_SHA256 --backup private/backup.json
+python3 scripts/prepare_trial.py --catalog /path/to/showdown-md.json --sha256 COMPILER_PRINTED_SHA256 --backup /path/to/backup.json
 python3 scripts/trial.py check
 python3 scripts/trial.py
 ```
 
-Omit `--backup` for a new workspace. Copy builds from the backup, audit and save a local revision. M23 is preselected **only in explicit trial mode**. Use the printed loopback URL if the browser does not open automatically. Linux/macOS or WSL inside its Linux filesystem; Windows native is not supported by the trial launcher yet. To export all native evidence after closing the server:
+Omit `--backup` for a new workspace. The setup never replaces a different
+existing input or config. The trial preselects M23 and two workers when
+the browser reports at least two logical processors; sequential and
+four-worker modes remain available. Save the preview before Live T1,
+then record reveal and qualitative feedback. See [M25](docs/m25-performance-and-preparation.md)
+for the fresh catalog build option, benchmark and private review commands.
+No upstream code is executed during everyday play.
 
-```sh
-python3 scripts/trial.py export private/new-trial-evidence.json
-```
-
-See [M24 trial guide](docs/m24-competitive-trial.md) for first-time setup, privacy and limitations. No external catalog is downloaded or executed by the launcher.
+See [M24 trial guide](docs/m24-competitive-trial.md) for session recovery and full evidence export. Linux/macOS or WSL inside its Linux filesystem; native Windows is not supported yet.
 
 ## Start the independent native workspace
 

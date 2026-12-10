@@ -1,6 +1,7 @@
 # M24 — competitive trial guide
 
 M24 packages M23 as an explicit local trial; it is not a stable release.
+For the latest preparation and two-worker trial default see [M25](m25-performance-and-preparation.md).
 The decision policy remains native-decision-m23-v1. The ordinary native
 workspace still defaults to M16. No new tactical scoring or learning
 changes, no official game legality certification.
