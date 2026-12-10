@@ -296,6 +296,13 @@ nativeDecisionEl('export-quartets').onclick=()=>{
 function renderNativeT2(r,ms){
  const root=nativeDecisionEl('t2-result');root.replaceChildren(element('p','T2 condicional · '+r.metrics.continuationBranches+' ramas adicionales · '+(ms/1000).toFixed(2)+' s.'));
  for(const w of r.warnings)root.append(element('p',w));
+ const risk=r.read.accuracy;
+ if(risk){
+  root.append(element('h3','Sensibilidad a precisión base'),element('p',risk.preferredKey?
+   'Preferencia condicional entre dos planes: '+(risk.preferredKey===risk.allHitKey?'principal':'alternativo'):'Cobertura incompleta: sin preferencia.'));
+  for(const x of risk.candidates)root.append(element('p',x.actions.map(a=>a.moveName).join(' + ')+' · peor media ponderada '+number(x.worstExpected)+' · mínimo '+number(x.minOutcome?.score)+' · '+x.realizations+' ramas · cobertura '+(100*x.coverage).toFixed(1)+'%'));
+  for(const w of risk.warnings)root.append(element('p',w));
+ }
  for(const [label,p] of [['Principal',r.read.best],['Alternativa',r.read.alternative]]){
   if(!p)continue;
   root.append(element('h3',label+' · peor rama T1'),element('p','Hipótesis '+p.worstCase.scenario+' · T1 '+number(p.worst)));

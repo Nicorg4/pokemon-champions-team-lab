@@ -2,7 +2,7 @@
 // lead probabilities, full battle optimality, or hidden-build hindsight.
 import {capabilityProfile} from './native-capabilities.mjs';
 import {combinations,opponentScenarios,revealScenarios,reserveScenarios,expandReserveScenarios} from './native-opponent.mjs';
-import {initializeBoard,actionCandidates,simulateTurn,replaceFainted,createDamageOracle,actionThreat,boardValue} from './native-turn.mjs';
+import {initializeBoard,actionCandidates,simulateTurn,replaceFainted,baseAccuracyBranches,createDamageOracle,actionThreat,boardValue} from './native-turn.mjs';
 export const NATIVE_DECISION_REVISION='native-decision-m16-v1';
 const key=a=>[a.actor,a.move??'',a.target??'',...(a.replacement?[a.replacement]:[])].join(':');
 const planKey=p=>p.map(key).sort().join('|');
@@ -142,6 +142,37 @@ export function resolvedContinuation(board,oracle=createDamageOracle(),metrics={
   branches:metrics.continuationBranches-before,best:choices[0]??null};
 }
 
+// Compare only the two M19 finalists, with the same hidden hypotheses
+// and rival action candidates. No different plan per hidden outcome.
+function compareAccuracy(valid,plans,oracle,metrics){
+ const results=[];
+ for(const p of plans){
+  const expected=[];let minimum=null,excluded=0,realizations=0,paired=0;
+  for(const c of valid)for(const q of c.rival.plans){
+   const actions=[...p.plan,...q],masks=baseAccuracyBranches(c.board,actions);
+   paired++;
+   if(!masks.branches){excluded++;continue;}
+   let value=0;
+   for(const mask of masks.branches){
+    const b=simulateTurn(c.board,actions,oracle,{rollMode:'stress',tie:'rival-first',misses:mask.misses});
+    const v=boardValue(b,oracle,{dedupeThreats:true});value+=mask.weight*v.score;realizations++;
+    if(!minimum||v.score<minimum.score)minimum={scenario:c.id,score:v.score,misses:mask.misses,trace:b.trace};
+   }
+   expected.push(value);
+  }
+  results.push({key:p.key,actions:p.actions,allHitWorst:p.worst,worstExpected:expected.length?Math.min(...expected):null,
+   meanExpected:mean(expected),minOutcome:minimum,paired,excluded,realizations,coverage:paired?(paired-excluded)/paired:0});
+  metrics.accuracyBranches=(metrics.accuracyBranches??0)+realizations;
+ }
+ const complete=results.length>0&&results.every(x=>x.coverage===1);
+ const ranked=[...results].sort((a,b)=>b.worstExpected-a.worstExpected||b.meanExpected-a.meanExpected||a.key.localeCompare(b.key,'en'));
+ return {scope:'base-accuracy-independent-hit-events-only',status:complete?'conditional-comparison':'incomplete-no-preference',
+  preferredKey:complete?ranked[0].key:null,allHitKey:plans[0]?.key??null,candidates:results,
+  warnings:['Pesos condicionales de precisión base, independientes; no son probabilidades reales de victoria ni precisión ajustada.',
+   'Se mantienen los rolls adversos y el orden de estrés. No modela evasion, modificadores de precisión, críticos aleatorios, efectos secundarios ni fallos de Protect.',
+   'Solo compara principal y alternativo M19. Más de seis eventos de precisión por rama impiden preferir un plan. No altera ranking, journal ni T2.']};
+}
+
 function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,continuation=false,optimize=false){
  const ctx=scenarios.map(s=>contextForScenario(lead,mega,s,oracle,settings,reserve,optimize));
  const valid=ctx.filter(x=>x.board&&x.own&&x.rival),excluded=ctx.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason}));
@@ -170,6 +201,7 @@ function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,
   if(values.length)rank.push({key:k,plan:p,actions:planLabel(p,valid[0].board),worst:worst.value.score,mean:mean(values),branches:values.length,worstCase:worst,...(continuation?{resolvedWorstBoard:worstBoard}:{})});
  }
  rank.sort(comparePlans);
+ const accuracy=continuation?compareAccuracy(valid,rank.slice(0,2),oracle,metrics):null;
  if(continuation)for(const p of rank.slice(0,2)){
   p.continuation=resolvedContinuation(p.resolvedWorstBoard,oracle,metrics);
   delete p.resolvedWorstBoard;
@@ -177,7 +209,7 @@ function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,
  return {leadSlots:scenarios[0].leadSlots,coverage:valid.length/scenarios.length,excluded,
   candidateCount:chosen.size,candidateUniverse:candidates.size,
   rivalPlanCount:sum(valid.map(c=>c.rival.plans.length)),rivalPlanUniverse:sum(valid.map(c=>c.rival.total)),
-  best:rank[0]??null,alternative:rank[1]??null};
+  best:rank[0]??null,alternative:rank[1]??null,...(continuation?{accuracy}:{})};
 }
 function evaluateLead(lead,mega,groups,oracle,settings,metrics,reserve=null,optimize=false){
  const reads=groups.map(g=>evaluateGroup(lead,mega,g,oracle,settings,metrics,reserve,false,optimize));
@@ -340,7 +372,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   const hypotheses=reserveScenarios(knowledge,names,revealedLead,{rivalDraft}),localOracle=createDamageOracle(),localMetrics={branches:0,continuationBranches:0};
   const settings={ownPlans:8,rivalPlans:6,groupPlans:12};
   const read=evaluateGroup(own,mega,hypotheses.scenarios,localOracle,settings,localMetrics,reserve,true);
-  return {revision:'native-two-turn-diagnostic-v1',status:read.best?'experimental-partial':'no-supported-plan',
+  return {revision:'native-two-turn-diagnostic-v2',status:read.best?'experimental-partial':'no-supported-plan',
    bring:[...selected],lead:[...lead],mega,reveal:[...revealedLead],scope:{...hypotheses.coverage,settings},
    read,warnings:['T1 se ordena como M19; T2 solo continúa la peor rama de cada uno de los dos planes.',
     'T2 es condicional a ese tablero hipotético resuelto: no usa información futura en el ranking T1 ni es una recomendación para el combate real.',

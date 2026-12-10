@@ -81,7 +81,7 @@ compareCase('choice scarf speed',fixture('dragapult',1,{ability:'clearbody',item
 console.log(JSON.stringify({status:'PASS',secondarySimulator:true,statChecks,damageCases:rows.length,rollComparisons:rows.length*16,speedChecks:rows.length,rows,officialGameVerified:false}));
 
 const turns=[];
-function compareTurn(name,own,rival,targets){
+function compareTurn(name,own,rival,targets,misses=[]){
  const members=[...own,...rival],ids=members.map((m,i)=>(i<2?'o':'r')+m.member.slot);
  const native=initializeBoard(own.map(x=>x.member),rival.map(x=>x.member));
  const b=battle(own,rival);
@@ -89,7 +89,7 @@ function compareTurn(name,own,rival,targets){
   b.randomizer=damage=>Math.floor(damage*92/100);
   const actions=members.map((m,i)=>({actor:ids[i],move:m.member.moves[0].id,kind:moveCapability(m.member.moves[0]).kind,target:targets[i]==null?null:ids[targets[i]]}));
   const choices=members.map((m,i)=>'move '+m.member.moves[0].id+(targets[i]==null?'':' '+(targets[i]%2+1)));
-  const actual=simulateTurn(native,actions,createDamageOracle(),{rollMode:'mid'});
+  const actual=simulateTurn(native,actions,createDamageOracle(),{rollMode:'mid',misses});
   b.makeChoices(choices.slice(0,2).join(', '),choices.slice(2).join(', '));
   for(const [i,p] of [...b.p1.active,...b.p2.active].entries()){
    const a=actual.actors.find(a=>a.id===ids[i]);assert.equal(a.hp,p.hp,name+' HP '+a.id);
@@ -179,3 +179,9 @@ compareReserve('Parting Shot blocked by Clear Body',[slow,partner],blocked,ownBe
  [attack('o1','partingshot','r1','o3'),protect('o2'),attack('r1','shadowball','o1'),protect('r2')],
  ['move partingshot 1, move protect','move shadowball 1, move protect']);
 console.log(JSON.stringify({status:'PASS',reserveTurnCases:reserveCases.length,reserveCases,officialGameVerified:false}));
+
+const beforeMissCases=turns.length;
+compareTurn('Draco Meteor miss prevents damage and self drop',[
+ fixture('dragapult',1,{ability:'clearbody',move:'dracometeor'}),fixture('lucario',2,{ability:'innerfocus',move:'swordsdance'})],[
+ fixture('blastoise',1,{ability:'torrent',move:'waterpulse'}),fixture('charizard',2,{ability:'blaze'})],[2,null,0,null],['o1|single']);
+console.log(JSON.stringify({status:'PASS',accuracyMissCases:turns.length-beforeMissCases,officialGameVerified:false}));

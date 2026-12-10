@@ -68,3 +68,10 @@ assert.ok(fastMetrics.damage.calls<controlMetrics.damage.calls);
 console.log(JSON.stringify({status:'PASS',reserveOptimizationParity:true,branches:fastMetrics.branches,optimizedMs:Math.round(quartetMs),controlMs:Math.round(controlMs),
  optimizedDamageCalls:fastMetrics.damage.calls,controlDamageCalls:controlMetrics.damage.calls,boardValueCalls:fastMetrics.valueCalls,boardValueHits:fastMetrics.valueHits,
  performanceGoal8s:quartetMs<8000}));
+
+assert.ok(t2.read.accuracy?.candidates.length);
+assert.equal(t2.read.accuracy.allHitKey,reserve.read.best.key);
+console.log(JSON.stringify({status:'PASS',baseAccuracyComparison:true,statusDetail:t2.read.accuracy.status,
+ preferredKey:t2.read.accuracy.preferredKey,allHitKey:t2.read.accuracy.allHitKey,
+ candidates:t2.read.accuracy.candidates.map(({key,worstExpected,allHitWorst,coverage,realizations})=>({key,worstExpected,allHitWorst,coverage,realizations})),
+ accuracyBranches:t2.metrics.accuracyBranches,officialGameVerified:false}));

@@ -304,7 +304,7 @@ export function actionCandidates(b,a,{turn=1}={}){
  return rows;
 }
 function actionMove(a,action){return a.moves.find(m=>m.id===action.move);}
-function execute(b,action,oracle,rollMode){
+function execute(b,action,oracle,rollMode,missSet){
  const a=find(b,action.actor);
  if(!a||!able(a)){event(b,'cancel',{actor:action.actor,move:action.move,reason:'unavailable-or-flinch'});return;}
  if(action.kind==='switch'){
@@ -316,6 +316,12 @@ function execute(b,action,oracle,rollMode){
  event(b,'act',{actor:a.id,move:m.id,target:action.target});
  if(CHOICE_ITEMS[a.item]&&!a.consumed)a.choiceLock=m.id;
  const fs=b.field[a.side];
+ const missed=d=>{
+  if(ability(a,'noguard')||ability(d,'noguard'))return false;
+  const key=['allAdjacent','allAdjacentFoes'].includes(m.target)?a.id+'|'+d.side+':'+d.slot:a.id+'|single';
+  if(!missSet?.has(key))return false;
+  event(b,'miss',{actor:a.id,target:d.id,move:m.id});return true;
+ };
  switch(m.kind){
  case 'protect':a.protect=true;return;
  case 'tailwind':if(!fs.tailwind)fs.tailwind=4;return;
@@ -331,15 +337,15 @@ function execute(b,action,oracle,rollMode){
  case 'help':{const pos=b.targetSlots?.[action.target],d=pos?b.actors.find(x=>x.side===pos.side&&x.slot===pos.slot):find(b,action.target);if(d&&live(d)&&d.side===a.side)d.help=true;return;}
  case 'parting':{
   const d=targetList(b,a,m,action.target)[0];
-  if(!d||d.protect||priorityDenied(b,a,d,m)||ability(d,'soundproof','magicbounce','mirrorarmor','contrary'))return;
+  if(!d||d.protect||priorityDenied(b,a,d,m)||ability(d,'soundproof','magicbounce','mirrorarmor','contrary')||missed(d))return;
   if(adjust(b,d,{Atk:-1,SpA:-1},a)&&action.replacement)replaceActor(b,a,action.replacement,{pivot:true});
   return;
  }
  case 'taunt':case 'status':{
   const d=targetList(b,a,m,action.target)[0];
   if(!d||d.protect||priorityDenied(b,a,d,m))return;
-  if(m.kind==='taunt'){if(!ability(d,'oblivious'))d.taunt=true;}
-  else if(!(m.id==='thunderwave'&&(d.types.includes('Ground')||immune(a,d,m))))status(b,d,m.status);
+  if(m.kind==='taunt'){if(!ability(d,'oblivious')&&!missed(d))d.taunt=true;}
+  else if(!(m.id==='thunderwave'&&(d.types.includes('Ground')||immune(a,d,m)))&&!missed(d))status(b,d,m.status);
   return;
  }
  case 'damage':break;
@@ -351,6 +357,7 @@ function execute(b,action,oracle,rollMode){
   if(!m.breaksProtect&&(d.protect&&flags(m,'protect')||['allAdjacent','allAdjacentFoes'].includes(m.target)&&b.field[d.side].wideguard))continue;
   const r=oracle.rolls(b,a,d,m,count);
   if(r.immune){absorb(b,a,d,m);event(b,'immune',{actor:d.id,move:m.id});continue;}
+  if(missed(d))continue;
   if(m.breaksProtect){d.protect=false;b.field[d.side].quickguard=false;b.field[d.side].wideguard=false;event(b,'break-protection',{actor:a.id,target:d.id});}
   const roll=rollMode==='stress'?(a.side==='ours'?r.min:r.max):r.mid;
   const damage=hurt(b,d,roll,{direct:true});total+=damage;hit=true;
@@ -391,8 +398,39 @@ function endTurn(b){
  }
  b.field.trickRoom=Math.max(0,b.field.trickRoom-1);
 }
-export function simulateTurn(initial,actions,oracle,{rollMode='stress',tie='rival-first'}={}){
+// Independent base-accuracy events, not game-adjusted hit probabilities.
+// Spread attacks get separate events by field slot, including potential
+// switch-ins. A cancelled/blocked action simply leaves its event unused.
+export function baseAccuracyBranches(b,actions,{maxEvents=6}={}){
+ if(!Number.isInteger(maxEvents)||maxEvents<0||maxEvents>8)throw Error('Invalid accuracy event bound');
+ const events=[],unsupported=[];
+ for(const action of actions){
+  const a=find(b,action.actor),m=a&&actionMove(a,action);
+  if(!m?.supported||typeof m.accuracy!=='number'||m.accuracy===100)continue;
+  if(!Number.isFinite(m.accuracy)||m.accuracy<=0||m.accuracy>100){unsupported.push(action.actor+':invalid-accuracy');continue;}
+  const chance=m.accuracy/100;
+  if(['allAdjacentFoes','allAdjacent'].includes(m.target)&&m.kind==='damage'){
+   for(const d of b.actors.filter(x=>x.id!==a.id&&(m.target==='allAdjacent'||x.side!==a.side)))
+    events.push({key:a.id+'|'+d.side+':'+d.slot,chance});
+  }else if(['normal','adjacentFoe','any'].includes(m.target)&&['damage','status','taunt','parting'].includes(m.kind)){
+   events.push({key:a.id+'|single',chance});
+  }else unsupported.push(action.actor+':unsupported-accuracy-target');
+ }
+ if(new Set(events.map(x=>x.key)).size!==events.length)throw Error('Duplicate accuracy event');
+ if(unsupported.length||events.length>maxEvents)return {events,branches:null,reason:unsupported.length?unsupported.join(','):'accuracy-event-limit'};
+ let branches=[{misses:[],weight:1}];
+ for(const e of events)branches=branches.flatMap(x=>[
+  {misses:x.misses,weight:x.weight*e.chance},
+  {misses:[...x.misses,e.key],weight:x.weight*(1-e.chance)}
+ ]);
+ return {events,branches,reason:null};
+}
+
+export function simulateTurn(initial,actions,oracle,{rollMode='stress',tie='rival-first',misses=[]}={}){
  if(!['stress','mid'].includes(rollMode)||!['rival-first','ours-first'].includes(tie))throw Error('Unknown resolved branch');
+ if(!Array.isArray(misses)||new Set(misses).size!==misses.length)throw Error('Invalid accuracy mask');
+ const missSet=misses.length?new Set(misses):null;
+ if(missSet){const valid=baseAccuracyBranches(initial,actions,{maxEvents:8}).events.map(x=>x.key);if(misses.some(k=>!valid.includes(k)))throw Error('Unknown accuracy event');}
  const b=clone(initial),pending=[...actions];
  if(b.reserves){b.targetSlots=Object.fromEntries(b.actors.map(a=>[a.id,{side:a.side,slot:a.slot}]));}
  if(new Set(pending.map(a=>a.actor)).size!==pending.length)throw Error('Duplicate action actor');
@@ -413,7 +451,7 @@ export function simulateTurn(initial,actions,oracle,{rollMode='stress',tie='riva
    if(!ma||!md)return (ma?0:1)-(md?0:1);
    return order(b,a,ma,d,md,tie);
   });
-  const a=pending.shift();if(a.kind!=='unavailable')execute(b,a,oracle,rollMode);
+  const a=pending.shift();if(a.kind!=='unavailable')execute(b,a,oracle,rollMode,missSet);
  }
  endTurn(b);if(b.reserves){delete b.targetSlots;b.turn++;}return b;
 }
