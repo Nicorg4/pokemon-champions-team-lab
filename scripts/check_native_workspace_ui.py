@@ -56,6 +56,9 @@ def main():
                     assert page.locator('#damage-attacker1').input_value()=='Fire'
                     page.click('#damage-calculate')
                     expect(page.locator('#damage-output')).to_contain_text('HP')
+                    page.click('#native-prepare-speed');assert page.locator('#speed-own-points').input_value()=='32'
+                    assert page.locator('#speed-budget').input_value()=='32'
+                    page.click('#speed-run');expect(page.locator('#speed-output')).to_contain_text('Actúa después')
                     page.fill('#native-0-Def','1')
                     page.click('#native-audit')
                     expect(page.locator('#native-result')).to_contain_text('Auditoría proyectada: fail')

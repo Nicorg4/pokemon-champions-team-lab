@@ -153,6 +153,18 @@ export function createNativeCatalog(raw){
    warnings:['No incluye inmunidades por habilidad, items, cambios de tipo, daño, prioridad, clima, terreno ni roles.',
     'Cobertura ofensiva contra monotipo; solo movimientos de alcance ordinario. Mega: cero o una activa por modo. Speed: stat sin campo.']};
  }
+ function prepareSpeed({attacker,defender,attackerMega=false,defenderMega=false}){
+  if(typeof attackerMega!=='boolean'||typeof defenderMega!=='boolean')throw Error('Mega debe ser explícita');
+  const a=auditMember(attacker),d=auditMember(defender,2);
+  if(a.errors.length||d.errors.length||a.unknown.length||d.unknown.length||!a.build||!d.build)throw Error('Revisá ambas builds antes de comparar Speed');
+  function side(row,m,mega){
+   const identity=mega?row.build.mega?.id:row.build.species;
+   if(!identity)throw Error('Forma Mega no resuelta');
+   return {base:species.get(identity).baseStats.Spe,nature:m.nature,points:m.points.Spe,stage:0,modifiers:[],priority:0};
+  }
+  return {own:side(a,attacker,attackerMega),opponent:side(d,defender,defenderMega),
+   maxPoints:Math.min(32,66-statKeys.filter(k=>k!=='Spe').reduce((s,k)=>s+attacker.points[k],0))};
+ }
  function prepareDamage({attacker,defender,move,attackerMega=false,defenderMega=false}){
   if(typeof attackerMega!=='boolean'||typeof defenderMega!=='boolean')throw Error('Mega debe ser explícita');
   const a=auditMember(attacker),d=auditMember(defender,2);
@@ -175,5 +187,5 @@ export function createNativeCatalog(raw){
  }
  return Object.freeze({revision:SOURCE_REVISION,
   lists:()=>clone({species:species.all.filter(s=>available(s)&&!s.battleOnly.length),moves:moves.all.filter(available),items:items.all.filter(available),natures:battleNatures}),
-  getOptions,auditTeam,prepareDamage,profileTeam,canonicalDraft});
+  getOptions,auditTeam,prepareDamage,prepareSpeed,profileTeam,canonicalDraft});
 }

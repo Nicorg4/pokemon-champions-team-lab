@@ -74,3 +74,14 @@ test('legacy form order and explicit base forme aliases use source data without 
  assert.equal(r.changes.length,2);assert.equal(k.auditTeam(r.draft).projectionCheck,'pass');assert.equal(JSON.stringify(draft),before);
  assert.equal(k.getOptions('Mega Unit'),null);
 });
+
+test('native speed prefill preserves nature, exact form and remaining budget',()=>{
+ const {catalog,draft}=nativeFixture();catalog.species.at(-1).baseStats.Spe=150;
+ const k=createNativeCatalog(catalog),a=draft.members[0],d=draft.members[1];
+ Object.assign(a,{item:'Stone',megaForm:'Unit 0 Mega',megaAbility:'Mega'});
+ const r=k.prepareSpeed({attacker:a,defender:d,attackerMega:true});
+ assert.equal(r.own.base,150);assert.equal(r.opponent.base,101);assert.equal(r.own.points,32);assert.equal(r.maxPoints,32);
+ assert.deepEqual(r.own.modifiers,[]);assert.equal(r.own.priority,0);
+ a.points.Spe=10;a.points.Def=20;
+ assert.equal(k.prepareSpeed({attacker:a,defender:d}).maxPoints,12);
+});

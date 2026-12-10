@@ -16,7 +16,7 @@ from team_builder import Drafts, CATALOG, DETAILS, AUDIT, query, validate_reques
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'app'
-DOMAIN_ASSETS = frozenset(('/src/knowledge/native-catalog.mjs','/src/domain/team-type-profile.mjs','/src/domain/resolved-damage.mjs','/src/domain/damage-benchmarks.mjs','/src/domain/types.mjs','/src/domain/stats.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-projection.mjs','/src/engine/entry-state.mjs'))
+DOMAIN_ASSETS = frozenset(('/src/knowledge/native-catalog.mjs','/src/domain/team-type-profile.mjs','/src/domain/speed-benchmark.mjs','/src/domain/resolved-damage.mjs','/src/domain/damage-benchmarks.mjs','/src/domain/types.mjs','/src/domain/stats.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-projection.mjs','/src/engine/entry-state.mjs'))
 
 
 class Application:
@@ -184,7 +184,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
     def do_GET(self):
         if not self.authorized():return self.send(403,{'error':'Forbidden'})
-        assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/builder.js':('builder.js','text/javascript; charset=utf-8'),'/product-data.js':('product-data.js','text/javascript; charset=utf-8'),'/damage-tool.js':('damage-tool.js','text/javascript; charset=utf-8'),'/native-builder.js':('native-builder.js','text/javascript; charset=utf-8')}
+        assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/builder.js':('builder.js','text/javascript; charset=utf-8'),'/product-data.js':('product-data.js','text/javascript; charset=utf-8'),'/damage-tool.js':('damage-tool.js','text/javascript; charset=utf-8'),'/native-builder.js':('native-builder.js','text/javascript; charset=utf-8'),'/speed-tool.js':('speed-tool.js','text/javascript; charset=utf-8')}
         try:
             if self.path in assets:
                 name,kind=assets[self.path];data=(ASSETS/name).read_text(encoding='utf-8')
