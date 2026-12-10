@@ -115,6 +115,30 @@ def main():
                     assert record['live']['lead']==record['preview']['top']['lead']
                     assert record['live']['reveal']==[1,2]
                     assert record['preview']['scope']['probabilities'] is None
+                    page.select_option('#native-engine-revision','native-decision-m23-v1')
+                    page.click('#native-analyze')
+                    expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
+                    expect(page.locator('#native-selection')).to_contain_text('native-decision-m23-v1')
+                    expect(page.locator('#native-quartet-panel')).to_be_hidden()
+                    page.click('#native-save-preview')
+                    expect(page.locator('#native-prior-evidence')).to_contain_text('0 feedback anteriores')
+                    page.select_option('#native-reveal-1','1');page.select_option('#native-reveal-2','2')
+                    page.click('#native-adapt')
+                    expect(page.locator('#native-live-result')).to_contain_text('M23 · diferencia',timeout=30000)
+                    expect(page.locator('#native-reserve-panel')).to_be_hidden()
+                    page.click('#native-save-reveal')
+                    expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                    page.select_option('#native-feedback-plan','primary')
+                    page.select_option('#native-feedback-adherence','yes')
+                    page.select_option('#native-feedback-turn','partial')
+                    page.click('#native-save-feedback')
+                    expect(page.locator('#native-feedback-status')).to_contain_text('Feedback registrado')
+                    with page.expect_download() as ev:page.click('#native-export-analysis')
+                    unified=json.loads(Path(ev.value.path()).read_text())
+                    assert unified['input']['engineRevision']==unified['preview']['revision']==unified['live']['revision']=='native-decision-m23-v1'
+                    assert unified['live']['bring']==unified['preview']['top']['bring']
+                    assert unified['live']['lead']==unified['preview']['top']['lead']
+                    assert unified['live']['comparison']['holdout']['selectionUsed'] is False
                     page.fill('#native-name','Edited draft')
                     expect(page.locator('#native-analysis-result')).to_be_hidden()
                     expect(page.locator('#native-analysis-status')).to_contain_text('Entradas modificadas')
@@ -125,5 +149,5 @@ def main():
                     assert not errors,errors
                 finally:browser.close()
         finally:server.shutdown();thread.join()
-    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'reserveComparison':True,'quartetComparison':True,'conditionalT2':True,'openingChallenge':True,'leadRefinement':True,'cancel':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'reserveComparison':True,'quartetComparison':True,'conditionalT2':True,'openingChallenge':True,'leadRefinement':True,'unifiedJournal':True,'cancel':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()
