@@ -31,6 +31,14 @@ const native=createNativeCatalog(catalog);
 const projected=native.auditTeam(draft);
 assert.equal(projected.projectionCheck,'pass',JSON.stringify(projected));
 assert.equal(native.lists().species.length,catalog.counts.sourceSelectable);
+const profile=native.profileTeam(draft);
+assert.equal(profile.profiles.length,1);assert.equal(profile.profiles[0].defense.length,18);
+const megaRows=catalog.species.filter(s=>s.mega&&!s.nonstandard&&!s.sourceBanned&&/^(.+?)[ -]Mega(?:[ -](.+))?$/i.test(s.name));
+for(const s of megaRows){
+ const m=s.name.match(/^(.+?)[ -]Mega(?:[ -](.+))?$/i),alias='Mega '+m[1]+(m[2]?' '+m[2]:'');
+ assert.equal(native.getOptions(alias)?.species.id,s.id,alias);
+}
+assert.ok(megaRows.length>50);
 const candidate=draft.members.flatMap((a,i)=>a.moves.map(name=>({a,i,name,m:source.dex.moves.get(name)}))).find(x=>moves.get(x.m.id)?.damagePrefill?.eligible);
 assert.ok(candidate,'No ordinary move in the actual fixture');
 const prepared=native.prepareDamage({attacker:candidate.a,defender:draft.members[(candidate.i+1)%6],move:candidate.name});
@@ -52,4 +60,4 @@ for(const result of [
  edit(d=>{d.members[0].moves[0]='Spacial Rend';}),
  edit(d=>{d.members[0].item='Clear Amulet';})
 ])assert.equal(result.sourceValidation,'fail',JSON.stringify(result));
-console.log(JSON.stringify({status:'PASS',counts:catalog.counts,positiveTeams:1,negativeTeams:7,nativeProjection:true,nativeDamagePrefill:true,officialLegality:'unknown',legacyKernel:false}));
+console.log(JSON.stringify({status:'PASS',counts:catalog.counts,positiveTeams:1,negativeTeams:7,nativeProjection:true,nativeDamagePrefill:true,nativeProfile:true,megaAliases:megaRows.length,officialLegality:'unknown',legacyKernel:false}));

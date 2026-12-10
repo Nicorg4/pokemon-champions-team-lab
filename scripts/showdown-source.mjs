@@ -95,7 +95,7 @@ export function projectCatalog(source){
     learnsetStatus=learnset.length?'source-move-pool':'missing';
    }catch{learnsetStatus='missing';}
   }
-  return {id:s.id,name:s.name,num:s.num,baseId:id(s.baseSpecies),form:s.forme||null,
+  return {id:s.id,name:s.name,num:s.num,baseId:id(s.baseSpecies),form:s.forme||null,baseForm:s.baseForme||null,
    baseStats:Object.fromEntries(stats.map((k,i)=>[sp[i],s.baseStats[k]])),types:[...s.types],abilities:[...new Set(Object.values(s.abilities).map(id))],
    weightkg:s.weightkg,nonstandard:s.isNonstandard||null,sourceBanned,
    battleOnly:list(s.battleOnly).map(id),mega:!!s.isMega,changesFrom:s.changesFrom?id(s.changesFrom):null,

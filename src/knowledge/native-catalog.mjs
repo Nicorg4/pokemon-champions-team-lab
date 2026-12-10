@@ -16,7 +16,8 @@ const validPoints=p=>p&&Object.keys(p).length===6&&statKeys.every(k=>int(p[k],0,
 const clone=x=>JSON.parse(JSON.stringify(x));
 function index(rows,kind){
  if(!Array.isArray(rows))throw Error('Missing '+kind);
- const byId=new Map(),byName=new Map();
+ const byId=new Map(),byName=new Map(),aliases=new Map();
+ const addAlias=(name,r)=>{const key=norm(name);if(!key)return;if(!aliases.has(key))aliases.set(key,r);else if(aliases.get(key)?.id!==r.id)aliases.set(key,null);};
  for(const r of rows){
   if(!r||!str(r.id)||norm(r.id)!==r.id||!str(r.name)||!Object.hasOwn(r,'nonstandard')||(r.nonstandard!==null&&!str(r.nonstandard)))throw Error('Malformed '+kind+' row');
   // Some upstream move aliases can share an id. Reject conflicting
@@ -30,7 +31,19 @@ function index(rows,kind){
   if(!byName.has(key))byName.set(key,r);
   else if(byName.get(key)?.id!==r.id)byName.set(key,null);
  }
- return {all:[...byId.values()],get:x=>byId.get(norm(x))??byName.get(norm(x))??null};
+ if(kind==='species')for(const r of byId.values()){
+  // A name-order alias is derived from the actual source form name, not
+  // from the requested species, and never guesses an ambiguous Mega suffix.
+  const mega=r.mega&&r.name.match(/^(.+?)[ -]Mega(?:[ -](.+))?$/i);
+  if(mega)addAlias('Mega '+mega[1]+(mega[2]?' '+mega[2]:''),r);
+  if(!r.form&&str(r.baseForm))addAlias(r.name+' '+r.baseForm,r);
+ }
+ return {all:[...byId.values()],get:x=>{
+  const key=norm(x);
+  if(byId.has(key))return byId.get(key);
+  if(byName.has(key))return byName.get(key);
+  return aliases.get(key)??null;
+ }};
 }
 export function createNativeCatalog(raw){
  const c=clone(raw);
@@ -103,6 +116,24 @@ export function createNativeCatalog(raw){
   return clone({revision:SOURCE_REVISION,projectionCheck:errors.length?'fail':unknown.length?'unknown':'pass',
    officialLegality:'unknown',upstreamTeamValidator:'not-run',simulationCoverage:'unknown',errors,unknown,rows});
  }
+ function canonicalDraft(draft){
+  const d=clone(draft),changes=[];
+  if(!d||!Array.isArray(d.members)||d.members.length!==6)throw Error('Se requieren seis builds');
+  function convert(row,key,lookup,slot){
+   const old=row[key];if(!old)return;
+   const exact=lookup.get(old);
+   if(exact&&old!==exact.name){row[key]=exact.name;changes.push({slot,field:key,from:old,to:exact.name});}
+  }
+  for(const [i,m] of d.members.entries()){
+   const slot=i+1;
+   for(const [key,lookup] of [['name',species],['megaForm',species],['ability',abilities],['megaAbility',abilities],['item',items]])convert(m,key,lookup,slot);
+   for(const j of m.moves.keys()){
+    const old=m.moves[j],exact=moves.get(old);
+    if(exact&&old!==exact.name){m.moves[j]=exact.name;changes.push({slot,field:'move'+(j+1),from:old,to:exact.name});}
+   }
+  }
+  return {draft:d,changes};
+ }
  function profileTeam(draft){
   const audit=auditTeam(draft);
   if(audit.projectionCheck!=='pass')throw Error('El equipo debe pasar la auditoría proyectada');
@@ -144,5 +175,5 @@ export function createNativeCatalog(raw){
  }
  return Object.freeze({revision:SOURCE_REVISION,
   lists:()=>clone({species:species.all.filter(s=>available(s)&&!s.battleOnly.length),moves:moves.all.filter(available),items:items.all.filter(available),natures:battleNatures}),
-  getOptions,auditTeam,prepareDamage,profileTeam});
+  getOptions,auditTeam,prepareDamage,profileTeam,canonicalDraft});
 }

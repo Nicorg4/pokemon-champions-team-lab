@@ -65,3 +65,12 @@ test('legacy projection without explicit damage metadata or special rules cannot
   assert.throws(()=>k.prepareDamage({attacker:draft.members[0],defender:draft.members[1],move:'hit'}));
  }
 });
+
+test('legacy form order and explicit base forme aliases use source data without guessing',()=>{
+ const {catalog,draft}=nativeFixture();catalog.species[1].baseForm='Original';
+ const k=createNativeCatalog(catalog);Object.assign(draft.members[0],{item:'Stone',megaForm:'Mega Unit 0',megaAbility:'Mega'});
+ draft.members[1].name='Unit 1 Original';const before=JSON.stringify(draft),r=k.canonicalDraft(draft);
+ assert.equal(r.draft.members[0].megaForm,'Unit 0 Mega');assert.equal(r.draft.members[1].name,'Unit 1');
+ assert.equal(r.changes.length,2);assert.equal(k.auditTeam(r.draft).projectionCheck,'pass');assert.equal(JSON.stringify(draft),before);
+ assert.equal(k.getOptions('Mega Unit'),null);
+});

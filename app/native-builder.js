@@ -74,7 +74,8 @@ function refreshNativeMatchup(){
 }
 async function initNativeBuilder(){
  try{
-  const [data,module]=await Promise.all([api('native/catalog'),import('/src/knowledge/native-catalog.mjs')]);
+  const [data,module,legacyTeams]=await Promise.all([api('native/catalog'),import('/src/knowledge/native-catalog.mjs'),api('native/teams')]);
+  if(legacyTeams.length){options($('native-legacy-team'),legacyTeams.map(t=>({value:t.key,label:t.name})));$('native-clone-panel').hidden=false;}
   nativeKnowledge=module.createNativeCatalog(data.catalog);nativeLists=nativeKnowledge.lists();
   $('native-provenance').textContent='Fuente secundaria M-D · '+nativeKnowledge.revision.slice(0,12)+' · '+nativeLists.species.length+' identidades seleccionables · SHA-256 '+data.sha256;
   const match=$('native-matchup');nativeSelect(match,'Atacante','native-attacker',[]);nativeSelect(match,'Defensor','native-defender',[]);nativeSelect(match,'Move','native-move',[]);
@@ -86,7 +87,7 @@ async function initNativeBuilder(){
 }
 $('native-import').onchange=async()=>{
  try{const file=$('native-import').files[0];if(!file)return;if(file.size>65536)throw Error('Draft demasiado grande');
-  nativeDraw(nativeImportShape(JSON.parse(await file.text())));$('native-result').textContent='Draft cargado en memoria; todavía no auditado.';
+  loadNativeDraft(JSON.parse(await file.text()),'Draft cargado en memoria; todavía no auditado.');
  }catch(e){$('native-result').textContent=e.message;}finally{$('native-import').value='';}
 };
 $('native-audit').onclick=()=>{
@@ -142,4 +143,15 @@ $('native-profile').onclick=()=>{
   select.onchange=show;show();
   if(r.omitted.length)root.append(element('p','Movimientos dañinos excluidos del alcance ordinario: '+r.omitted.map(x=>'Slot '+x.slot+' '+x.move).join(' / ')));
  }catch(e){root.textContent=e.message;}
+};
+
+function loadNativeDraft(value,message){
+ const r=nativeKnowledge.canonicalDraft(nativeImportShape(value));
+ nativeDraw(r.draft);const root=$('native-result');root.replaceChildren(element('p',message));
+ for(const x of r.changes)root.append(element('p','Identidad de fuente · Slot '+x.slot+' · '+x.field+': '+x.from+' → '+x.to));
+}
+$('native-clone').onclick=async()=>{
+ const button=$('native-clone');button.disabled=true;
+ try{loadNativeDraft(await api('native/clone',{key:$('native-legacy-team').value}),'Copia de builds; no se copió historial, reglas ni Learning. Auditá antes de usar.');}
+ catch(e){$('native-result').textContent=e.message;}finally{button.disabled=false;}
 };
