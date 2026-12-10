@@ -62,6 +62,18 @@ Before migration, preserve raw bytes with `python scripts/backup_archive.py priv
 
 See [M7 verification and limitations](docs/m7-session-performance-persistence.md). Private storage is not encrypted; use trusted local files. Regulation and Season arguments are caller labels, not verified legality. Neither candidate nor standard bridge is a public deployment.
 
+## Local application (M8)
+
+With the private Node bundle and backup prepared as above, launch the experimental single-user interface:
+
+```sh
+python scripts/local_app.py private/engine.json private/backup.json private/sessions.sqlite3 --port 8765
+```
+
+Open the printed loopback address in your local browser. Choose a saved team, enter six rival names, run Analyze, reveal the opponent lead and optionally save actual feedback. The interface can reopen recent journaled decisions. Normal mode is the default; fast mode is experimental and explicit. The new read-only shadow-learning view matches feedback available before the recorded decision; it never adjusts scores.
+
+The app binds only to 127.0.0.1; do not expose it to other users or the internet. It does not yet edit builds or independently certify current legality. Local API integration was verified with real decisions; offline Chromium UI smoke passed with synthetic replies. Direct Chromium-to-loopback integration was blocked by the test environment and is not yet verified. See [M8 verification](docs/m8-local-app-shadow-learning.md).
+
 ## Contributing
 
 Develop on a branch; keep knowledge updates, behavior changes and refactors separate. Explain the evidence, invariant, before/after behavior and verification limits in each pull request. Do not upload personal backups or raw logs. Only reviewed synthetic fixtures and approved third-party data may be committed.
