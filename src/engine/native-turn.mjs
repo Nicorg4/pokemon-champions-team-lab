@@ -186,7 +186,7 @@ export function createDamageOracle({maxEntries=24000}={}){
    burnPenalty:physical&&a.status==='brn'&&a.ability!=='guts',abilityImmune:immune(a,d,m),adaptability:a.ability==='adaptability'});
   const key=JSON.stringify(input);
   if(cache.has(key)){hits++;return cache.get(key);}
-  const r=resolvedDamageRolls(input);const v={min:r.min,max:r.max,mid:r.rolls[7],immune:r.immune};
+  const r=resolvedDamageRolls(input);const v=Object.freeze({min:r.min,max:r.max,mid:r.rolls[7],all:Object.freeze([...r.rolls]),immune:r.immune});
   if(cache.size>=maxEntries)cache.clear();cache.set(key,v);return v;
  }
  return {rolls,metrics:()=>({calls,hits,size:cache.size})};
