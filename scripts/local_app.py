@@ -2,6 +2,7 @@
 import argparse
 import json
 import secrets
+import signal
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -10,13 +11,19 @@ from session_runtime import DecisionSession
 from fast_session_runtime import FastDecisionSession
 from session_store import Journal
 from learning_shadow import report
+from team_builder import Drafts, CATALOG, DETAILS, AUDIT, query, validate_request, from_member
 
 ASSETS = Path(__file__).resolve().parents[1] / 'app'
 
 
 class Application:
-    def __init__(self, bundle, data, journal, *, timeout=150, idle_timeout=300, purpose='decision'):
-        self.bundle = verify_bundle(bundle); self.data = data; self.journal = journal
+    def __init__(self, bundle, data, journal, *, timeout=150, idle_timeout=300, purpose='decision', drafts=None):
+        self.bundle = verify_bundle(bundle); self.data = {**data, 'teams':dict(data['teams'])}; self.journal = journal
+        self.drafts = drafts; self._catalog = None
+        if drafts:
+            for key, team in drafts.load(self.bundle['referenceSha256']).items():
+                if key in self.data['teams']: raise ValueError('Draft key collides with backup')
+                self.data['teams'][key]=team
         self.timeout = timeout; self.idle_timeout = idle_timeout; self.purpose = purpose
         self.active = None; self.current = None; self.expired = False
 
@@ -29,9 +36,39 @@ class Application:
             self.close(); self.expired = True
 
     def teams(self):
-        return [{'key':key,'name':team.get('name',key),'members':[
+        return [{'key':key,'name':team.get('name',key),'draft':key.startswith('draft-'),'members':[
             {k:m.get(k) for k in ('name','item','ability','nature','stats','megaForm')} | {'moves':[x.get('name') for x in m.get('moves',[]) if isinstance(x,dict)]}
             for m in team['members']]} for key,team in self.data['teams'].items() if len(team.get('members',[]))==6]
+
+    def catalog(self):
+        if self._catalog is None:self._catalog=query(self.bundle,self.data,CATALOG,{})
+        return self._catalog
+
+    def builder_source(self,value):
+        key=value.get('team')
+        if not isinstance(key,str) or key not in self.data['teams']:raise ValueError('Unknown team')
+        t=self.data['teams'][key]
+        return {'name':t.get('name',key)+' — revisión','members':[from_member(m) for m in t['members']]}
+
+    def builder_options(self,value):
+        names=value.get('names')
+        if not isinstance(names,list) or not 1<=len(names)<=6 or any(not isinstance(n,str) or len(n)>100 for n in names):raise ValueError('Expected up to six species names')
+        return query(self.bundle,self.data,DETAILS,names)
+
+    def builder_audit(self,value):
+        result=query(self.bundle,self.data,AUDIT,validate_request(value))
+        return {k:v for k,v in result.items() if k!='team'}
+
+    def builder_save(self,value):
+        self.expire()
+        if self.active:raise ValueError('Finish active session before saving a team')
+        if not self.drafts:raise ValueError('Draft storage not configured')
+        result=query(self.bundle,self.data,AUDIT,validate_request(value))
+        if not result['ready']:return {k:v for k,v in result.items() if k!='team'}
+        key=self.drafts.add(result['team'],result['knowledge'],self.bundle['referenceSha256'])
+        if key in self.data['teams']:raise RuntimeError('Draft key collision')
+        self.data['teams'][key]=result['team']
+        return {**{k:v for k,v in result.items() if k!='team'},'key':key,'teams':self.teams()}
 
     def view(self, sid):
         entry = self.journal.read(sid)
@@ -131,24 +168,25 @@ class Handler(BaseHTTPRequestHandler):
         return True
     def do_GET(self):
         if not self.authorized():return self.send(403,{'error':'Forbidden'})
-        assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8')}
+        assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/builder.js':('builder.js','text/javascript; charset=utf-8')}
         try:
             if self.path in assets:
                 name,kind=assets[self.path];data=(ASSETS/name).read_text(encoding='utf-8')
                 return self.send(200,data.replace('__SESSION_TOKEN__',self.server.token) if name=='index.html' else data,kind)
             if self.path=='/api/state':return self.send(200,self.server.app.state())
+            if self.path=='/api/catalog':return self.send(200,self.server.app.catalog())
             return self.send(404,{'error':'Not found'})
         except Exception:return self.send(500,{'error':'Local operation failed'})
     def do_POST(self):
         if not self.authorized(True):return self.send(403,{'error':'Forbidden'})
-        actions={'/api/analyze':self.server.app.analyze,'/api/complete':self.server.app.complete,'/api/abandon':self.server.app.abandon,'/api/feedback':self.server.app.feedback,'/api/select':self.server.app.select}
+        actions={'/api/analyze':'analyze','/api/complete':'complete','/api/abandon':'abandon','/api/feedback':'feedback','/api/select':'select','/api/builder/source':'builder_source','/api/builder/options':'builder_options','/api/builder/audit':'builder_audit','/api/builder/save':'builder_save'}
         if self.path not in actions:return self.send(404,{'error':'Not found'})
         try:
             n=int(self.headers.get('Content-Length','0'))
             if not 0<n<=16384 or self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('Transfer-Encoding'):return self.send(400,{'error':'Invalid request body'})
             value=json.loads(self.rfile.read(n))
             if not isinstance(value,dict):raise ValueError('Expected object')
-            result=actions[self.path](value)
+            result=getattr(self.server.app,actions[self.path])(value)
         except (ValueError,TypeError,KeyError):return self.send(400,{'error':'Invalid input or session state. Check selections.'})
         except TimeoutError:return self.send(504,{'error':'Decision deadline exceeded; no successful recommendation recorded.'})
         except Exception:return self.send(500,{'error':'Local engine operation failed; check catalog identities and runtime.'})
@@ -156,8 +194,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('bundle',type=Path);p.add_argument('backup',type=Path);p.add_argument('journal',type=Path);p.add_argument('--port',type=int,default=8765);a=p.parse_args()
-    with Journal(a.journal) as journal, Server(Application(json.loads(a.bundle.read_text()),json.loads(a.backup.read_text()),journal),a.port) as server:
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('bundle',type=Path);p.add_argument('backup',type=Path);p.add_argument('journal',type=Path);p.add_argument('--port',type=int,default=8765);p.add_argument('--drafts',type=Path);a=p.parse_args()
+    def stop(*_):raise KeyboardInterrupt
+    signal.signal(signal.SIGINT,stop);signal.signal(signal.SIGTERM,stop)
+    drafts=Drafts(a.drafts or a.journal.parent/'team-drafts')
+    with Journal(a.journal) as journal, Server(Application(json.loads(a.bundle.read_text()),json.loads(a.backup.read_text()),journal,drafts=drafts),a.port) as server:
         print(server.origin,flush=True)
         try:server.serve_forever()
         except KeyboardInterrupt:pass
