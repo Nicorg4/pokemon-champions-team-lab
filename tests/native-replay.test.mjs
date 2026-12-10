@@ -39,3 +39,12 @@ test('unified preview, live, and replay share revision and do not rewrite M16 or
  assert.equal(replayNative(bytes,record).status,'PASS');
  assert.throws(()=>replayNative(bytes,{...record,live:{...live,revision:old.revision}}),/revision/);
 });
+
+test('compact damage key preserves complete unified preview and live semantics',()=>{
+ const {catalog,draft}=tacticalFixture(),k=createNativeCatalog(catalog),rivals=draft.members.map(m=>m.name);
+ const options={rivalDraft:draft,settings:{ownPlans:2,rivalPlans:2,groupPlans:2}};
+ const a=createNativeDecision(k,draft,rivals,options),b=createNativeDecision(k,draft,rivals,{...options,keyMode:'compact'});
+ const p=a.analyzeUnified(),q=b.analyzeUnified();assert.deepEqual(q,p);
+ assert.deepEqual(b.adaptUnified([1,2]),a.adaptUnified([1,2]));
+ assert.throws(()=>createNativeDecision(k,draft,rivals,{...options,keyMode:'bad'}),/key mode/);
+});

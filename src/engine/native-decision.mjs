@@ -93,11 +93,11 @@ function challengeScore(p,contexts,oracle,metrics,capture=false){
  }
  return values.length?{key:planKey(p),plan:p,actions:planLabel(p,contexts[0].board),worst:worstCase.value.score,mean:mean(values),branches:values.length,worstCase,...(capture?{resolved}:{})}:null;
 }
-export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baselinePlans=8,baselineGroupPlans=12,baselineRivalPlans=6,holdoutLimit=16,diagnostics=false}={}){
+export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baselinePlans=8,baselineGroupPlans=12,baselineRivalPlans=6,holdoutLimit=16,diagnostics=false,keyMode='object'}={}){
  for(const n of [ownPlans,rivalPlans,baselinePlans,baselineGroupPlans,baselineRivalPlans])if(!limit(n,2,48))throw Error('Invalid challenge search bound');
  if(!limit(holdoutLimit,0,48))throw Error('Invalid holdout bound');
  if(!Array.isArray(boards)||!boards.length||boards.length>96)throw Error('Expected bounded resolved hypotheses');
- const oracle=createDamageOracle(),metrics={branches:0},excluded=[],contexts=[];
+ const oracle=createDamageOracle({keyMode}),metrics={branches:0},excluded=[],contexts=[];
  for(const {id,board} of boards){
   if(!board){excluded.push({id,reason:'unresolved-board'});continue;}
   const base=boundedPlans(board,'ours',oracle,baselinePlans,true),baseRival=boundedPlans(board,'rival',oracle,baselineRivalPlans,true);
@@ -327,9 +327,10 @@ const warningList=Object.freeze([
  'No simula cambios/pivots, reemplazos, turnos completos T2+, todos los efectos ni todos los órdenes de entrada. Cobertura parcial de habilidades/items.',
  'El ranking no está calibrado contra partidas reales. No es un reemplazo certificado del motor HTML.'
 ]);
-export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,settings={}}={}){
+export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,settings={},keyMode='object'}={}){
+ const newOracle=()=>createDamageOracle({keyMode});
  const roster=knowledge.decisionRoster(draft),preview=opponentScenarios(knowledge,names,{rivalDraft}),bounds=normalizeSettings(settings);
- const groups=groupScenarios(preview),oracle=createDamageOracle(),metrics={branches:0};
+ const groups=groupScenarios(preview),oracle=newOracle(),metrics={branches:0};
  let analysis=null;const reservePreviews=new Map();
  function analyze(onProgress=()=>{}){
   if(analysis)return analysis;
@@ -400,7 +401,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   if(activeMega!==null&&!own.find(m=>m.slot===activeMega)?.mega)throw Error('Invalid Mega candidate');
   const reserve=selected.filter(s=>!activeLead.includes(s)).map(s=>roster.find(m=>m.slot===s));
   const hypotheses=reserveScenarios(knowledge,names,revealedLead,{rivalDraft});
-  const localOracle=createDamageOracle(),localMetrics={branches:0};
+  const localOracle=newOracle(),localMetrics={branches:0};
   const settings={ownPlans:8,rivalPlans:6,groupPlans:12};
   const read=evaluateGroup(own,activeMega,hypotheses.scenarios,localOracle,settings,localMetrics,reserve);
   return {revision:'native-reserve-live-v1',status:read.best?'experimental-partial':'no-supported-plan',
@@ -418,7 +419,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   // lead and initial Mega fixed. This isolates the effect of the reserves,
   // not a claim of a globally optimal joint quartet/lead search.
   const hypotheses=expandReserveScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}));
-  const groups=groupScenarios(hypotheses),localOracle=createDamageOracle(),localMetrics={branches:0};
+  const groups=groupScenarios(hypotheses),localOracle=newOracle(),localMetrics={branches:0};
   const settings={ownPlans:6,rivalPlans:4,groupPlans:6},rows=[],excluded=[];
   for(const [i,row] of analysis.ranking.entries()){
    const lead=row.lead.map(s=>roster.find(m=>m.slot===s)),reserve=row.reserve.map(s=>roster.find(m=>m.slot===s));
@@ -446,7 +447,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
    !Array.isArray(lead)||lead.length!==2||new Set(lead).size!==2||lead.some(s=>!selected.includes(s))||
    mega!==null&&(!lead.includes(mega)||!roster.find(m=>m.slot===mega)?.mega))throw Error('Invalid locked selection/lead/Mega');
   const own=lead.map(s=>roster.find(m=>m.slot===s)),reserve=selected.filter(s=>!lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
-  const hypotheses=reserveScenarios(knowledge,names,revealedLead,{rivalDraft}),localOracle=createDamageOracle(),localMetrics={branches:0,continuationBranches:0};
+  const hypotheses=reserveScenarios(knowledge,names,revealedLead,{rivalDraft}),localOracle=newOracle(),localMetrics={branches:0,continuationBranches:0};
   const settings={ownPlans:8,rivalPlans:6,groupPlans:12};
   const read=evaluateGroup(own,mega,hypotheses.scenarios,localOracle,settings,localMetrics,reserve,true);
   return {revision:'native-two-turn-diagnostic-v2',status:read.best?'experimental-partial':'no-supported-plan',
@@ -465,7 +466,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   const own=lead.map(s=>roster.find(m=>m.slot===s)),reserve=selected.filter(s=>!lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
   const h=reserveScenarios(knowledge,names,revealedLead,{rivalDraft});
   const boards=h.scenarios.map(s=>({id:s.id,board:initializeBoard(own,s.pair,mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve})}));
-  const comparison=compareResolvedOpenings(boards,options);
+  const comparison=compareResolvedOpenings(boards,{...options,keyMode});
   return {revision:'native-opening-challenge-v1',bring:[...selected],lead:[...lead],mega,reveal:[...revealedLead],...comparison,
    warnings:['Comparación de búsqueda sobre las mismas hipótesis y respuestas rivales ampliadas. El holdout interno no selecciona el plan ni es evidencia de juego independiente.',
     'La apertura M19 se reevalúa contra el mismo conjunto de respuestas. Los planes candidatos son comunes a todas las hipótesis ocultas.',
@@ -477,7 +478,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   const fixed=analysis.ranking.find(r=>pairKey(r.bring)===pairKey(bring));
   if(!fixed)throw Error('Quartet has no M16 finalist');
   const four=roster.filter(m=>bring.includes(m.slot)),hypotheses=expandReserveScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}));
-  const groups=groupScenarios(hypotheses),localOracle=createDamageOracle(),localMetrics={branches:0};
+  const groups=groupScenarios(hypotheses),localOracle=newOracle(),localMetrics={branches:0};
   // Identical bounds and scoring to M20. Threat reuse was compared
   // against the control with exact semantic parity; no pruning by score.
   const settings={ownPlans:6,rivalPlans:4,groupPlans:6};

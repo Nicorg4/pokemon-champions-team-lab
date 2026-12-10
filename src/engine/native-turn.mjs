@@ -216,7 +216,8 @@ function powerModifiers(b,a,d,m){
  if(a.help)mods.push(BOOST);
  return mods;
 }
-export function createDamageOracle({maxEntries=24000}={}){
+export function createDamageOracle({maxEntries=24000,keyMode='object'}={}){
+ if(!['object','compact'].includes(keyMode))throw Error('Unknown damage key mode');
  const cache=new Map();let calls=0,hits=0;
  function rolls(b,a,d,m,count){
   calls++;
@@ -243,7 +244,9 @@ export function createDamageOracle({maxEntries=24000}={}){
    attackModifiers,defenseModifiers,powerModifiers:powerModifiers(b,a,d,m),finalModifiers,
    critical:!!m.critical,ignoreAttackStage:d.ability==='unaware',ignoreDefenseStage:a.ability==='unaware',
    burnPenalty:physical&&a.status==='brn'&&a.ability!=='guts',abilityImmune:immune(a,d,m),adaptability:a.ability==='adaptability'});
-  const key=JSON.stringify(input);
+  // damageInput creates the same explicit field order every time. Values
+  // retain all arrays, modifiers and flags; no quantization or dropped state.
+  const key=JSON.stringify(keyMode==='compact'?Object.values(input):input);
   if(cache.has(key)){hits++;return cache.get(key);}
   const r=resolvedDamageRolls(input);const v=Object.freeze({min:r.min,max:r.max,mid:r.rolls[7],all:Object.freeze([...r.rolls]),immune:r.immune});
   if(cache.size>=maxEntries)cache.clear();cache.set(key,v);return v;

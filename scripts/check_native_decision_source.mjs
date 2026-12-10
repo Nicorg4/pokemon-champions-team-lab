@@ -114,3 +114,11 @@ assert.equal(JSON.stringify(unified),unifiedBefore);assert.ok(unifiedMs<90000&&u
 console.log(JSON.stringify({status:'PASS',unifiedDecision:true,analyzeMs:Math.round(unifiedMs),liveMs:Math.round(unifiedLiveMs),branches:unified.metrics,
  liveBranches:ul.metrics.branches,accuracyBranches:ul.metrics.accuracyBranches,continuationBranches:ul.metrics.continuationBranches,
  coverage:unified.top.coverage,bring:unified.top.bring,lead:unified.top.lead,liveCoverage:ul.read.coverage,performanceGoal8s:unifiedMs<8000,semanticParityVerified:false}));
+
+const compactStart=performance.now(),compactSession=createNativeDecision(knowledge,draft,preview,{keyMode:'compact'}),compact=compactSession.analyzeUnified(),compactMs=performance.now()-compactStart;
+assert.deepEqual(compact,unified);
+const compactLiveStart=performance.now(),compactLive=compactSession.adaptUnified([1,2]),compactLiveMs=performance.now()-compactLiveStart;
+assert.deepEqual(compactLive,ul);
+console.log(JSON.stringify({status:'PASS',compactKeyParity:true,controlAnalyzeMs:Math.round(unifiedMs),compactAnalyzeMs:Math.round(compactMs),
+ controlLiveMs:Math.round(unifiedLiveMs),compactLiveMs:Math.round(compactLiveMs),branches:compact.metrics.branches,
+ performanceGoal8s:compactMs<8000}));
