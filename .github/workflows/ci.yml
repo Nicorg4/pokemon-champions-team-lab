@@ -24,3 +24,5 @@ jobs:
       - run: find src scripts tests -name '*.mjs' -print0 | xargs -0 -r -n1 node --check
       - run: python3 -m py_compile scripts/*.py
       - run: node --test tests/*.test.mjs
+
+      - run: python3 -m unittest discover -s tests -p 'test_*.py'
