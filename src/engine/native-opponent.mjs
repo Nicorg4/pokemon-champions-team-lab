@@ -14,9 +14,9 @@ const abilityFor=(xs,variant)=>{
  const sorted=[...xs].sort((a,b)=>(abilityCoverage(a.id)==='unmodeled')-(abilityCoverage(b.id)==='unmodeled')||cmp(a,b));
  return sorted[variant%Math.max(1,sorted.length)]?.id??null;
 };
-function stressProfile(facts,variant,mega=null){
+function stressProfile(facts,variant,mega=null,reserveMode=false){
  const base=facts.species,s=mega?.form??base;
- const allMoves=facts.moves.map(moveCapability),moves=allMoves.filter(m=>m.supported);
+ const allMoves=facts.moves.map(m=>moveCapability(m,{reserveMode})),moves=allMoves.filter(m=>m.supported);
  const physical=s.baseStats.Atk>=s.baseStats.SpA;
  const offense=physical?'Atk':'SpA';
  const points=Object.fromEntries(keys.map(k=>[k,0]));
@@ -32,6 +32,7 @@ function stressProfile(facts,variant,mega=null){
  for(const m of damage)if(!diverse.some(x=>x.type===m.type&&x.category===m.category))diverse.push(m);
  const control=variant===0?['fakeout','tailwind','taunt','helpinghand','protect','followme','ragepowder','trickroom']:
   ['trickroom','fakeout','followme','ragepowder','protect','tailwind','taunt','helpinghand'];
+ if(reserveMode)control.splice(2,0,'partingshot');
  const chosen=unique([...diverse.slice(0,2),...control.flatMap(id=>moves.filter(m=>m.id===id)),...damage,...moves]).slice(0,4);
  const baseAbility=abilityFor(facts.abilities,variant),activeAbility=mega?abilityFor(mega.abilities,variant):baseAbility;
  const activeStats=stats(s,points,nature);
@@ -44,13 +45,14 @@ function stressProfile(facts,variant,mega=null){
  return row;
 }
 function pairId(pair){return pair.map(x=>x.slot).sort((a,b)=>a-b).join(':');}
-export function opponentScenarios(knowledge,names,{rivalDraft=null}={}){
+export function opponentScenarios(knowledge,names,{rivalDraft=null,reserveMode=false}={}){
  const facts=knowledge.previewFacts(names);
  if(rivalDraft){
   const roster=knowledge.decisionRoster(rivalDraft);
   if(facts.some((f,i)=>f.species.id!==roster[i].id))throw Error('Rival draft must match the six preview identities in order');
   const scenarios=combinations(roster,2).flatMap(pair=>[null,...pair.filter(m=>m.mega).map(m=>m.slot)].map(mega=>({
    id:pairId(pair)+'|provided|'+(mega??0),leadSlots:pair.map(m=>m.slot),pair,mega,
+   ...(reserveMode?{reservePool:roster.filter(m=>!pair.includes(m))}:{}),
    evidence:'caller-provided-builds',assumptions:['Builds provided by caller; not necessarily revealed in battle. No lead probability.']
   })));
   return {names:facts.map(f=>f.species.name),scenarios,coverage:{kind:'provided-build-stress',pairCount:15,scenarioCount:scenarios.length,probabilities:null}};
@@ -58,14 +60,14 @@ export function opponentScenarios(knowledge,names,{rivalDraft=null}={}){
  const scenarios=[];
  for(const pair of combinations(facts,2)){
   for(const variant of [0,1]){
-   const members=pair.map(f=>stressProfile(f,variant));
+   const members=pair.map(f=>stressProfile(f,variant,null,reserveMode));
    scenarios.push({id:pairId(members)+'|'+variant+'|base',leadSlots:members.map(m=>m.slot),pair:members,mega:null,
-    evidence:'source-possibility',assumptions:members.map(m=>m.assumption)});
+    evidence:'source-possibility',assumptions:members.map(m=>m.assumption),...(reserveMode?{reservePool:facts.filter(f=>!pair.includes(f)).map(f=>stressProfile(f,variant,null,true))}:{})});
   }
   // All recognized Mega forms for each possible lead slot, one active at a
   // time. A single offense stress profile per form bounds the scenario set.
   for(const f of pair)for(const mega of f.megas){
-   const members=pair.map(x=>stressProfile(x,0,x.slot===f.slot?mega:null));
+   const members=pair.map(x=>stressProfile(x,0,x.slot===f.slot?mega:null,reserveMode));
    scenarios.push({id:pairId(members)+'|mega|'+mega.form.id,leadSlots:members.map(m=>m.slot),pair:members,mega:f.slot,
     evidence:'source-possibility',assumptions:members.map(m=>m.assumption)});
   }
@@ -80,4 +82,11 @@ export function revealScenarios(preview,leadSlots){
  const scenarios=preview.scenarios.filter(s=>[...s.leadSlots].sort((a,b)=>a-b).join(':')===key);
  if(!scenarios.length)throw Error('Revealed pair was not in preview');
  return {...preview,scenarios,coverage:{...preview.coverage,pairCount:1,scenarioCount:scenarios.length,revealedLead:[...leadSlots]}};
+}
+
+export function reserveScenarios(knowledge,names,leadSlots,{rivalDraft=null}={}){
+ const preview=revealScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}),leadSlots);
+ const scenarios=preview.scenarios.flatMap(s=>combinations(s.reservePool,2).map(reserve=>({...s,id:s.id+'|reserve|'+pairId(reserve),reserve})));
+ return {...preview,scenarios,coverage:{...preview.coverage,baseHypotheses:preview.scenarios.length,scenarioCount:scenarios.length,
+  reservePairsPerHypothesis:6,limits:[...(preview.coverage.limits??[]),'All six rival reserve pairs for each selected lead hypothesis. No late Mega transition or probability of Bring 4.']}};
 }

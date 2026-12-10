@@ -1,10 +1,10 @@
 // Independent bounded decision candidate. No historical training, calibrated
 // lead probabilities, full battle optimality, or hidden-build hindsight.
 import {capabilityProfile} from './native-capabilities.mjs';
-import {combinations,opponentScenarios,revealScenarios} from './native-opponent.mjs';
+import {combinations,opponentScenarios,revealScenarios,reserveScenarios} from './native-opponent.mjs';
 import {initializeBoard,actionCandidates,simulateTurn,createDamageOracle,actionThreat,boardValue} from './native-turn.mjs';
 export const NATIVE_DECISION_REVISION='native-decision-m16-v1';
-const key=a=>[a.actor,a.move??'',a.target??''].join(':');
+const key=a=>[a.actor,a.move??'',a.target??'',...(a.replacement?[a.replacement]:[])].join(':');
 const planKey=p=>p.map(key).sort().join('|');
 const pairKey=xs=>xs.map(x=>typeof x==='number'?x:x.slot).sort((a,b)=>a-b).join(':');
 const sum=xs=>xs.reduce((a,b)=>a+b,0);
@@ -12,7 +12,7 @@ const mean=xs=>xs.length?sum(xs)/xs.length:null;
 const sorted=(xs,cmp)=>[...xs].sort(cmp);
 const joint=(a,b)=>a.flatMap(x=>b.map(y=>[x,y]));
 const find=(b,id)=>b.actors.find(a=>a.id===id);
-const isControl=(b,a)=>a.kind!=='unavailable'&&(a.kind!=='damage'||find(b,a.actor)?.moves.find(m=>m.id===a.move)?.firstOnly);
+const isControl=(b,a)=>a.kind!=='unavailable'&&(a.kind!=='damage'||find(b,a.actor)?.moves.find(m=>m.id===a.move)?.firstOnly||!!a.replacement);
 const limit=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 const comparePlans=(a,b)=>b.worst-a.worst||b.mean-a.mean||a.key.localeCompare(b.key,'en');
 function actionsFor(b,side){
@@ -23,7 +23,7 @@ function planThreat(b,p,oracle){return sum(p.map(a=>actionThreat(b,a,oracle)));}
 function boundedPlans(board,side,oracle,max){
  const [a,b]=actionsFor(board,side);
  if(!a.length||!b.length)return {plans:[],total:0};
- const all=joint(a,b).map(p=>({p,key:planKey(p),threat:planThreat(board,p,oracle)}));
+ const all=joint(a,b).filter(p=>!p[0].replacement||p[0].replacement!==p[1].replacement).map(p=>({p,key:planKey(p),threat:planThreat(board,p,oracle)}));
  const ordered=sorted(all,(a,b)=>b.threat-a.threat||a.key.localeCompare(b.key,'en'));
  const selected=new Map();
  const add=row=>{if(row&&selected.size<max)selected.set(row.key,row.p);};
@@ -34,8 +34,18 @@ function boundedPlans(board,side,oracle,max){
  // Keep distinct control actions on both sides of the pair, and joint
  // control+control where supported. No claim that this is exhaustive minimax.
  const strategic=[a,b].flatMap(list=>list.filter(x=>isControl(board,x)));
- const priorityKinds=['tailwind','trickroom','taunt','redirect','damage','help','protect','screen','wideguard','quickguard','boost','status','weather','terrain','heal'];
+ const priorityKinds=['switch','parting','tailwind','trickroom','taunt','redirect','damage','help','protect','screen','wideguard','quickguard','boost','status','weather','terrain','heal'];
  strategic.sort((x,y)=>priorityKinds.indexOf(x.kind)-priorityKinds.indexOf(y.kind)||key(x).localeCompare(key(y),'en'));
+ if(board.reserves){
+  // Preserve a switch and pivot option for each actor before filling by
+  // control priority. This is a bounded search, not exhaustive minimax.
+  for(const list of [a,b]){
+   for(const kind of ['switch','pivot']){
+    const options=list.filter(x=>kind==='switch'?x.kind==='switch':x.kind!=='switch'&&x.replacement);
+    add(ordered.find(x=>x.p.some(y=>options.some(z=>key(z)===key(y)))));
+   }
+  }
+ }
  for(const action of strategic)add(ordered.find(x=>x.p.some(y=>key(y)===key(action))));
  add(ordered.find(x=>x.p.every(y=>isControl(board,y))));
  for(const row of ordered)add(row);
@@ -43,22 +53,22 @@ function boundedPlans(board,side,oracle,max){
 }
 function compactBoard(b){
  return {field:b.field,actors:b.actors.map(a=>({id:a.id,side:a.side,slot:a.rosterSlot,name:a.name,hp:a.hp,maxHP:a.stats.HP,
-  stages:a.stages,status:a.status,choiceLock:a.choiceLock,swallowedBy:a.swallowedBy,mega:a.revealedMega}))};
+  stages:a.stages,status:a.status,choiceLock:a.choiceLock,swallowedBy:a.swallowedBy,mega:a.revealedMega})),...(b.reserves?{reserves:b.reserves.map(a=>({id:a.id,name:a.name,side:a.side,hp:a.hp,maxHP:a.stats.HP,status:a.status,consumed:a.consumed}))}:{})};
 }
 function planLabel(plan,board){
  return plan.map(a=>({actor:a.actor,name:find(board,a.actor)?.name??a.actor,move:a.move,
-  moveName:find(board,a.actor)?.moves.find(m=>m.id===a.move)?.name??(a.kind==='unavailable'?'Sin acción disponible':a.move),
-  target:a.target,targetName:a.target?find(board,a.target)?.name??a.target:null,kind:a.kind}));
+  moveName:find(board,a.actor)?.moves.find(m=>m.id===a.move)?.name??(a.kind==='unavailable'?'Sin acción disponible':a.kind==='switch'?'Cambio':a.move),
+  target:a.target??null,targetName:a.target?find(board,a.target)?.name??a.target:null,kind:a.kind,...(a.replacement?{replacement:a.replacement,replacementName:board.reserves?.find(x=>x.id===a.replacement)?.name??a.replacement}:{})}));
 }
-function contextForScenario(lead,mega,s,oracle,settings){
- const board=initializeBoard(lead,s.pair,mega,s.mega);
+function contextForScenario(lead,mega,s,oracle,settings,reserve=null){
+ const board=initializeBoard(lead,s.pair,mega,s.mega,reserve?{ownReserve:reserve,rivalReserve:s.reserve}:{});
  if(!board)return {id:s.id,reason:'incompatible-resolved-Mega-entry'};
  const own=boundedPlans(board,'ours',oracle,settings.ownPlans),rival=boundedPlans(board,'rival',oracle,settings.rivalPlans);
  if(!own.plans.length||!rival.plans.length)return {id:s.id,reason:'no-supported-action-for-active-actor'};
  return {id:s.id,board,own,rival,s};
 }
-function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics){
- const ctx=scenarios.map(s=>contextForScenario(lead,mega,s,oracle,settings));
+function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null){
+ const ctx=scenarios.map(s=>contextForScenario(lead,mega,s,oracle,settings,reserve));
  const valid=ctx.filter(x=>x.board&&x.own&&x.rival),excluded=ctx.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason}));
  if(!valid.length)return {leadSlots:scenarios[0].leadSlots,coverage:0,excluded,best:null,alternative:null};
  // Common plan identity is fixed across *hidden* build/Mega hypotheses
@@ -189,5 +199,28 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   return {revision:NATIVE_DECISION_REVISION,status:read.best?'experimental-partial':'no-supported-plan',bring:[...selected],lead:[...activeLead],mega:activeMega,
    reveal:[...revealedLead],scope:revealed.coverage,read,warnings:[...warningList],metrics:{branches:metrics.branches-before,damage:oracle.metrics()}};
  }
- return {analyze,adapt};
+ function adaptReserves(revealedLead,selection={}){
+  // Keep the original journal/replay path unchanged. The comparison
+  // evaluates both sides' explicit potential benches, never an assumed
+  // observed opponent Bring 4. A pre-existing locked selection is required.
+  if(!analysis?.top)throw Error('Analyze before reserve comparison');
+  const selected=selection.bring??analysis.top.bring,activeLead=selection.lead??analysis.top.lead,activeMega=selection.mega===undefined?analysis.top.mega:selection.mega;
+  if(!Array.isArray(selected)||selected.length!==4||new Set(selected).size!==4||selected.some(s=>!roster.some(m=>m.slot===s))||
+   !Array.isArray(activeLead)||activeLead.length!==2||new Set(activeLead).size!==2||activeLead.some(s=>!selected.includes(s))||
+   activeMega!==null&&!activeLead.includes(activeMega))throw Error('Invalid locked selection/lead/Mega');
+  const own=activeLead.map(s=>roster.find(m=>m.slot===s));
+  if(activeMega!==null&&!own.find(m=>m.slot===activeMega)?.mega)throw Error('Invalid Mega candidate');
+  const reserve=selected.filter(s=>!activeLead.includes(s)).map(s=>roster.find(m=>m.slot===s));
+  const hypotheses=reserveScenarios(knowledge,names,revealedLead,{rivalDraft});
+  const localOracle=createDamageOracle(),localMetrics={branches:0};
+  const settings={ownPlans:8,rivalPlans:6,groupPlans:12};
+  const read=evaluateGroup(own,activeMega,hypotheses.scenarios,localOracle,settings,localMetrics,reserve);
+  return {revision:'native-reserve-live-v1',status:read.best?'experimental-partial':'no-supported-plan',
+   bring:[...selected],lead:[...activeLead],mega:activeMega,reveal:[...revealedLead],
+   scope:{...hypotheses.coverage,settings},read,metrics:{...localMetrics,damage:localOracle.metrics()},
+   warnings:['Comparación independiente: no modifica el preview ni el journal M16.',
+    'Reservas rivales hipotéticas: seis pares por hipótesis de lead. No probabilidades ni información revelada adicional.',
+    'Cambios y pivots con destino preseleccionado. No reemplazos automáticos, segunda Mega, búsqueda completa T2 ni azar. Cobertura parcial de efectos y orden de entrada.']};
+ }
+ return {analyze,adapt,adaptReserves};
 }
