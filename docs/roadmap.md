@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M22.5, 2026-12-10)
+## Current checkpoint (M23.9, 2026-12-10)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -28,6 +28,7 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M20 | Reserve-aware comparison of all M16 quartet finalists, fixed lead/Mega, conditional resolved T2 search and forced replacement choices |
 | M21 | Per-target base-accuracy stress comparison of two finalists, partial feedback and stricter evidence reporting, structural legacy audit, measured optimization control |
 | M22 | Bounded opening coverage audit with common wider responses and withheld-response control; positive/negative tactical witnesses; all lead/Mega modes for one selected quartet with reserves, explicit UI selection |
+| M23 | Explicit consolidated native preview + reserve lead refinement + widened Live T1 with same-plan accuracy/T2 diagnostics; versioned journal/replay, exact prior plan evidence, compact cache parity, full default three-team cold-start and private A/B review |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
@@ -45,19 +46,18 @@ default, and is not certified as a replacement.
    and private projection pack/bundle. Run input preflight, full import and
    metadata preservation, historical semantic cases and actual legacy vs
    native recommendations. Old Engine 51 backup conversion is not this gate.
-2. Compare M20/M21 candidate decisions against exact historical and authored
-   semantic controls. Jointly search lead and quartet with reservations;
-   integrate T2 under observable-state information boundaries before using
-   it to rerank T1. Expand mechanic coverage and current evidence, including
-   accuracy modifiers, random effects and entry/order variants. Do not
-   promote the comparison until its tactical quality and latency justify it.
+2. Run actual private current-build A/B and collect attributable M23 feedback;
+   investigate negative withheld-response controls without tuning on the
+   same held-out sample. Joint quartet/lead search and observable-state T2
+   remain partial. Improve full default latency without sacrificing coverage.
+   Do not promote M23 to the default or merge main before gates justify it.
 3. Verify official M-D legality and remaining mechanics independently;
    integrate current meta priors only with actual evidence and clear version
    and regulation provenance. Pinned simulator results are secondary evidence.
-4. Expand cold-start checks from bounded structural coverage to real
-   semantic expectations, own Mega modes, full default performance and
-   robustness. Connect learning only after attribution and holdout gates;
-   shadow counts are not model updates.
+4. Expand the initial full-default M23 cold-start (three teams, six
+   reveals) to broader semantic controls. Exact prior plan counts and
+   descriptive intervals are implemented; active learning requires actual
+   attributable sample and independent holdout, not the shadow counts.
 5. Finalize data provenance, licensing and security review, local deployment
    packaging, full browser release verification and freeze. Main stays
    untouched until a deliberate certified release.
@@ -69,6 +69,8 @@ verified switching controls. The standard preview ranking and journal still
 use the M16 path. See [M20–M21](m20-m21-decision-comparison.md) for quartet
 comparison, conditional continuation, accuracy and evidence gates, and
 [M22](m22-opening-coverage.md) for opening search and lead refinement.
+[M23](m23-unified-candidate.md) consolidates the candidate into one versioned
+workflow with the M16 control still available.
 
 ## Original milestone checklist (historical)
 

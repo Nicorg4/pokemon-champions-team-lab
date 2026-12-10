@@ -2,7 +2,7 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: independent experimental native runtime (M22), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. The native ranking is partial and not certified against legacy history or the official game. The original compatibility path remains separate.
+**Status: independent experimental native runtime (M23), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is an explicit unified candidate for normal play through Live T1, with versioned feedback and replay. M16 remains the default control; neither is certified against legacy history or the official game. The original compatibility path remains separate.
 
 ## Product goal
 
@@ -22,7 +22,9 @@ Open the loopback URL printed by the server. An optional positional backup path
 enables read-only history and build copying. Omit --native-journal for an
 ephemeral workspace. See [native runtime scope, verification and replay](docs/m16-m18-native-runtime.md). Regenerate old catalogs to obtain native effect metadata.
 
-After standard Live T1, the opt-in **Comparar con reservas** button evaluates
+For the consolidated workflow, select **M23 · candidato unificado** in the engine selector before Analyze. It automatically evaluates reserves, refines the winning quartet's lead, then uses a broader Live T1 search. Accuracy, T2 and withheld responses are diagnostics of the same two recommended plans; they do not rerank them. Journal and replay use the same M23 revision. See [M23 consolidated candidate](docs/m23-unified-candidate.md).
+
+In the M16 control mode, after standard Live T1, the opt-in **Comparar con reservas** button evaluates
 hard switches and supported pivots against all six unseen opponent reserve
 pairs per lead hypothesis. It is a separate diagnostic and export, not the
 journaled recommendation. See [M19](docs/m19-reserves.md).
@@ -37,6 +39,14 @@ common rival response set and withheld-response check) and **Evaluar los
 seis leads** for an explicitly selected quartet before reveal. The user
 may load the refined selection into Live without rewriting the original
 M16 preview. See [M22](docs/m22-opening-coverage.md).
+
+For private A/B review, use the explicit current-build case pack format in the M23 documentation:
+
+```sh
+node scripts/compare_native_private.mjs private/catalog/showdown-md.json PRINTED_SHA256 private/cases.json private/new-review.json
+```
+
+No logs or builds are uploaded; the report is a new private file, not historical replay certification.
 
 ## Development
 

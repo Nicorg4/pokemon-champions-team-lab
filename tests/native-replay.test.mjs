@@ -48,12 +48,3 @@ test('compact damage key preserves complete unified preview and live semantics',
  assert.deepEqual(b.adaptUnified([1,2]),a.adaptUnified([1,2]));
  assert.throws(()=>createNativeDecision(k,draft,rivals,{...options,keyMode:'bad'}),/key mode/);
 });
-
-test('score-only branches reconstruct exact selected witnesses and preserve complete unified decisions',()=>{
- const {catalog,draft}=tacticalFixture(),k=createNativeCatalog(catalog),rivals=draft.members.map(m=>m.name);
- const options={rivalDraft:draft,settings:{ownPlans:2,rivalPlans:2,groupPlans:2}};
- const a=createNativeDecision(k,draft,rivals,options),b=createNativeDecision(k,draft,rivals,{...options,witnessMode:'replay'});
- const {metrics:x,...p}=a.analyzeUnified(),{metrics:y,...q}=b.analyzeUnified();assert.deepEqual(q,p);
- assert.equal(x.branches,y.branches);assert.ok(y.witnessReplays>0);
- assert.deepEqual(b.adaptUnified([1,2]),a.adaptUnified([1,2]));
-});

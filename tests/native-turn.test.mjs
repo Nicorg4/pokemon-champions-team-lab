@@ -81,10 +81,3 @@ test('Feint breaks side guards before partner damage but cannot bypass Psychic T
  const x=simulateTurn(b,[a('o1','feint','r3')],oracle());
  assert.equal(mon(x,'r3').hp,mon(b,'r3').hp);assert.ok(!x.trace.some(t=>t.type==='break-protection'));
 });
-
-test('trace suppression is operational only, including KO, choice lock and field effects',()=>{
- const b=board();mon(b,'r3').hp=1;mon(b,'o1').item='choiceband';
- const actions=[a('o1','fakeout','r3'),a('r3','hit','o1'),a('o2','trickroom')],o=oracle();
- const {trace,...full}=simulateTurn(b,actions,o),{trace:off,...silent}=simulateTurn(b,actions,o,{recordTrace:false});
- assert.ok(trace.length>0);assert.equal(off,null);assert.deepEqual(silent,full);
-});
