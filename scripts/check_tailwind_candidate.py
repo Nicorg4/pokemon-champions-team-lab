@@ -13,11 +13,16 @@ CHECK = r'''candidate=>{
  const projected=field().rivalTailwindProbability,denied=field(board,denial).rivalTailwindProbability,neutral=field([]).rivalTailwindProbability;
  const response=(d=null)=>m52OpponentResponseDistribution([],[],board,d,[]).branches.filter(b=>b.control==='tailwind');
  const branches=response(),deniedBranches=response(denial);
+ const weak=make('Vivillon'),prior=make('Whimsicott');
+ const weakConfidence=rr23ModeProfile(weak,[weak]).tailwind,priorConfidence=rr23ModeProfile(prior,[prior]).tailwind;
+ const weakProjection=field([weak]).rivalTailwindProbability,priorProjection=field([prior]).rivalTailwindProbability,otherProjection=field([other]).rivalTailwindProbability;
+ if(weakConfidence!==.08||priorConfidence<.35)throw Error('Unexpected fixture confidence');
+ if(candidate&&(weakProjection!==0||otherProjection!==0||priorProjection!==.62*priorConfidence))throw Error('Evidence hierarchy invariant failed');
  state.speedSimulation.trickRoom=true;const tr=field();
  state.speedSimulation.rivalTailwind=true;const active=field();const activeBranches=response();
  if(candidate){if(!(projected===.62&&denied===0&&neutral===0&&branches.length>0&&deniedBranches.length===0&&active.rivalTailwindProbability===1&&activeBranches.length===0&&tr.trickRoomProbability===1&&tr.rivalTailwindProbability===.62))throw Error('Tailwind invariant failed: '+JSON.stringify({projected,denied,neutral,branches:branches.length,deniedBranches:deniedBranches.length,active:active.rivalTailwindProbability,activeBranches:activeBranches.length,tr}));}
  else if(projected!==0||branches.length!==0)throw Error('Legacy defect not reproduced');
- return {projected,denied,neutral,branches:branches.length,deniedBranches:deniedBranches.length,active:active.rivalTailwindProbability,activeBranches:activeBranches.length,tr:tr.trickRoomProbability,trTailwind:tr.rivalTailwindProbability};
+ return {projected,denied,neutral,weakConfidence,priorConfidence,weakProjection,priorProjection,otherProjection,branches:branches.length,deniedBranches:deniedBranches.length,active:active.rivalTailwindProbability,activeBranches:activeBranches.length,tr:tr.trickRoomProbability,trTailwind:tr.rivalTailwindProbability};
 }'''
 
 def main():
