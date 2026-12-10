@@ -140,6 +140,10 @@ python scripts/data_workspace.py private/backup.json --port 8765
 
 Omit the backup argument to run the independent damage tools alone. The regular app also exposes history, raw JSON details and explicit source/working/session exports. The new workspace never learns or analyzes, and older backups are not silently promoted to the current engine. See [M14](docs/m14-product-tools.md).
 
+## Independent secondary catalogue (M15.1)
+
+The pinned Showdown source can be built locally and projected into a private versioned catalogue without the HTML. It also exposes an explicit six-build validator using the actual secondary M-D rules. This is not official legality or complete simulation. See [M15 source setup](docs/m15-native-catalog.md).
+
 ## Contributing
 
 Develop on a branch; keep knowledge updates, behavior changes and refactors separate. Explain the evidence, invariant, before/after behavior and verification limits in each pull request. Do not upload personal backups or raw logs. Only reviewed synthetic fixtures and approved third-party data may be committed.

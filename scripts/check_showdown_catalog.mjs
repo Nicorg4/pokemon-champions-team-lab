@@ -1,0 +1,38 @@
+// Actual pinned upstream execution; generated data stays private, no user files.
+import assert from 'node:assert/strict';
+import {openSource,projectCatalog,validateDraft,REVISION} from './showdown-source.mjs';
+const source=openSource(process.argv[2]),catalog=projectCatalog(source);
+assert.equal(catalog.provenance.revision,REVISION);
+assert.equal(catalog.provenance.officialLegality,'unknown');
+assert.ok(catalog.counts.sourceSelectable>=200);
+assert.ok(catalog.counts.sourceWithMovePool>=200);
+const indexed=new Map(catalog.species.map(s=>[s.id,s]));
+const moves=new Map(catalog.moves.map(m=>[m.id,m]));
+assert.equal(indexed.size,catalog.species.length);
+assert.ok(indexed.get('tatsugiri')?.num===978);
+assert.ok(indexed.get('regieleki')?.learnset?.includes('thunderbolt'));
+assert.equal(indexed.get('rotomwash')?.num,indexed.get('rotomheat')?.num);
+assert.ok(catalog.items.some(x=>Object.keys(x.megaStone).length));
+assert.ok(catalog.moves.every(x=>x.category&&x.target&&x.type));
+const names=['venusaur','charizard','blastoise','beedrill','pidgeot','arbok'];
+const items=['Sitrus Berry','Leftovers','Choice Scarf','Life Orb','Focus Sash','Clear Amulet'];
+const draft={name:'Synthetic source fixture',members:names.map((key,i)=>{
+ const s=indexed.get(key);assert.ok(s&&!s.nonstandard&&!s.sourceBanned&&s.learnset?.length>=4);
+ const ability=source.dex.abilities.get(s.abilities[0]).name;
+ const choices=s.learnset.filter(k=>moves.has(k)&&!moves.get(k).nonstandard&&!moves.get(k).explicitBan).slice(0,4).map(k=>moves.get(k).name);
+ assert.equal(choices.length,4);
+ return {name:s.name,item:items[i],ability,nature:'Hardy',megaForm:'',megaAbility:'',points:{HP:2,Atk:32,Def:0,SpA:0,SpD:0,Spe:32},moves:choices};
+})};
+const before=JSON.stringify(draft);
+const good=validateDraft(source,draft);
+assert.equal(good.sourceValidation,'pass',JSON.stringify(good.errors));assert.equal(JSON.stringify(draft),before);
+const edit=fn=>{const copy=JSON.parse(before);fn(copy);return validateDraft(source,copy);};
+for(const result of [
+ edit(d=>{d.members[1]={...d.members[0],item:items[1]};}),
+ edit(d=>{d.members[1].item=d.members[0].item;}),
+ edit(d=>{d.members[0].points.Def=1;}),
+ edit(d=>{d.members[0].moves[0]='Not a real move';}),
+ edit(d=>{d.members[0].megaForm='Charizard-Mega-X';d.members[0].megaAbility='Tough Claws';}),
+ edit(d=>{d.members[0].moves[0]='Spacial Rend';})
+])assert.equal(result.sourceValidation,'fail',JSON.stringify(result));
+console.log(JSON.stringify({status:'PASS',counts:catalog.counts,positiveTeams:1,negativeTeams:6,officialLegality:'unknown',legacyKernel:false}));
