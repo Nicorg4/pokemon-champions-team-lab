@@ -13,8 +13,8 @@ test('confirmed, explicit-unverified and inferred counts remain separate',()=>{
  assert.equal(result.mons.get('D').confirmedHits,0);
 });
 test('malformed explicit data cannot silently fall back to inferred lead',()=>{
- const r=indexLeadObservations([log({rivalLead:['A','A']}),log({rivalLead:['A','Z']}),log({rivalLead:['A']}),log({rivalLead:['A','B','C']})],context,ports);
- assert.equal(r.counts.unknown,4);assert.equal(r.pairs.size,0);
+ const r=indexLeadObservations([log({rivalLead:['A','A']}),log({rivalLead:['A','Z']}),log({rivalLead:['A']}),log({rivalLead:['A','B','C']}),log({rivalLead:'A,B'})],context,ports);
+ assert.equal(r.counts.unknown,5);assert.equal(r.pairs.size,0);
 });
 test('future or unverified timestamp cannot enter any evidence class',()=>{
  const r=indexLeadObservations([log({rivalLead:['A','B'],source:'observed',createdAt:context.decisionTimestamp}),log({createdAt:null})],context,ports);
