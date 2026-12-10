@@ -4,6 +4,7 @@ import {capabilityProfile} from './native-capabilities.mjs';
 import {combinations,opponentScenarios,revealScenarios,reserveScenarios,expandReserveScenarios} from './native-opponent.mjs';
 import {initializeBoard,actionCandidates,simulateTurn,replaceFainted,baseAccuracyBranches,createDamageOracle,actionThreat,boardValue} from './native-turn.mjs';
 export const NATIVE_DECISION_REVISION='native-decision-m16-v1';
+export const UNIFIED_DECISION_REVISION='native-decision-m23-v1';
 const key=a=>[a.actor,a.move??'',a.target??'',...(a.replacement?[a.replacement]:[])].join(':');
 const planKey=p=>p.map(key).sort().join('|');
 const pairKey=xs=>xs.map(x=>typeof x==='number'?x:x.slot).sort((a,b)=>a-b).join(':');
@@ -488,5 +489,53 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
     'Mismos límites y función de valor M20; las reservas rivales son hipótesis, no evidencia revelada. No cambia el ranking M16 ni el journal.',
     'Usar esta selección para jugar no demuestra superioridad competitiva; el feedback de M16 debe seguir atribuido a su recomendación real.']};
  }
- return {analyze,adapt,adaptReserves,compareQuartets,adaptTwoTurn,challengeOpening,refineQuartet};
+ let unified=null;
+ function analyzeUnified(onProgress=()=>{}){
+  if(unified)return structuredClone(unified);
+  const b=analyze(p=>onProgress({...p,phase:'base'}));
+  const settings={baseline:b.scope.settings,reserve:{ownPlans:6,rivalPlans:4,groupPlans:6},refinedQuartets:1,
+   live:{ownPlans:24,rivalPlans:24,baselinePlans:8,baselineGroupPlans:12,baselineRivalPlans:6,holdoutLimit:16}};
+  if(!b.top){
+   unified={...b,revision:UNIFIED_DECISION_REVISION,scope:{...b.scope,settings},warnings:[...b.warnings,'No hay finalista M16 evaluable.']};
+   return structuredClone(unified);
+  }
+  const q=compareQuartets(p=>onProgress({...p,phase:'quartets'}),{optimize:true});
+  if(!q.top){
+   unified={...b,revision:UNIFIED_DECISION_REVISION,status:'no-supported-plan',top:null,ranking:[],
+    scope:{...b.scope,settings,rowsRanked:0},warnings:['Sin cuarteto soportado en el modelo con reservas. No se sustituye silenciosamente por M16.']};
+   return structuredClone(unified);
+  }
+  const r=refineQuartet(q.top.bring,p=>onProgress({...p,phase:'refine'}));
+  // All fifteen fixed finalists were compared on the same score. Refine
+  // only the winner; other rows explicitly remain fixed-lead finalists.
+  // Do not present the result as an exhaustive 90-mode search.
+  const top={...(r.top??q.top),baselineRank:q.top.baselineRank,rank:1,leadRefined:!!r.top};
+  const ranking=q.ranking.map((x,i)=>i?{...x,leadRefined:false}:Object.fromEntries(Object.entries(top).filter(([k])=>k!=='reads')));
+  unified={revision:UNIFIED_DECISION_REVISION,status:'experimental-partial',sourceRevision:knowledge.revision,
+   scope:{preview:q.scope,settings,rowsRanked:ranking.length,totalQuartets:15,leadModes:r.scope.modesAttempted,probabilities:null,
+    policy:'all-fixed-finalists-refine-winner',baselineRevision:NATIVE_DECISION_REVISION},
+   ranking,top,roster:b.roster,rivals:b.rivals,coverage:b.coverage,
+   comparison:{baselineTop:{bring:b.top.bring,lead:b.top.lead,mega:b.top.mega},fixedWinnerLead:q.top.lead,refinedModes:r.scope.modesAttempted,
+    excludedQuartets:q.excluded,excludedRefinement:r.excluded},
+   warnings:['M23 candidato unificado. Compara los finalistas M16 con reservas y refina todos los leads del cuarteto ganador.',
+    'Los demás cuartetos conservan el lead inicial. Los planes de preview usan búsqueda acotada; Live amplía las respuestas tras reveal.',
+    'Sin probabilidades de uso, simulación completa T2, RNG completo ni certificación oficial. Learning inactivo.'],
+   metrics:{branches:b.metrics.branches+q.metrics.branches+r.metrics.branches,baseBranches:b.metrics.branches,quartetBranches:q.metrics.branches,refinementBranches:r.metrics.branches}};
+  return structuredClone(unified);
+ }
+ function adaptUnified(revealedLead,selection={}){
+  if(!unified?.top)throw Error('Analyze unified before reveal');
+  const locked={bring:selection.bring??unified.top.bring,lead:selection.lead??unified.top.lead,
+   mega:selection.mega===undefined?unified.top.mega:selection.mega};
+  const c=challengeOpening(revealedLead,locked);
+  // The withheld sample is not used to reselect a plan. Incomplete
+  // hypotheses remain disclosed; the supported candidate is experimental.
+  return {revision:UNIFIED_DECISION_REVISION,status:c.candidate?'experimental-partial':'no-supported-plan',
+   bring:c.bring,lead:c.lead,mega:c.mega,reveal:c.reveal,scope:c.scope,
+   read:{leadSlots:[...revealedLead],coverage:c.scope.covered/c.scope.hypotheses,excluded:c.scope.excluded,
+    best:c.candidate,alternative:c.alternative??null},
+   comparison:{baseline:c.baseline,delta:c.delta,holdout:c.holdout??null},
+   metrics:c.metrics,warnings:[...c.warnings,'Principal y alternativa pertenecen a M23 y se registran bajo esa revisión. No se reordena usando el holdout.']};
+ }
+ return {analyze,adapt,adaptReserves,compareQuartets,adaptTwoTurn,challengeOpening,refineQuartet,analyzeUnified,adaptUnified};
 }

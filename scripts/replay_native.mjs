@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {createNativeDecision,NATIVE_DECISION_REVISION} from '../src/engine/native-decision.mjs';
+import {createNativeDecision,NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION} from '../src/engine/native-decision.mjs';
 
 const clone=x=>JSON.parse(JSON.stringify(x));
 function semantics(snapshot){
@@ -24,16 +24,17 @@ export function replayNative(catalogBytes,record){
  const {input,preview,live}=unpack(record);
  const sha=createHash('sha256').update(catalogBytes).digest('hex');
  if(input?.catalogSha256!==sha)throw Error('Catalog fingerprint mismatch');
- if(preview?.revision!==NATIVE_DECISION_REVISION||live&&live.revision!==NATIVE_DECISION_REVISION)throw Error('Native revision mismatch');
+ if(![NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION].includes(preview?.revision)||live&&live.revision!==preview.revision)throw Error('Native revision mismatch');
  const knowledge=createNativeCatalog(JSON.parse(catalogBytes));
- const d=createNativeDecision(knowledge,input.draft,input.rivals,{rivalDraft:input.rivalDraft??null,settings:preview.scope.settings});
- const actual=d.analyze(),previewMatch=isDeepStrictEqual(semantics(actual),semantics(preview));
+ const unified=preview.revision===UNIFIED_DECISION_REVISION;
+ const d=createNativeDecision(knowledge,input.draft,input.rivals,{rivalDraft:input.rivalDraft??null,settings:unified?preview.scope.settings.baseline:preview.scope.settings});
+ const actual=unified?d.analyzeUnified():d.analyze(),previewMatch=isDeepStrictEqual(semantics(actual),semantics(preview));
  let liveMatch=null;
  if(live){
-  const replayed=d.adapt(live.reveal,{bring:live.bring,lead:live.lead,mega:live.mega});
+  const replayed=(unified?d.adaptUnified:d.adapt)(live.reveal,{bring:live.bring,lead:live.lead,mega:live.mega});
   liveMatch=isDeepStrictEqual(semantics(replayed),semantics(live));
  }
- return {status:previewMatch&&liveMatch!==false?'PASS':'FAIL',previewMatch,liveMatch,catalogSha256:sha,revision:NATIVE_DECISION_REVISION,
+ return {status:previewMatch&&liveMatch!==false?'PASS':'FAIL',previewMatch,liveMatch,catalogSha256:sha,revision:preview.revision,
   scope:'same-code semantic output; excludes operational cache metrics; no journal hash-chain authentication or official game certification'};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

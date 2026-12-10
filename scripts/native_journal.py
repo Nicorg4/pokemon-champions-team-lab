@@ -15,6 +15,8 @@ from pathlib import Path
 
 MAX_EVENT_BYTES=4*1024*1024
 REVISION='native-decision-m16-v1'
+UNIFIED_REVISION='native-decision-m23-v1'
+REVISIONS=(REVISION,UNIFIED_REVISION)
 SOURCE_REVISION='dd7a835cdc34cc02cbbfbc5c2e5dd6e21179ed24'
 HEX=re.compile(r'[0-9a-f]{64}')
 SID=re.compile(r'[0-9a-f]{32}')
@@ -35,8 +37,9 @@ def selection(value):
 def preview_body(value,catalog_sha):
     if not isinstance(value,dict) or set(value)!={'input','preview'}:raise ValueError('Expected preview-only body')
     i,p=value['input'],value['preview']
-    if not isinstance(i,dict) or not isinstance(p,dict) or i.get('catalogSha256')!=catalog_sha or p.get('revision')!=REVISION or p.get('sourceRevision')!=SOURCE_REVISION:
+    if not isinstance(i,dict) or not isinstance(p,dict) or i.get('catalogSha256')!=catalog_sha or p.get('revision') not in REVISIONS or p.get('sourceRevision')!=SOURCE_REVISION:
         raise ValueError('Catalog or revision mismatch')
+    if i.get('engineRevision',REVISION)!=p['revision']:raise ValueError('Input engine revision mismatch')
     draft=i.get('draft')
     if not isinstance(draft,dict) or not isinstance(draft.get('name'),str) or not isinstance(draft.get('members'),list) or len(draft['members'])!=6 or any(not isinstance(m,dict) for m in draft['members']):
         raise ValueError('Invalid draft')
@@ -55,7 +58,7 @@ def preview_body(value,catalog_sha):
 def reveal_body(value):
     if not isinstance(value,dict) or set(value)!={'id','live'} or not isinstance(value['live'],dict):raise ValueError('Expected reveal body')
     r=value['live']
-    if r.get('revision')!=REVISION or not selection(r) or not slots(r.get('reveal'),2) or not isinstance(r.get('read'),dict) or r.get('status') not in ('experimental-partial','no-supported-plan'):
+    if r.get('revision') not in REVISIONS or not selection(r) or not slots(r.get('reveal'),2) or not isinstance(r.get('read'),dict) or r.get('status') not in ('experimental-partial','no-supported-plan'):
         raise ValueError('Invalid live snapshot')
     if r['status']=='experimental-partial' and not isinstance(r['read'].get('best'),dict):raise ValueError('Missing principal plan')
     return r
@@ -136,6 +139,7 @@ class NativeJournal:
             events=self._read(sid)
             if 'preview' not in events or 'reveal' in events:raise ValueError('Reveal requires one earlier preview')
             if events['preview']['body']['input']['catalogSha256']!=self.catalog_sha:raise ValueError('Catalog changed')
+            if events['preview']['body']['preview']['revision']!=body['revision']:raise ValueError('Reveal revision differs from preview')
             return self._append(sid,'reveal',body,events['preview'])
     def feedback(self,value):
         sid=value.get('id')
@@ -152,7 +156,7 @@ class NativeJournal:
             for (sid,) in ids:
                 e=self._read(sid);p=e['preview']
                 out.append({'id':sid,'availableAt':p['availableAt'],'team':p['body']['input']['draft']['name'],
-                            'season':p['body']['input']['season'],'phase':'feedback' if 'feedback' in e else 'reveal' if 'reveal' in e else 'preview'})
+                            'season':p['body']['input']['season'],'revision':p['body']['preview']['revision'],'phase':'feedback' if 'feedback' in e else 'reveal' if 'reveal' in e else 'preview'})
             return out
     def detail(self,value):
         if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected session id')
@@ -178,6 +182,7 @@ class NativeJournal:
             for (sid,) in ids:
                 events=self._read(sid);p=events['preview']['body'];j=p['input']
                 if j['catalogSha256']!=i['catalogSha256'] or j['season']!=i['season'] or j['regulation']!=i['regulation'] or digest(j['draft']['members'])!=fingerprint:continue
+                if p['preview']['revision']!=context['body']['preview']['revision'] or p['preview']['scope'].get('settings')!=context['body']['preview']['scope'].get('settings'):continue
                 f=events['feedback']['body'];r=events['reveal']['body'];top=p['preview']['top'];considered+=1;results[f['result']]+=1
                 eligible={'selection':set(r['bring'])==set(top['bring']),
                           'lead':set(r['bring'])==set(top['bring']) and set(r['lead'])==set(top['lead']) and r.get('mega')==top.get('mega'),
@@ -192,4 +197,4 @@ class NativeJournal:
                     exact_preview['selection'][f['selection'] if eligible['selection'] and set(r['bring'])==set(target_top['bring']) else 'notAttributed']+=1
                     exact_preview['lead'][f['lead'] if eligible['lead'] and set(r['bring'])==set(target_top['bring']) and set(r['lead'])==set(target_top['lead']) and r.get('mega')==target_top.get('mega') else 'notAttributed']+=1
             return {'scope':'exact-build-prior-feedback-only','cutoff':context['availableAt'],'sample':considered,
-                    'feedback':counts,'turnByPlan':turn_by_plan,'exactPreview':{'sample':exact_sample,'feedback':exact_preview},'resultSecondary':results,'rankingActive':False,'clientReported':True}
+                    'revision':context['body']['preview']['revision'],'feedback':counts,'turnByPlan':turn_by_plan,'exactPreview':{'sample':exact_sample,'feedback':exact_preview},'resultSecondary':results,'rankingActive':False,'clientReported':True}

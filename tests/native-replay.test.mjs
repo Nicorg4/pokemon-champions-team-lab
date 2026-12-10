@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {createNativeDecision} from '../src/engine/native-decision.mjs';
+import {createNativeDecision,UNIFIED_DECISION_REVISION} from '../src/engine/native-decision.mjs';
 import {replayNative} from '../scripts/replay_native.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 
@@ -17,4 +17,22 @@ test('native replay checks full semantic preview and reveal, excludes cache metr
  assert.throws(()=>replayNative(Buffer.concat([bytes,Buffer.from(' ')]),record),/fingerprint/);
  record.preview.top.score+=1;
  assert.equal(replayNative(bytes,record).status,'FAIL');
+});
+
+test('unified preview, live, and replay share revision and do not rewrite M16 or stored preview',()=>{
+ const {catalog,draft}=tacticalFixture(),bytes=Buffer.from(JSON.stringify(catalog)),rivals=draft.members.map(m=>m.name);
+ const d=createNativeDecision(createNativeCatalog(catalog),draft,rivals,{rivalDraft:draft,settings:{ownPlans:2,rivalPlans:2,groupPlans:2}});
+ assert.throws(()=>d.adaptUnified([1,2]),/Analyze unified/);
+ const old=d.analyze(),before=JSON.stringify(old),preview=d.analyzeUnified(),saved=JSON.stringify(preview);
+ assert.equal(preview.revision,UNIFIED_DECISION_REVISION);assert.equal(preview.ranking.length,15);assert.equal(preview.top.rank,1);
+ assert.equal(preview.ranking.filter(x=>x.leadRefined).length,1);
+ assert.equal(preview.scope.probabilities,null);
+ const live=d.adaptUnified([1,2]);assert.equal(live.revision,preview.revision);
+ assert.deepEqual(live.bring,preview.top.bring);assert.deepEqual(live.lead,preview.top.lead);
+ assert.ok(live.read.best&&live.read.alternative);assert.equal(live.comparison.holdout.selectionUsed,false);
+ assert.equal(JSON.stringify(old),before);assert.equal(JSON.stringify(preview),saved);
+ preview.top.score+=1;assert.equal(JSON.stringify(d.analyzeUnified()),saved);
+ const record={format:'team-lab-native-analysis-v1',input:{catalogSha256:createHash('sha256').update(bytes).digest('hex'),draft,rivals,rivalDraft:draft,engineRevision:UNIFIED_DECISION_REVISION},preview:JSON.parse(saved),live};
+ assert.equal(replayNative(bytes,record).status,'PASS');
+ assert.throws(()=>replayNative(bytes,{...record,live:{...live,revision:old.revision}}),/revision/);
 });

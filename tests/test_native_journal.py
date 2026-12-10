@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from native_journal import NativeJournal,REVISION,SOURCE_REVISION
+from native_journal import NativeJournal,REVISION,UNIFIED_REVISION,SOURCE_REVISION
 
 SHA='a'*64
 
@@ -80,6 +80,20 @@ class NativeJournalTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.j.reveal(revealed(sid,lead=[1,6]))
         self.j.reveal(revealed(sid))
         with self.assertRaises(ValueError):self.j.feedback(feedback(sid,plan='alternative'))
+    def test_revision_and_policy_isolate_feedback_without_migration(self):
+        old=self.j.preview(fixture())['session'];self.j.reveal(revealed(old));self.j.feedback(feedback(old))
+        p=fixture();p['input']['engineRevision']=UNIFIED_REVISION;p['preview']['revision']=UNIFIED_REVISION
+        p['preview']['scope']['settings']={'policy':'fixed'}
+        a=self.j.preview(p)['session']
+        with self.assertRaisesRegex(ValueError,'revision'):self.j.reveal(revealed(a))
+        self.j.reveal(revealed(a,revision=UNIFIED_REVISION));self.j.feedback(feedback(a,turn='partial'))
+        target=self.j.preview(p)['session'];r=self.j.evidence({'id':target})
+        self.assertEqual(r['sample'],1);self.assertEqual(r['feedback']['turn']['partial'],1)
+        self.assertEqual(r['revision'],UNIFIED_REVISION)
+        other=fixture();other['input']['engineRevision']=UNIFIED_REVISION;other['preview']['revision']=UNIFIED_REVISION
+        other['preview']['scope']['settings']={'policy':'different'}
+        self.assertEqual(self.j.evidence({'id':self.j.preview(other)['session']})['sample'],0)
+        self.assertEqual(self.j.read(old)['preview']['body']['preview']['revision'],REVISION)
     def test_reopen_preserves_events_and_separate_store(self):
         sid=self.j.preview(fixture())['session']
         other=NativeJournal(self.path,SHA)
