@@ -92,3 +92,21 @@ and new real-browser benchmark interactions. Actual damage kernel
 comparison remains pending.
 
 First benchmark CI had an impossible guaranteed-KO fixture at 60 HP; adjusted the test target to 55 HP (qualifies only after investment). Strengthened the bulk fixture so its exhaustive Pareto comparison contains multiple alternatives. No change to formulas.
+
+## Verified checkpoint (2026-12-10)
+
+Public workflow 355 (run 48528563978, commit 99b3496): 132/132 Node tests,
+78/78 Python tests; real Chromium-to-loopback tools test with synthetic
+backup, timeline, download, damage, benchmarks and mobile, zero page
+errors. Earlier search fixture, CSP test harness and impossible benchmark
+fixture failures were corrected; no CSP relaxation or tactical weight tuning.
+
+A separately recovered real older Engine 51 / schema 36 backup (332 logs,
+5 teams) was exercised locally using the exact product_data.py Git blob
+029ccc16de39cd8af50bf63663b715d013a29829. Seven pages covered all logs,
+10 exact filter checks matched source counts, 332 details matched source
+records, 177 timelines and 250 turns were readable, JSON export values
+matched the source and original file bytes remained unchanged. No backup
+contents were published and no historical evidence was activated for
+learning. This is not the latest documented 336-log Engine 52 backup or
+a real-engine import/migration test.

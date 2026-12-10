@@ -39,3 +39,15 @@ team validation and rejection controls; runtime and data-source
 verification distinct from official legality or Team Lab ranking.
 
 Initial real source CI compiled successfully and reached upstream validation; the positive fixture incorrectly contained Clear Amulet, which the pinned Champions item override marks Past. Replaced the fixture item with Rocky Helmet and added Clear Amulet as an explicit negative test. The initial upstream npm audit reported 21 findings (2 low, 6 moderate, 11 high, 2 critical); this is not a security-reviewed dependency. Do not run the upstream server or use this checkout on sensitive data. Reduce dependency surface before integrating as a product runtime; local build commands are for trusted isolated development only.
+
+## Verified source checkpoint (2026-12-10)
+
+Pinned upstream catalog workflow run 48528563927, commit 99b3496: PASS.
+Real upstream checkout, compilation, effective Dex and TeamValidator,
+1 accepted synthetic team and 7 rejection controls. Catalog generated
+privately: 1,380 species/form entries, 398 source-unflagged entries,
+295 source-selectable entries, 398 entries with source move pools,
+951 moves, 584 items, 318 abilities. Raw totals include entries that
+are not available in M-D. Official legality remains unknown. No legacy
+kernel executed. Public domain and tools-browser workflow also passed.
+The catalog is not yet a consumer of the default tactical engine or UI.
