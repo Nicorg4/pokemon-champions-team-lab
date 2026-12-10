@@ -46,3 +46,17 @@ assert.equal(reserve.read.best.worstCase.board.reserves.length,4);
 assert.ok(reserveMs<15000,'Reserve comparison exceeded diagnostic bound: '+reserveMs);
 console.log(JSON.stringify({status:'PASS',reserveLive:true,scope:reserve.scope.scenarioCount,branches:reserve.metrics.branches,
  coverage:reserve.read.coverage,elapsedMs:Math.round(reserveMs),primary:reserve.read.best.actions,standardRankingChanged:false}));
+
+const previewBefore=JSON.stringify(result),quartetStart=performance.now(),quartets=d.compareQuartets(),quartetMs=performance.now()-quartetStart;
+assert.equal(quartets.scope.scenarioCount,result.scope.preview.scenarioCount*6);
+assert.equal(quartets.ranking.length,15);assert.ok(quartets.top.reads.length===15);
+assert.equal(JSON.stringify(result),previewBefore);
+assert.ok(quartetMs<90000,'Reserve preview exceeded diagnostic bound: '+quartetMs);
+const t2Start=performance.now(),t2=d.adaptTwoTurn([1,2]),t2Ms=performance.now()-t2Start;
+assert.equal(t2.read.best.key,reserve.read.best.key);assert.equal(t2.read.best.worst,reserve.read.best.worst);
+assert.ok(t2.read.best.continuation);assert.ok(t2Ms<15000);
+console.log(JSON.stringify({status:'PASS',reservePreview:true,quartets:quartets.ranking.length,scenarioCount:quartets.scope.scenarioCount,
+ branches:quartets.metrics.branches,elapsedMs:Math.round(quartetMs),coverage:quartets.top.coverage,
+ baselineBring:result.top.bring,comparisonBring:quartets.top.bring,baselineRank:quartets.top.baselineRank,
+ conditionalT2:true,t2Branches:t2.metrics.continuationBranches,t2Ms:Math.round(t2Ms),t2Status:t2.read.best.continuation.status,
+ semanticParityVerified:false}));

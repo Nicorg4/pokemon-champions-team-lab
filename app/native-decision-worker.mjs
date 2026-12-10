@@ -19,6 +19,14 @@ self.onmessage=event=>{
    if(!session)throw Error('No preview session');
    const result=session.adaptReserves(payload.reveal,payload.selection);
    self.postMessage({kind:'reserve-live',requestId,result,elapsedMs:performance.now()-started});
+  }else if(kind==='compare-quartets'){
+   if(!session)throw Error('No preview session');
+   const result=session.compareQuartets(progress=>self.postMessage({kind:'quartet-progress',requestId,progress}));
+   self.postMessage({kind:'quartet-comparison',requestId,result,elapsedMs:performance.now()-started});
+  }else if(kind==='adapt-two-turn'){
+   if(!session)throw Error('No preview session');
+   const result=session.adaptTwoTurn(payload.reveal,payload.selection);
+   self.postMessage({kind:'two-turn',requestId,result,elapsedMs:performance.now()-started});
   }else throw Error('Unknown worker operation');
  }catch(e){self.postMessage({kind:'error',requestId,error:e.message||String(e)});}
 };

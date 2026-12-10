@@ -38,6 +38,12 @@ def main():
                     expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
                     expect(page.locator('#native-selection')).to_contain_text('Bring 4')
                     assert page.locator('#native-ranking tr').count()==15
+                    page.click('#native-compare-quartets')
+                    expect(page.locator('#native-quartet-result')).to_contain_text('15/15 cuartetos',timeout=90000)
+                    with page.expect_download() as ev:page.click('#native-export-quartets')
+                    quartets=json.loads(Path(ev.value.path()).read_text())
+                    assert quartets['comparison']['scope']['scenarioCount']==90
+                    assert quartets['comparison']['scope']['rowsRanked']==15
                     page.click('#native-save-preview')
                     expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
                     expect(page.locator('#native-prior-evidence')).to_contain_text('0 feedback anteriores')
@@ -57,6 +63,13 @@ def main():
                     assert comparison['format']=='team-lab-native-reserve-comparison-v1'
                     assert comparison['comparison']['scope']['reservePairsPerHypothesis']==6
                     assert comparison['comparison']['reveal']==[1,2]
+                    expect(page.locator('#native-compare-quartets')).to_be_disabled()
+                    page.click('#native-compare-t2')
+                    expect(page.locator('#native-t2-result')).to_contain_text('T2 condicional',timeout=30000)
+                    with page.expect_download() as ev:page.click('#native-export-t2')
+                    t2=json.loads(Path(ev.value.path()).read_text())
+                    assert t2['comparison']['read']['best']['continuation']
+                    assert t2['comparison']['read']['best']['key']==comparison['comparison']['read']['best']['key']
                     page.click('#native-save-reveal')
                     expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
                     expect(page.locator('#native-adapt')).to_be_disabled()
@@ -92,5 +105,5 @@ def main():
                     assert not errors,errors
                 finally:browser.close()
         finally:server.shutdown();thread.join()
-    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'reserveComparison':True,'cancel':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'reserveComparison':True,'quartetComparison':True,'conditionalT2':True,'cancel':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

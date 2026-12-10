@@ -2,7 +2,7 @@
 // Worker-owned operation. Input edits invalidate the entire preview;
  // reveal is a separate, explicitly locked request.
 let nativeDecisionWorker=null,nativeDecisionSerial=0,nativeAnalysis=null,nativeLive=null,nativeRivalDraft=null,nativeDecisionReady=false,nativeDecisionBusy=false,nativeDecisionInput=null;
-let nativeReserveLive=null;
+let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null;
 let nativeJournalEnabled=false,nativeRecordedId=null,nativeRevealStarted=false,nativeRevealRecorded=false,nativeFeedbackRecorded=false,nativeSaving=false;
 const nativeDecisionEl=id=>$('native-'+id);
 function initNativeDecisionUI({journal=false}={}){
@@ -34,7 +34,7 @@ function invalidateNativeDecision(){
  if(!nativeDecisionReady)return;
  const had=nativeAnalysis||nativeDecisionWorker;
  if(nativeDecisionWorker)nativeDecisionWorker.terminate();
- nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeDecisionInput=null;nativeDecisionSerial++;
+ nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeQuartetComparison=null;nativeDecisionEl('quartet-result').replaceChildren();nativeDecisionInput=null;nativeDecisionSerial++;
  nativeRecordedId=null;nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
  for(const id of ['journal-status','prior-evidence','feedback-status'])nativeDecisionEl(id).replaceChildren();
  nativeDecisionEl('analysis-result').hidden=true;nativeDecisionEl('live-result').replaceChildren();nativeBusy(false);
@@ -134,6 +134,9 @@ nativeDecisionEl('analyze').onclick=()=>{
    if(m.kind==='progress')nativeDecisionEl('analysis-status').textContent='Leads '+m.progress.completed+'/'+m.progress.total+' · '+m.progress.branches+' ramas…';
    if(m.kind==='error'){nativeDecisionEl('analysis-status').textContent=m.error;nativeBusy(false);}
    if(m.kind==='analysis'){nativeAnalysis=m.result;renderNativeAnalysis(m.result,m.elapsedMs);}
+   if(m.kind==='quartet-progress')nativeDecisionEl('quartet-result').textContent='Cuartetos '+m.progress.completed+'/'+m.progress.total+' · '+m.progress.branches+' ramas…';
+   if(m.kind==='quartet-comparison'){nativeQuartetComparison=m.result;renderNativeQuartets(m.result,m.elapsedMs);nativeBusy(false);}
+   if(m.kind==='two-turn'){nativeT2=m.result;renderNativeT2(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='reserve-live'){
     nativeReserveLive=m.result;const root=nativeDecisionEl('reserve-result');root.replaceChildren(element('p',m.result.scope.scenarioCount+' hipótesis con reservas · '+m.result.metrics.branches+' ramas · '+(m.elapsedMs/1000).toFixed(2)+' s'));
     renderPlan(root,'T1 con reservas · principal',m.result.read.best);renderPlan(root,'T1 con reservas · alternativa',m.result.read.alternative);
@@ -180,6 +183,11 @@ function syncNativeControls(){
  nativeDecisionEl('reserve-panel').hidden=!nativeLive?.read?.best;
  nativeDecisionEl('compare-reserves').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best;
  nativeDecisionEl('export-reserves').disabled=nativeSaving||nativeDecisionBusy||!nativeReserveLive;
+ nativeDecisionEl('quartet-panel').hidden=!nativeAnalysis?.top;
+ nativeDecisionEl('compare-quartets').disabled=nativeSaving||nativeDecisionBusy||!nativeAnalysis?.top||nativeRevealStarted;
+ nativeDecisionEl('export-quartets').disabled=nativeSaving||nativeDecisionBusy||!nativeQuartetComparison;
+ nativeDecisionEl('compare-t2').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best;
+ nativeDecisionEl('export-t2').disabled=nativeSaving||nativeDecisionBusy||!nativeT2;
 }
 function initNativeJournalUI(){
  nativeDecisionEl('journal-history').hidden=false;
@@ -252,7 +260,7 @@ nativeDecisionEl('export-session').onclick=async()=>{
 };
 
 function clearNativeReserveResult(){
- nativeReserveLive=null;nativeDecisionEl('reserve-result').replaceChildren();
+ nativeReserveLive=null;nativeT2=null;nativeDecisionEl('reserve-result').replaceChildren();nativeDecisionEl('t2-result').replaceChildren();
 }
 nativeDecisionEl('compare-reserves').onclick=()=>{
  if(nativeSaving||nativeDecisionBusy||!nativeDecisionWorker||!nativeLive?.read?.best)return;
@@ -264,4 +272,47 @@ nativeDecisionEl('compare-reserves').onclick=()=>{
 nativeDecisionEl('export-reserves').onclick=()=>{
  if(!nativeReserveLive)return;
  downloadLocalJson({format:'team-lab-native-reserve-comparison-v1',input:nativeDecisionInput,comparison:nativeReserveLive},'team-lab-reserve-comparison.json');
+};
+
+function renderNativeQuartets(r,ms){
+ const root=nativeDecisionEl('quartet-result');root.replaceChildren(element('p',r.ranking.length+'/15 cuartetos · '+r.scope.scenarioCount+' hipótesis por cuarteto · '+r.metrics.branches+' ramas · '+(ms/1000).toFixed(2)+' s.'));
+ if(!r.top){root.append(element('p','Sin finalistas evaluables.'));return;}
+ root.append(element('strong','Bring 4 con reservas · '+namesFor(r.top.bring)),element('p','Lead fijo · '+namesFor(r.top.lead)+' · ranking M16 #'+r.top.baselineRank));
+ const wrap=element('div'),table=element('table'),head=element('thead'),tr=element('tr'),body=element('tbody');
+ wrap.className='table-scroll';
+ for(const x of ['# M20','# M16','Cuarteto','Lead','Peor','Cola inferior','Cobertura'])tr.append(element('th',x));
+ head.append(tr);table.append(head,body);wrap.append(table);root.append(wrap);
+ for(const x of r.ranking){const row=element('tr');for(const v of [x.rank,x.baselineRank,namesFor(x.bring),namesFor(x.lead),number(x.worst),number(x.lowerQuartile),(100*x.coverage).toFixed(1)+'%'])row.append(element('td',v));body.append(row);}
+ for(const w of r.warnings)root.append(element('p',w));
+}
+nativeDecisionEl('compare-quartets').onclick=()=>{
+ if(nativeSaving||nativeDecisionBusy||nativeRevealStarted||!nativeAnalysis?.top)return;
+ nativeQuartetComparison=null;nativeBusy(true);nativeDecisionEl('quartet-result').textContent='Evaluando cuartetos…';
+ nativeDecisionWorker.postMessage({kind:'compare-quartets',requestId:++nativeDecisionSerial});
+};
+nativeDecisionEl('export-quartets').onclick=()=>{
+ if(nativeQuartetComparison)downloadLocalJson({format:'team-lab-native-quartet-comparison-v1',input:nativeDecisionInput,comparison:nativeQuartetComparison},'team-lab-quartet-comparison.json');
+};
+function renderNativeT2(r,ms){
+ const root=nativeDecisionEl('t2-result');root.replaceChildren(element('p','T2 condicional · '+r.metrics.continuationBranches+' ramas adicionales · '+(ms/1000).toFixed(2)+' s.'));
+ for(const w of r.warnings)root.append(element('p',w));
+ for(const [label,p] of [['Principal',r.read.best],['Alternativa',r.read.alternative]]){
+  if(!p)continue;
+  root.append(element('h3',label+' · peor rama T1'),element('p','Hipótesis '+p.worstCase.scenario+' · T1 '+number(p.worst)));
+  const c=p.continuation;
+  if(!c?.best){root.append(element('p',c?.status==='terminal'?'Rama terminal; no hay T2.':'Sin continuación soportada.'));continue;}
+  root.append(element('p','Reemplazos propios: '+(c.best.ownReplacement.map(x=>x.actor+' → '+x.replacement).join(' / ')||'ninguno')+' · opciones propias '+c.ownReplacementOptions+' / rivales '+c.rivalReplacementOptions));
+  const x=c.best.responses[0];
+  root.append(element('p','Respuesta rival más desfavorable: '+(x.rivalReplacement.map(a=>a.actor+' → '+a.replacement).join(' / ')||'sin reemplazos')));
+  renderPlan(root,'T2 hipotético principal',x.best);renderPlan(root,'T2 hipotético alternativo',x.alternative);
+ }
+}
+nativeDecisionEl('compare-t2').onclick=()=>{
+ if(nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best)return;
+ nativeT2=null;nativeBusy(true);nativeDecisionEl('t2-result').textContent='Explorando continuación hipotética…';
+ const {reveal,bring,lead,mega}=nativeLive;
+ nativeDecisionWorker.postMessage({kind:'adapt-two-turn',requestId:++nativeDecisionSerial,payload:{reveal,selection:{bring,lead,mega}}});
+};
+nativeDecisionEl('export-t2').onclick=()=>{
+ if(nativeT2)downloadLocalJson({format:'team-lab-native-two-turn-comparison-v1',input:nativeDecisionInput,comparison:nativeT2},'team-lab-two-turn-comparison.json');
 };
