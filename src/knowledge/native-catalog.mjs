@@ -116,6 +116,24 @@ export function createNativeCatalog(raw){
   return clone({revision:SOURCE_REVISION,projectionCheck:errors.length?'fail':unknown.length?'unknown':'pass',
    officialLegality:'unknown',upstreamTeamValidator:'not-run',simulationCoverage:'unknown',errors,unknown,rows});
  }
+ // Detached facts for the independent decision engine; no strategy in the catalog.
+ function decisionRoster(draft){
+  const audit=auditTeam(draft);
+  if(audit.projectionCheck!=='pass')throw Error('El equipo debe pasar la auditoría proyectada antes de analizar');
+  return clone(audit.rows.map(({slot,build:b})=>{
+   const s=species.get(b.species);
+   const form=b.mega?species.get(b.mega.id):null;
+   return {slot,id:b.species,num:b.num,name:b.name,stats:b.stats,types:b.types,ability:b.ability,item:b.item,
+    moves:b.moves.map(moves.get),mega:form?{id:form.id,name:form.name,stats:b.mega.stats,types:b.mega.types,ability:b.mega.ability}:null};
+  }));
+ }
+ function previewFacts(names){
+  if(!Array.isArray(names)||names.length!==6||names.some(n=>!str(n)))throw Error('Elegí seis identidades rivales');
+  const rows=names.map(n=>getOptions(n));
+  if(rows.some(r=>!r||!available(r.species)||r.species.battleOnly.length)||new Set(rows.map(r=>r.species.num)).size!==6)
+   throw Error('Identidad rival desconocida, duplicada o no seleccionable');
+  return rows.map((r,i)=>({...r,slot:i+1}));
+ }
  function canonicalDraft(draft){
   const d=clone(draft),changes=[];
   if(!d||!Array.isArray(d.members)||d.members.length!==6)throw Error('Se requieren seis builds');
@@ -189,5 +207,5 @@ export function createNativeCatalog(raw){
  }
  return Object.freeze({revision:SOURCE_REVISION,
   lists:()=>clone({species:species.all.filter(s=>available(s)&&!s.battleOnly.length),moves:moves.all.filter(available),items:items.all.filter(available),natures:battleNatures}),
-  getOptions,auditTeam,prepareDamage,prepareSpeed,profileTeam,canonicalDraft});
+  getOptions,auditTeam,prepareDamage,prepareSpeed,profileTeam,canonicalDraft,decisionRoster,previewFacts});
 }

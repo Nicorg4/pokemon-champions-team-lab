@@ -54,7 +54,8 @@ export function koDistribution(rolls,currentHP,hits=3){
  return result;
 }
 
-export function calculateResolvedDamage(input){
+// Hot-loop port: identical arithmetic, without building a multi-hit distribution.
+export function resolvedDamageRolls(input){
  const x=checked(input);
  const attackStage=x.ignoreAttackStage||(x.critical&&x.attackStage<0)?0:x.attackStage;
  const defenseStage=x.ignoreDefenseStage||(x.critical&&x.defenseStage>0)?0:x.defenseStage;
@@ -80,8 +81,10 @@ export function calculateResolvedDamage(input){
  });
  return {revision:DAMAGE_REVISION,scope:'resolved-ordinary-single-hit-candidate',immune,
   min:rolls[0],max:rolls[15],rolls,percent:{min:rolls[0]*100/x.maxHP,max:rolls[15]*100/x.maxHP},
-  ko:koDistribution(rolls,x.currentHP),survivesGuaranteed:rolls[15]<x.currentHP,
+  survivesGuaranteed:rolls[15]<x.currentHP,
   trace:{power,attack,defense,attackStage,defenseStage,baseDamage,spread:spread/ONE,
    weather:weather/ONE,critical:critical/ONE,adjustedBase,stab:stab/ONE,effectiveness,
    burn:x.burnPenalty?.5:1,final:final/ONE}};
 }
+
+export function calculateResolvedDamage(input){const r=resolvedDamageRolls(input);return {...r,ko:koDistribution(r.rolls,input.currentHP)};}

@@ -77,6 +77,23 @@ function damagePrefill(m){
  if(!['normal','adjacentFoe','any','allAdjacentFoes','allAdjacent'].includes(m.target))reasons.push('unsupported-target');
  return {eligible:reasons.length===0,reasons};
 }
+// Data-only projection of simple effect descriptors. Callbacks remain an
+// explicit limitation; never serialize or execute them in the native app.
+function nativeEffect(m){
+ const effect=x=>x?{boosts:{...(x.boosts||{})},status:x.status||null,volatile:x.volatileStatus||null,
+   unsupported:!!(x.onHit||x.sideCondition||x.slotCondition||x.pseudoWeather||x.terrain||x.weather||x.heal),
+   ...(x.self?{self:effect(x.self)}:{})}:null;
+ return {boosts:{...(m.boosts||{})},self:effect(m.self),selfBoost:effect(m.selfBoost),
+   secondaries:(m.secondaries||[]).map(s=>({...effect(s),chance:s.chance??100})),
+   recoil:m.recoil||null,drain:m.drain||null,heal:m.heal||null,status:m.status||null,
+   volatile:m.volatileStatus||null,pivot:!!m.selfSwitch,forceSwitch:!!m.forceSwitch,
+   selfdestruct:!!m.selfdestruct,breaksProtect:!!m.breaksProtect,willCrit:m.willCrit===true,
+   unsupported:!!(m.hasCrashDamage||m.callsMove||m.stealsBoosts||m.smartTarget||m.tracksTarget||
+     m.mindBlownRecoil||m.chloroblastRecoil||m.struggleRecoil||m.noDamageVariance||
+     m.flags?.charge||m.flags?.recharge||m.flags?.futuremove||
+     m.sideCondition||m.slotCondition||m.pseudoWeather||m.terrain||m.weather),
+   hooks:Object.keys(m).filter(k=>/^(on[A-Z]|beforeMoveCallback|beforeTurnCallback|priorityChargeCallback)/.test(k)&&typeof m[k]==='function').sort()};
+}
 function availability(row,rules,kind){
  return {nonstandard:row.isNonstandard||null,explicitBan:rules.isBanned(kind+':'+row.id)};
 }
@@ -107,7 +124,7 @@ export function projectCatalog(source){
  const moves=order(moveIds.map(k=>dex.moves.get(k)).map(m=>({id:m.id,name:m.name,
   type:m.type,category:m.category,power:m.basePower,accuracy:m.accuracy,priority:m.priority,target:m.target,
   flags:Object.keys(m.flags||{}).filter(k=>m.flags[k]).sort(),
-  variablePower:!!m.basePowerCallback,fixedDamage:!!m.damageCallback||m.damage!==undefined,multihit:!!m.multihit,damagePrefill:damagePrefill(m),
+  variablePower:!!m.basePowerCallback,fixedDamage:!!m.damageCallback||m.damage!==undefined,multihit:!!m.multihit,damagePrefill:damagePrefill(m),nativeEffect:nativeEffect(m),
   ...availability(m,rules,'move')})));
  const items=order(dex.items.all().filter(x=>x.exists&&x.num>0).map(x=>({id:x.id,name:x.name,
   megaStone:Object.fromEntries(Object.entries(x.megaStone||{}).map(([a,b])=>[id(a),id(b)])),...availability(x,rules,'item')})));
