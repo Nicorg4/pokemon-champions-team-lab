@@ -9,10 +9,11 @@ from playwright.sync_api import sync_playwright
 from generate_opponent_analysis import ALLOWED
 ROOT=Path(__file__).resolve().parents[1]
 SETUP=r"""cfg=>{
-  const preview=state.logs.find(l=>l.previewRivals?.length===6);
+  const previews=state.logs.filter(l=>l.team===cfg.team&&l.previewRivals?.length===6&&l.previewRivals.every(r=>r.name?.trim()&&findPokemonByName(r.name))&&new Set(l.previewRivals.map(r=>canonicalOpponentId(r.name))).size===6);
+  const preview=previews[cfg.previewIndex];
   if(!preview||teams[cfg.team]?.members?.length!==6)throw Error('Missing complete fixture');
   const imported={logs:state.logs.length,teams:Object.keys(teams).length};
-  state.team=cfg.team;state.rivals=preview.previewRivals.map(r=>({...r}));state.logs=[];state.opponentIntel={};state.archetypes=[];
+  state.team=cfg.team;state.rivals=preview.previewRivals.map(r=>({...r}));if(!cfg.keepHistory){state.logs=[];state.opponentIntel={};}state.archetypes=[];
   state.revealedOpponentLead=[];state.revealedOpponentBack=[];state.revealedOpponentMega='';state.battleTimeline=null;state.speedSimulation={stages:{},ourTailwind:false,rivalTailwind:false,trickRoom:false};
   state.lastResults=[];state.lastRecommendation=null;state.registerDraft=null;state.manualPlanOverride=null;state.selectedRecommendationIndex=0;state.battleSessionId='local-parity-fixture';runtimeResults=[];
   BUILD_CAPABILITY_CACHE.clear();TEAM_MODE_CACHE.clear();
@@ -28,7 +29,7 @@ SETUP=r"""cfg=>{
     const replacement='  const results=yield* window.modularSelection(t,{weights:state.weights,competitiveTeamSample:state.logs.filter(l=>l.team===state.team&&isCompetitiveLog(l)).length,shadowEnabled:state.algorithm?.shadowAssist,maxPenalty:RR23_FORWARD_MAX_PENALTY});const trust=results[0]?.trust;';
     window.selectionGenerator=(0,eval)('('+text.slice(0,start)+replacement+text.slice(end)+')')();
   }else window.selectionGenerator=calculateSteps();
-  return imported;
+  return {...imported,rivals:state.rivals.length,history:state.logs.length};
 }"""
 RESULT=r"""()=>{
   if(openingContext!==null)throw Error('Leaked opening context');
@@ -41,7 +42,7 @@ RESULT=r"""()=>{
   if(!p?.primary||!Array.isArray(p.cockpitActions)||p.cockpitActions.length!==2)throw Error('Incomplete Live T1');
   return {rows,modes,forward,live:{primary:p.primary,alternative:p.alternative,actions:p.cockpitActions}};
 }"""
-def run(browser,raw,backup,source,team,modular):
+def run(browser,raw,backup,source,team,modular,preview_index,keep_history):
     page=browser.new_page();errors=[];console_errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('console',lambda msg:console_errors.append(msg.text) if msg.type=='error' and not msg.text.startswith('Failed to load resource') else None)
@@ -50,7 +51,7 @@ def run(browser,raw,backup,source,team,modular):
         page.set_content(raw.decode(),wait_until='domcontentloaded',timeout=30000)
         page.wait_for_function("document.documentElement.dataset.teamLabReady==='true'",timeout=30000)
         page.evaluate("""async raw=>{await importData(new File([raw],'backup.json',{type:'application/json'}))}""",backup)
-        imported=page.evaluate(SETUP,dict(modular=modular,source=source,team=team))
+        imported=page.evaluate(SETUP,dict(modular=modular,source=source,team=team,previewIndex=preview_index,keepHistory=keep_history))
         start=time.monotonic();progress=[]
         for _ in range(80):
             step=page.evaluate("""()=>{const n=window.selectionGenerator.next();return {done:n.done,progress:n.done?null:n.value}}""")
@@ -64,7 +65,8 @@ def run(browser,raw,backup,source,team,modular):
         return result,progress,imported
     finally:page.close()
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('html',type=Path);p.add_argument('backup',type=Path);p.add_argument('--team',required=True);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('html',type=Path);p.add_argument('backup',type=Path);p.add_argument('--team',required=True);p.add_argument('--preview-index',type=int,default=0);p.add_argument('--keep-history',action='store_true');a=p.parse_args()
+    if a.preview_index<0:raise ValueError('Preview index must be nonnegative')
     raw=a.html.read_bytes();digest=hashlib.sha256(raw).hexdigest()
     if digest not in ALLOWED:raise ValueError('Unrecognized reference')
     backup=a.backup.read_text();source='\n'.join((ROOT/'src/engine'/f).read_text() for f in ['selection-score.mjs','lead-search.mjs','selection-search.mjs','opening-search.mjs','forward-selection.mjs'])
@@ -72,7 +74,7 @@ def main():
     with sync_playwright() as w:
         browser=w.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
         try:
-            control=run(browser,raw,backup,source,a.team,False);candidate=run(browser,raw,backup,source,a.team,True)
+            control=run(browser,raw,backup,source,a.team,False,a.preview_index,a.keep_history);candidate=run(browser,raw,backup,source,a.team,True,a.preview_index,a.keep_history)
             for key in ['rows','modes','forward','live']:
                 if control[0][key]!=candidate[0][key]:raise RuntimeError('Mismatch: '+key)
             if control[1:]!=candidate[1:]:raise RuntimeError('Mismatch: progress/import')
