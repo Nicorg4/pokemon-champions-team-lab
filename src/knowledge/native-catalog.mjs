@@ -110,7 +110,7 @@ export function createNativeCatalog(raw){
   if(!ma||!md)throw Error('Forma Mega no resuelta');
   const m=moves.get(move);
   if(!m||!available(m)||!a.build.moves.includes(m.id)||!['Physical','Special'].includes(m.category)||!int(m.power,1,1000)||
-   !battleTypes.includes(m.type)||m.variablePower!==false||m.fixedDamage!==false||m.multihit!==false||
+   !battleTypes.includes(m.type)||m.variablePower!==false||m.fixedDamage!==false||m.multihit!==false||m.damagePrefill?.eligible!==true||
    !['normal','adjacentFoe','any','allAdjacentFoes','allAdjacent'].includes(m.target))throw Error('Movimiento fuera del alcance del prefill de golpe simple');
   // This is a base-power scenario only, not an automatic mechanic resolver.
   const physical=m.category==='Physical',atk=physical?'Atk':'SpA',def=physical?'Def':'SpD';

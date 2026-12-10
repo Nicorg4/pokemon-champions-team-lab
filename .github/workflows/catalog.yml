@@ -6,11 +6,15 @@ on:
     paths:
       - 'scripts/showdown-source.mjs'
       - 'scripts/check_showdown_catalog.mjs'
+      - 'src/knowledge/native-catalog.mjs'
+      - 'src/domain/**'
       - '.github/workflows/catalog.yml'
   pull_request:
     paths:
       - 'scripts/showdown-source.mjs'
       - 'scripts/check_showdown_catalog.mjs'
+      - 'src/knowledge/native-catalog.mjs'
+      - 'src/domain/**'
       - '.github/workflows/catalog.yml'
   workflow_dispatch:
 

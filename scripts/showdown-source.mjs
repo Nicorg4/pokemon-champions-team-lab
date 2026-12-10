@@ -63,6 +63,20 @@ export function openSource(directory){
    nodeVersion:process.version,officialLegality:'unknown'}};
 }
 
+// Conservative base-power scenario gate, not full effect coverage.
+function damagePrefill(m){
+ const reasons=[];
+ if(!['Physical','Special'].includes(m.category)||!numeric(m.basePower,1,1000))reasons.push('not-ordinary-power');
+ if(m.basePowerCallback||m.damageCallback||m.damage!==undefined||m.multihit||m.ohko)reasons.push('variable-fixed-or-multihit');
+ if(m.overrideOffensivePokemon||m.overrideOffensiveStat||m.overrideDefensivePokemon||m.overrideDefensiveStat||
+    m.ignoreNegativeOffensive||m.ignorePositiveDefensive||m.ignoreOffensive||m.ignoreDefensive||
+    m.ignoreImmunity||m.ignoreAbility||m.forceSTAB||m.spreadModifier!==undefined||m.critModifier!==undefined||m.willCrit!==undefined)
+   reasons.push('special-stat-or-damage-rules');
+ if(['onBasePower','onModifyMove','onModifyType','onModifyDamage','onEffectiveness','onTryHit','onTry','onDamage','onTryImmunity'].some(k=>typeof m[k]==='function'))
+   reasons.push('conditional-move-hook');
+ if(!['normal','adjacentFoe','any','allAdjacentFoes','allAdjacent'].includes(m.target))reasons.push('unsupported-target');
+ return {eligible:reasons.length===0,reasons};
+}
 function availability(row,rules,kind){
  return {nonstandard:row.isNonstandard||null,explicitBan:rules.isBanned(kind+':'+row.id)};
 }
@@ -90,7 +104,7 @@ export function projectCatalog(source){
  const moves=order(dex.moves.all().filter(m=>m.exists&&m.num>0).map(m=>({id:m.id,name:m.name,
   type:m.type,category:m.category,power:m.basePower,accuracy:m.accuracy,priority:m.priority,target:m.target,
   flags:Object.keys(m.flags||{}).filter(k=>m.flags[k]).sort(),
-  variablePower:!!m.basePowerCallback,fixedDamage:!!m.damageCallback||m.damage!==undefined,multihit:!!m.multihit,
+  variablePower:!!m.basePowerCallback,fixedDamage:!!m.damageCallback||m.damage!==undefined,multihit:!!m.multihit,damagePrefill:damagePrefill(m),
   ...availability(m,rules,'move')})));
  const items=order(dex.items.all().filter(x=>x.exists&&x.num>0).map(x=>({id:x.id,name:x.name,
   megaStone:Object.fromEntries(Object.entries(x.megaStone||{}).map(([a,b])=>[id(a),id(b)])),...availability(x,rules,'item')})));

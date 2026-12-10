@@ -57,3 +57,11 @@ test('dynamic/fixed/multihit metadata blocks ordinary damage prefill',()=>{
   assert.throws(()=>k.prepareDamage({attacker:draft.members[0],defender:draft.members[1],move:'hit'}));
  }
 });
+
+test('legacy projection without explicit damage metadata or special rules cannot prefill',()=>{
+ for(const mutate of [m=>delete m.damagePrefill,m=>m.damagePrefill={eligible:false,reasons:['special-stat-or-damage-rules']}]){
+  const {catalog,draft}=setup();mutate(catalog.moves[0]);const k=createNativeCatalog(catalog);
+  assert.equal(k.auditTeam(draft).projectionCheck,'pass');
+  assert.throws(()=>k.prepareDamage({attacker:draft.members[0],defender:draft.members[1],move:'hit'}));
+ }
+});

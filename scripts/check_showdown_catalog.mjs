@@ -1,5 +1,6 @@
 // Actual pinned upstream execution; generated data stays private, no user files.
 import assert from 'node:assert/strict';
+import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
 import {openSource,projectCatalog,validateDraft,REVISION} from './showdown-source.mjs';
 const source=openSource(process.argv[2]),catalog=projectCatalog(source);
 assert.equal(catalog.provenance.revision,REVISION);
@@ -24,6 +25,19 @@ const draft={name:'Synthetic source fixture',members:names.map((key,i)=>{
  return {name:s.name,item:items[i],ability,nature:'Hardy',megaForm:'',megaAbility:'',points:{HP:2,Atk:32,Def:0,SpA:0,SpD:0,Spe:32},moves:choices};
 })};
 const before=JSON.stringify(draft);
+const native=createNativeCatalog(catalog);
+const projected=native.auditTeam(draft);
+assert.equal(projected.projectionCheck,'pass',JSON.stringify(projected));
+assert.equal(native.lists().species.length,catalog.counts.sourceSelectable);
+const candidate=draft.members.flatMap((a,i)=>a.moves.map(name=>({a,i,name,m:source.dex.moves.get(name)}))).find(x=>moves.get(x.m.id)?.damagePrefill?.eligible);
+assert.ok(candidate,'No ordinary move in the actual fixture');
+const prepared=native.prepareDamage({attacker:candidate.a,defender:draft.members[(candidate.i+1)%6],move:candidate.name});
+assert.equal(prepared.input.power,candidate.m.basePower);
+assert.equal(prepared.input.spreadTargets,1);
+for(const id of ['bodypress','foulplay','seismictoss','doublehit','psyshock']){
+ const m=moves.get(id);if(m)assert.equal(m.damagePrefill.eligible,false,id);
+}
+
 const good=validateDraft(source,draft);
 assert.equal(good.sourceValidation,'pass',JSON.stringify(good.errors));assert.equal(JSON.stringify(draft),before);
 const edit=fn=>{const copy=JSON.parse(before);fn(copy);return validateDraft(source,copy);};
@@ -36,4 +50,4 @@ for(const result of [
  edit(d=>{d.members[0].moves[0]='Spacial Rend';}),
  edit(d=>{d.members[0].item='Clear Amulet';})
 ])assert.equal(result.sourceValidation,'fail',JSON.stringify(result));
-console.log(JSON.stringify({status:'PASS',counts:catalog.counts,positiveTeams:1,negativeTeams:7,officialLegality:'unknown',legacyKernel:false}));
+console.log(JSON.stringify({status:'PASS',counts:catalog.counts,positiveTeams:1,negativeTeams:7,nativeProjection:true,nativeDamagePrefill:true,officialLegality:'unknown',legacyKernel:false}));
