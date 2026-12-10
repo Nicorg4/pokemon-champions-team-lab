@@ -10,11 +10,11 @@ self.onmessage=async event=>{
    session=null;revision=payload.engineRevision??NATIVE_DECISION_REVISION;
    if(![NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION].includes(revision))throw Error('Unknown native engine revision');
    const knowledge=createNativeCatalog(payload.catalog);
-   session=createNativeDecision(knowledge,payload.draft,payload.rivals,{rivalDraft:payload.rivalDraft,settings:payload.settings,keyMode:revision===UNIFIED_DECISION_REVISION?'compact':'object'});
+   session=createNativeDecision(knowledge,payload.draft,payload.rivals,{rivalDraft:payload.rivalDraft,settings:payload.settings,keyMode:revision===UNIFIED_DECISION_REVISION?'compact':'object',pressureMode:revision===UNIFIED_DECISION_REVISION?'direct':'actions'});
    const progress=p=>self.postMessage({kind:'progress',requestId,progress:p});
    let result;
    if(revision===UNIFIED_DECISION_REVISION&&[2,4].includes(payload.workers)){
-    const pool=await createLeadPool(payload,payload.workers);
+    const pool=await createLeadPool({...payload,pressureMode:'direct'},payload.workers);
     try{result=await session.analyzeUnifiedParallel(pool.execute,progress);}finally{pool.close();}
    }else result=(revision===UNIFIED_DECISION_REVISION?session.analyzeUnified:session.analyze)(progress);
    self.postMessage({kind:'analysis',requestId,result,elapsedMs:performance.now()-started});

@@ -92,11 +92,12 @@ def main():
     p.add_argument('--config',type=Path,default=CONFIG);p.add_argument('--backup',type=Path);p.add_argument('--port',type=int,default=8765)
     mode=p.add_mutually_exclusive_group(required=True);mode.add_argument('--catalog',type=Path);mode.add_argument('--build-catalog',action='store_true')
     p.add_argument('--sha256');p.add_argument('--accept-upstream-risk',action='store_true')
+    p.add_argument('--catalog-only',action='store_true',help='Build only the inert catalog; do not create trial config')
     a=p.parse_args()
     if os.name=='nt':p.error('Use Linux/macOS or WSL in its Linux filesystem')
-    if a.config.exists():p.error('Config already exists; use trial.py check/run')
+    if a.config.exists() and not a.catalog_only:p.error('Config already exists; use trial.py check/run')
     if a.catalog:
-        if not a.sha256 or a.accept_upstream_risk:p.error('Existing catalog requires an explicit SHA-256')
+        if not a.sha256 or a.accept_upstream_risk or a.catalog_only:p.error('Existing catalog requires an explicit SHA-256')
         r=adopt(ROOT,a.config,a.catalog,a.sha256,a.backup,port=a.port)
     else:
         if a.sha256 or not a.accept_upstream_risk:p.error('Fresh build requires --accept-upstream-risk; read M15/M25 security notes')
@@ -105,8 +106,11 @@ def main():
         # to upstream. Temporary directories are not a security sandbox.
         with tempfile.TemporaryDirectory(prefix='team-lab-source-') as temp:
             path,sha=build_catalog(ROOT,temp)
-            r=adopt(ROOT,a.config,path,sha,None,port=a.port)
-    print(json.dumps(r));print('Preparado. Ejecutá python3 scripts/trial.py')
+            if a.catalog_only:
+                write_new(private_path(ROOT,CATALOG,'.json'),bounded(path,MAX_CATALOG_BYTES))
+                r={'status':'PASS','catalogSha256':sha,'catalog':CATALOG,'officialLegality':'unknown'}
+            else:r=adopt(ROOT,a.config,path,sha,None,port=a.port)
+    print(json.dumps(r));print('Catálogo preparado; adoptalo con su SHA-256 en el entorno de juego.' if a.catalog_only else 'Preparado. Ejecutá python3 scripts/trial.py')
 if __name__=='__main__':
     try:main()
     except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as e:raise SystemExit('Setup: '+str(e))

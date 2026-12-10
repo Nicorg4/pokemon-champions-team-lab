@@ -94,6 +94,22 @@ def main():
                             assert r['events']['feedback']['previous']==r['events']['reveal']['sha256']
                             assert r['events']['preview']['body']['preview']['revision']=='native-decision-m23-v1'
                             assert r['events']['preview']['body']['input']['execution']['workers']==2
+                            # Re-run identical inputs with four real browser
+                            # workers and compare full semantic snapshots.
+                            page.locator('#native-rival-draft').set_input_files({'name':'rival.json','mimeType':'application/json','buffer':json.dumps(fixture['draft']).encode()})
+                            expect(page.locator('#native-rival-status')).to_contain_text('Draft rival aportado')
+                            page.select_option('#native-workers','4')
+                            page.click('#native-analyze')
+                            expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
+                            with page.expect_download() as ev:page.click('#native-export-analysis')
+                            control=json.loads(Path(ev.value.path()).read_text())
+                            assert control['preview']==r['events']['preview']['body']['preview']
+                            page.click('#native-next-match')
+                            page.locator('#native-rival-draft').set_input_files({'name':'rival.json','mimeType':'application/json','buffer':json.dumps(fixture['draft']).encode()})
+                            expect(page.locator('#native-rival-status')).to_contain_text('Draft rival aportado')
+                            page.click('#native-analyze');page.click('#native-cancel')
+                            expect(page.locator('#native-analysis-status')).to_contain_text('cancelado')
+
                         page.close()
                     finally:stop(proc)
             finally:browser.close()
@@ -108,5 +124,5 @@ def main():
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

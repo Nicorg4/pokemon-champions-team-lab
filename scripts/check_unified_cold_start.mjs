@@ -2,11 +2,12 @@
 // Public authored teams only; no legacy knowledge/history or private builds.
 import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
+import {createNodeLeadPool} from './native-lead-pool.mjs';
 import {openSource,projectCatalog,validateDraft} from './showdown-source.mjs';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
 import {moveCapability} from '../src/engine/native-capabilities.mjs';
 import {createNativeDecision} from '../src/engine/native-decision.mjs';
-const source=openSource(process.argv[2]),knowledge=createNativeCatalog(projectCatalog(source));
+const source=openSource(process.argv[2]),catalog=projectCatalog(source),knowledge=createNativeCatalog(catalog);
 const items=['Sitrus Berry','Leftovers','Choice Scarf','Life Orb','Focus Sash','Rocky Helmet'];
 const rosters=[
  ['Venusaur','Charizard','Blastoise','Beedrill','Pidgeot','Arbok'],
@@ -59,6 +60,16 @@ for(const c of cases){
  const rivals=rosters[c.opponent],rivalDraft=c.known?build(rivals,c.opponent):null;
  if(rivalDraft)assert.equal(validateDraft(source,rivalDraft).sourceValidation,'pass');
  const start=performance.now(),d=createNativeDecision(knowledge,draft,rivals,{rivalDraft,keyMode:'compact'}),p=d.analyzeUnified(),elapsed=performance.now()-start;
+ const directStart=performance.now(),options={rivalDraft,keyMode:'compact',pressureMode:'direct'};
+ const directSession=createNativeDecision(knowledge,draft,rivals,options),direct=directSession.analyzeUnified(),directMs=performance.now()-directStart;
+ assert.deepEqual(direct,p);
+ const parallelRows=[];
+ for(const count of (c.team===0?[2,4]:[2])){
+  const pt=performance.now(),session=createNativeDecision(knowledge,draft,rivals,options),pool=createNodeLeadPool({catalog,draft,rivals,options},count);
+  let candidate;try{candidate=await session.analyzeUnifiedParallel(pool.execute);}finally{await pool.close();}
+  const ms=performance.now()-pt;assert.deepEqual(candidate,p);
+  parallelRows.push({workers:count,ms:Math.round(ms),session});
+ }
  const b=d.analyze(),snapshot=JSON.stringify(p);
  assert.equal(p.revision,'native-decision-m23-v1');assert.equal(p.ranking.length,15);
  assert.ok(p.top?.reads.length===15&&p.top.coverage>=.5);
@@ -70,6 +81,8 @@ for(const c of cases){
  const lives=[];
  for(const r of reads){
   const t=performance.now(),x=d.adaptUnified(r.leadSlots),ms=performance.now()-t;
+  assert.deepEqual(directSession.adaptUnified(r.leadSlots),x);
+  for(const v of parallelRows)assert.deepEqual(v.session.adaptUnified(r.leadSlots),x);
   assert.equal(x.revision,p.revision);assert.ok(x.read.best);assert.deepEqual(x.bring,p.top.bring);
   assert.deepEqual(x.lead,p.top.lead);assert.equal(x.mega,p.top.mega);
   assert.equal(x.comparison.diagnostics.selectionUsed,false);
@@ -82,7 +95,7 @@ for(const c of cases){
  }
  assert.ok(elapsed<90000,'Full unified preview diagnostic bound exceeded: '+elapsed);
  const row={team:c.team+1,opponent:c.opponent+1,ownMegaCandidates:c.megas,knownRivalDraft:c.known,
-  previewMs:Math.round(elapsed),branches:p.metrics.branches,coverage:p.top.coverage,modes:p.scope.leadModes,
+  previewMs:Math.round(elapsed),directMs:Math.round(directMs),parallel:parallelRows.map(({workers,ms})=>({workers,ms})),branches:p.metrics.branches,coverage:p.top.coverage,modes:p.scope.leadModes,
   baselineBring:b.top.bring,unifiedBring:p.top.bring,baselineLead:b.top.lead,unifiedLead:p.top.lead,lives};
  rows.push(row);console.log(JSON.stringify({status:'PASS',unifiedColdStartCase:true,...row}));
 }
@@ -91,3 +104,7 @@ console.log(JSON.stringify({status:'PASS',unifiedColdStart:true,teams:rows.lengt
  liveMs:[Math.min(...rows.flatMap(x=>x.lives.map(y=>y.ms))),Math.max(...rows.flatMap(x=>x.lives.map(y=>y.ms)))],
  totalBranches:rows.reduce((s,x)=>s+x.branches,0),officialGameVerified:false,semanticParityVerified:false,
  defaultBounds:true,keyMode:'compact',allBelow8s:rows.every(x=>x.previewMs<8000)}));
+
+console.log(JSON.stringify({status:'PASS',unifiedParallelColdStart:true,teams:rows.length,reveals:rows.reduce((s,x)=>s+x.lives.length,0),
+ comparisons:rows.map(x=>({team:x.team,control:x.previewMs,direct:x.directMs,parallel:x.parallel,branches:x.branches})),
+ fullSnapshotParity:true,allTwoWorkerBelow8s:rows.every(x=>x.parallel.find(p=>p.workers===2).ms<8000)}));
