@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M15.8, 2026-12-10)
+## Current checkpoint (M18, 2026-12-10)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -21,6 +21,9 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M14 | Independent read-only history/timeline/export, resolved damage and offensive/bulk SP benchmarks, real browser-to-server tools checks |
 | M15.1 | Pinned secondary M-D catalog compiler and source team validator, without legacy kernel |
 | M15.2–M15.8 | Independent projected catalog consumer, six-build audit, native builder and JSON draft migration, type profiles by Mega mode, damage/speed prefill and constrained SP benchmarks |
+| M16 | Independent partial T1 simulator, unweighted rival hypotheses, Bring 4 / lead / primary and alternative plans, actual worker-based browser Analyze and reveal |
+| M17 | Native append-only decision journal, temporal shadow evidence, explicit feedback and session export |
+| M18 | Actual pinned-source stat/damage/speed and resolved-turn comparisons, 10-team / 50-preview bounded cold-start gate, native semantic replay |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
@@ -28,29 +31,30 @@ The new independent tools and source compiler do not alter default tactical
 ranking; a source validator pass is not official game legality or engine
 coverage certification.
 
+See [M16–M18 native runtime](m16-m18-native-runtime.md) for the new
+independent workflow. The native candidate does not change the legacy
+default, and is not certified as a replacement.
+
 ### Active next gates
 
-1. Build an independent recommendation runtime on the native catalog ports;
-   start with explicit capability/evidence contracts and resolved board/action
-   mechanics. Integrate real-kernel and secondary damage/speed differential
-   checks before automatic effect consumers. Maintain distinct legality,
-   mechanic support, and opponent probability. Keep upstream compilation
-   isolated; verify official regulation independently.
-2. Restore exact private GK-01 bundle and M-D projections; run input preflight
-   and real-kernel diagnostics. Restore latest schema-36 backup and I5b/GK-01
-   originals for full comparisons. The recovered older Engine 51 backup
-   was used for read-only history checks only.
-3. Integrate resolved event/target/action gates into actual forward runtime
-   with explicit hypotheses, stat stages, speed and damage consumers.
-   Validate suppression, crit/Unaware, target classes, KO/switch/order,
-   and positive/negative tactical controls; do not remove unsupported guards
-   prematurely. Separate regression parity from deliberate improvements.
-4. Run same-version historical semantic and unseen-team cold-start suites,
-   replay time boundaries, full battle browser-server E2E, backup/migration
-   preservation and controlled Analyze performance. Keep experimental
-   ranking runners isolated and learning inactive until appropriate gates pass.
-5. Complete independent engine knowledge and runtime; review data provenance,
-   licensing and security; certify a public stable release only after all gates.
+1. Restore the exact current I5b/GK-01 original HTML, latest schema-36 backup
+   and private projection pack/bundle. Run input preflight, full import and
+   metadata preservation, historical semantic cases and actual legacy vs
+   native recommendations. Old Engine 51 backup conversion is not this gate.
+2. Extend the native board to explicit switch/replacement and pivot events,
+   bench state and multi-turn search. Validate unknown and unsupported
+   effects, action uncertainty (including misses), entry and order variants
+   and risk-aware tactical scoring using positive/negative comparisons.
+3. Verify official M-D legality and remaining mechanics independently;
+   integrate current meta priors only with actual evidence and clear version
+   and regulation provenance. Pinned simulator results are secondary evidence.
+4. Expand cold-start checks from bounded structural coverage to real
+   semantic expectations, own Mega modes, full default performance and
+   robustness. Connect learning only after attribution and holdout gates;
+   shadow counts are not model updates.
+5. Finalize data provenance, licensing and security review, local deployment
+   packaging, full browser release verification and freeze. Main stays
+   untouched until a deliberate certified release.
 
 ---
 

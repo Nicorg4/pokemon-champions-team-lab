@@ -2,11 +2,25 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: experimental local Node compatibility runtime.** The migration now runs recommendations and decision replay without a browser after generating a private, hash-verified bundle from an approved legacy reference. It still contains legacy mechanics and catalogs; the public repo alone does not contain the data or standalone clean engine required for execution.
+**Status: independent experimental native runtime (M18), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. The native ranking is partial and not certified against legacy history or the official game. The original compatibility path remains separate.
 
 ## Product goal
 
 Enter six legal builds and six opponents, even with zero own match history. Obtain Bring 4, lead, primary and alternative turn-one actions, and an adaptation after revealing the opposing lead. Predictions are hypotheses, not guarantees.
+
+## Start the independent native workspace
+
+Use the isolated pinned source build in [M15 catalog setup](docs/m15-native-catalog.md) once to generate the latest catalog. The usual local application needs only Python 3 and a browser; it does not execute the upstream simulator or legacy HTML.
+
+```sh
+node scripts/showdown-source.mjs catalog private/showdown-source private/catalog/showdown-md.json
+python scripts/data_workspace.py --catalog private/catalog/showdown-md.json --catalog-sha256 PRINTED_SHA256 --native-journal private/native.sqlite3
+```
+
+Replace PRINTED_SHA256 with the exact value emitted by the compiler.
+Open the loopback URL printed by the server. An optional positional backup path
+enables read-only history and build copying. Omit --native-journal for an
+ephemeral workspace. See [native runtime scope, verification and replay](docs/m16-m18-native-runtime.md). Regenerate old catalogs to obtain native effect metadata.
 
 ## Development
 
@@ -138,7 +152,7 @@ Start a read-only history and timeline workspace with only a local backup (no le
 python scripts/data_workspace.py private/backup.json --port 8765
 ```
 
-Omit the backup argument to run the independent damage tools alone. The regular app also exposes history, raw JSON details and explicit source/working/session exports. The new workspace never learns or analyzes, and older backups are not silently promoted to the current engine. See [M14](docs/m14-product-tools.md).
+Omit the backup argument to run the independent damage tools alone. The regular app also exposes history, raw JSON details and explicit source/working/session exports. Without the optional native catalog the workspace is read-only and does not analyze. With that catalog the separate native candidate can analyze, but learning remains inactive. Older backups are not silently promoted to the current engine. See [M14](docs/m14-product-tools.md).
 
 ## Independent secondary catalogue (M15.1)
 
