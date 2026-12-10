@@ -49,3 +49,21 @@ the actual stat/rounding consumers before allowing physical damage through.
 Preserve critical/Unaware and ability suppression semantics; do not remove any
 unsupported effect guards until the corresponding real action/damage/speed/
 forward and regression checks pass.
+
+## M13.2 — actual-kernel diagnostic bridge (not yet executed)
+
+`scripts/check_entry_projection.py` builds a separate diagnostic from the
+unchanged M12 fixture check and the M13 adapter. It runs the original direct
+stage-input path and the projected action path against the same M11 kernel,
+compares the complete diagnostic result, and checks Commander redirection,
+action cancellation, switch locking, cache fragment invalidation and speed
+stage projection. Exact source anchors fail closed if the original check changes.
+The projected path still uses unstaged stats and the existing kernel's rounding,
+rather than multiplying damage after the fact.
+
+    python scripts/check_entry_projection.py private/node-gk01-bundle.json private/md
+
+The three Python tests check anchor replacement, fail-closed behavior and
+generated JavaScript syntax. They do not execute private damage calculations.
+Actual-kernel diagnostic execution, actual speed arithmetic and ranking
+integration remain NOT VERIFIED until the trusted private inputs are available.

@@ -117,6 +117,10 @@ python scripts/check_md_tailwind.py private/node-gk01-bundle.json private/md
 
 See [M12 verification and reproduction](docs/m12-entry-state-tailwind.md), including complete candidate comparisons, journal replay and historical Mega slot reconstruction. Neither the normal local app nor the M11 validation web app activates M12 automatically.
 
+## M13 resolved-state projection (partial)
+
+The detached entry-state consumer ports project action eligibility, actual foe targets, damage stages, speed factors and a versioned cache key fragment. A separate differential diagnostic can compare the M12 direct and M13 projected paths against the same private kernel. Rankings and unsupported-effect guards are unchanged. See [M13 scope and verification](docs/m13-entry-projection.md).
+
 ## Contributing
 
 Develop on a branch; keep knowledge updates, behavior changes and refactors separate. Explain the evidence, invariant, before/after behavior and verification limits in each pull request. Do not upload personal backups or raw logs. Only reviewed synthetic fixtures and approved third-party data may be committed.
