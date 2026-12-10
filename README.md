@@ -2,7 +2,7 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: independent experimental native runtime (M18), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. The native ranking is partial and not certified against legacy history or the official game. The original compatibility path remains separate.
+**Status: independent experimental native runtime (M19), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. The native ranking is partial and not certified against legacy history or the official game. The original compatibility path remains separate.
 
 ## Product goal
 
@@ -21,6 +21,11 @@ Replace PRINTED_SHA256 with the exact value emitted by the compiler.
 Open the loopback URL printed by the server. An optional positional backup path
 enables read-only history and build copying. Omit --native-journal for an
 ephemeral workspace. See [native runtime scope, verification and replay](docs/m16-m18-native-runtime.md). Regenerate old catalogs to obtain native effect metadata.
+
+After standard Live T1, the opt-in **Comparar con reservas** button evaluates
+hard switches and supported pivots against all six unseen opponent reserve
+pairs per lead hypothesis. It is a separate diagnostic and export, not the
+journaled recommendation. See [M19](docs/m19-reserves.md).
 
 ## Development
 

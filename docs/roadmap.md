@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M18, 2026-12-10)
+## Current checkpoint (M19, 2026-12-10)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -24,6 +24,7 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M16 | Independent partial T1 simulator, unweighted rival hypotheses, Bring 4 / lead / primary and alternative plans, actual worker-based browser Analyze and reveal |
 | M17 | Native append-only decision journal, temporal shadow evidence, explicit feedback and session export |
 | M18 | Actual pinned-source stat/damage/speed and resolved-turn comparisons, 10-team / 50-preview bounded cold-start gate, native semantic replay |
+| M19 | Opt-in explicit reserve state, hard switches, damage/status pivots, forced replacement API and isolated reserve-aware Live T1 comparison |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
@@ -41,8 +42,9 @@ default, and is not certified as a replacement.
    and private projection pack/bundle. Run input preflight, full import and
    metadata preservation, historical semantic cases and actual legacy vs
    native recommendations. Old Engine 51 backup conversion is not this gate.
-2. Extend the native board to explicit switch/replacement and pivot events,
-   bench state and multi-turn search. Validate unknown and unsupported
+2. Extend the M19 reserve-aware Live T1 candidate to controlled preview
+   quartet ranking and full T2+ search; choose replacements under partial
+   information rather than treating them as known. Validate unknown and unsupported
    effects, action uncertainty (including misses), entry and order variants
    and risk-aware tactical scoring using positive/negative comparisons.
 3. Verify official M-D legality and remaining mechanics independently;
@@ -57,6 +59,10 @@ default, and is not certified as a replacement.
    untouched until a deliberate certified release.
 
 ---
+
+See [M19 reserve-aware comparison](m19-reserves.md) for current behavior and
+verified switching controls. The standard preview ranking and journal still
+use the M16 path.
 
 ## Original milestone checklist (historical)
 
