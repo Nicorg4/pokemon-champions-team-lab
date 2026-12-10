@@ -4,17 +4,19 @@ import json
 import shutil
 import subprocess
 import threading
+import tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 from data_workspace import DataWorkspace
 from local_app import Server,ROOT
+from native_journal import NativeJournal
 
 def main():
     fixture=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {tacticalFixture} from './tests/tactical-fixture.mjs';console.log(JSON.stringify(tacticalFixture()));"],cwd=ROOT))
     raw=json.dumps(fixture['catalog']).encode()
     payload={'sha256':hashlib.sha256(raw).hexdigest(),'catalog':fixture['catalog']}
     errors=[]
-    with Server(DataWorkspace(None,payload),0) as server:
+    with tempfile.TemporaryDirectory() as temp, Server(DataWorkspace(None,payload,NativeJournal(Path(temp)/'private'/'native.sqlite3',payload['sha256'])),0) as server:
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         try:
             with sync_playwright() as w:
@@ -36,9 +38,28 @@ def main():
                     expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
                     expect(page.locator('#native-selection')).to_contain_text('Bring 4')
                     assert page.locator('#native-ranking tr').count()==15
+                    page.click('#native-save-preview')
+                    expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
+                    expect(page.locator('#native-prior-evidence')).to_contain_text('0 feedback anteriores')
                     page.select_option('#native-reveal-1','1');page.select_option('#native-reveal-2','2')
                     page.click('#native-adapt')
                     expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
+                    page.click('#native-save-reveal')
+                    expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                    page.select_option('#native-feedback-selection','yes')
+                    page.select_option('#native-feedback-lead','yes')
+                    page.select_option('#native-feedback-turn','no')
+                    page.select_option('#native-feedback-plan','primary')
+                    page.select_option('#native-feedback-adherence','yes')
+                    page.select_option('#native-feedback-result','win')
+                    page.click('#native-save-feedback')
+                    expect(page.locator('#native-feedback-status')).to_contain_text('Feedback registrado')
+                    expect(page.locator('#native-history-status')).to_contain_text('1 sesiones')
+                    with page.expect_download() as ev:page.click('#native-export-session')
+                    stored=json.loads(Path(ev.value.path()).read_text())
+                    assert stored['events']['feedback']['body']['turn']=='no'
+                    assert stored['events']['feedback']['body']['result']=='win'
+                    assert stored['events']['reveal']['previous']==stored['events']['preview']['sha256']
                     with page.expect_download() as ev:page.click('#native-export-analysis')
                     record=json.loads(Path(ev.value.path()).read_text())
                     assert record['format']=='team-lab-native-analysis-v1'
@@ -56,5 +77,5 @@ def main():
                     assert not errors,errors
                 finally:browser.close()
         finally:server.shutdown();thread.join()
-    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'cancel':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'cancel':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()
