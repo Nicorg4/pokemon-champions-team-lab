@@ -30,6 +30,9 @@ test('unified preview, live, and replay share revision and do not rewrite M16 or
  const live=d.adaptUnified([1,2]);assert.equal(live.revision,preview.revision);
  assert.deepEqual(live.bring,preview.top.bring);assert.deepEqual(live.lead,preview.top.lead);
  assert.ok(live.read.best&&live.read.alternative);assert.equal(live.comparison.holdout.selectionUsed,false);
+ assert.equal(preview.metrics.reusedModes,1);assert.equal(live.comparison.diagnostics.selectionUsed,false);
+ assert.deepEqual(live.comparison.diagnostics.continuation.map(x=>x.key),[live.read.best.key,live.read.alternative.key]);
+ assert.deepEqual(live.comparison.diagnostics.accuracy.candidates.map(x=>x.key),[live.read.best.key,live.read.alternative.key]);
  assert.equal(JSON.stringify(old),before);assert.equal(JSON.stringify(preview),saved);
  preview.top.score+=1;assert.equal(JSON.stringify(d.analyzeUnified()),saved);
  const record={format:'team-lab-native-analysis-v1',input:{catalogSha256:createHash('sha256').update(bytes).digest('hex'),draft,rivals,rivalDraft:draft,engineRevision:UNIFIED_DECISION_REVISION},preview:JSON.parse(saved),live};

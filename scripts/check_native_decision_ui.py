@@ -128,6 +128,8 @@ def main():
                     expect(page.locator('#native-reserve-panel')).to_be_hidden()
                     page.click('#native-save-reveal')
                     expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                    for key in ('selection','lead','turn','plan','adherence','result'):
+                        assert page.locator('#native-feedback-'+key).input_value()=='unknown'
                     page.select_option('#native-feedback-plan','primary')
                     page.select_option('#native-feedback-adherence','yes')
                     page.select_option('#native-feedback-turn','partial')
@@ -139,6 +141,8 @@ def main():
                     assert unified['live']['bring']==unified['preview']['top']['bring']
                     assert unified['live']['lead']==unified['preview']['top']['lead']
                     assert unified['live']['comparison']['holdout']['selectionUsed'] is False
+                    assert unified['live']['comparison']['diagnostics']['selectionUsed'] is False
+                    assert unified['live']['comparison']['diagnostics']['continuation'][0]['key']==unified['live']['read']['best']['key']
                     page.fill('#native-name','Edited draft')
                     expect(page.locator('#native-analysis-result')).to_be_hidden()
                     expect(page.locator('#native-analysis-status')).to_contain_text('Entradas modificadas')

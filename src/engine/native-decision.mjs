@@ -84,16 +84,16 @@ function coveragePool(b,side,oracle,cap){
  for(const x of ordered)add(x);
  return {plans:[...chosen.values()],omitted:ordered.filter(x=>!chosen.has(x.k)).map(x=>x.p),total:ordered.length,actions:new Set([...a,...d].map(key)).size,covered:seen.size};
 }
-function challengeScore(p,contexts,oracle,metrics){
- const values=[];let worstCase=null;
+function challengeScore(p,contexts,oracle,metrics,capture=false){
+ const values=[];let worstCase=null,resolved=null;
  for(const c of contexts)for(const q of c.responses.plans){
   const x=simulateTurn(c.board,[...p,...q],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(x,oracle,{dedupeThreats:true});
   metrics.branches++;values.push(v.score);
-  if(!worstCase||v.score<worstCase.value.score)worstCase={scenario:c.id,value:v,board:compactBoard(x),opponent:planLabel(q,c.board),trace:x.trace};
+  if(!worstCase||v.score<worstCase.value.score){worstCase={scenario:c.id,value:v,board:compactBoard(x),opponent:planLabel(q,c.board),trace:x.trace};if(capture)resolved=x;}
  }
- return values.length?{key:planKey(p),plan:p,actions:planLabel(p,contexts[0].board),worst:worstCase.value.score,mean:mean(values),branches:values.length,worstCase}:null;
+ return values.length?{key:planKey(p),plan:p,actions:planLabel(p,contexts[0].board),worst:worstCase.value.score,mean:mean(values),branches:values.length,worstCase,...(capture?{resolved}:{})}:null;
 }
-export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baselinePlans=8,baselineGroupPlans=12,baselineRivalPlans=6,holdoutLimit=16}={}){
+export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baselinePlans=8,baselineGroupPlans=12,baselineRivalPlans=6,holdoutLimit=16,diagnostics=false}={}){
  for(const n of [ownPlans,rivalPlans,baselinePlans,baselineGroupPlans,baselineRivalPlans])if(!limit(n,2,48))throw Error('Invalid challenge search bound');
  if(!limit(holdoutLimit,0,48))throw Error('Invalid holdout bound');
  if(!Array.isArray(boards)||!boards.length||boards.length>96)throw Error('Expected bounded resolved hypotheses');
@@ -123,7 +123,7 @@ export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baseli
  // Compare the original winner and candidate against the SAME broader
  // opponent responses. This is an in-model challenge, not a holdout or
  // an independently observed battle. Same plan across hidden hypotheses.
- const ranked=[...expanded.values()].map(p=>challengeScore(p,contexts,oracle,metrics)).filter(Boolean).sort(comparePlans);
+ const ranked=[...expanded.values()].map(p=>challengeScore(p,contexts,oracle,metrics,diagnostics)).filter(Boolean).sort(comparePlans);
  const baseline=ranked.find(p=>p.key===narrowRanks[0]?.key)??null,candidate=ranked[0]??null;
  const withheld=contexts.filter(c=>c.holdout.length).map(c=>({...c,responses:{plans:c.holdout}}));
  const heldMetrics={branches:0};
@@ -135,10 +135,21 @@ export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baseli
   delta:oldHeld&&newHeld?newHeld.worst-oldHeld.worst:null,
   baselineWitness:oldHeld?.worstCase??null,candidateWitness:newHeld?.worstCase??null,branches:heldMetrics.branches,
   selectionUsed:false,independentGameEvidence:false};
+ let details=null;
+ if(diagnostics){
+  const finalists=ranked.slice(0,2);
+  // Diagnostic weights and conditional T2 are computed only after the
+  // all-hit ranking is fixed, on its actual two finalists and responses.
+  const accuracy=compareAccuracy(contexts.map(c=>({...c,rival:c.responses})),finalists,oracle,metrics);
+  if(excluded.length){accuracy.status='incomplete-no-preference';accuracy.preferredKey=null;}
+  const continuation=finalists.map(p=>({key:p.key,result:p.resolved?.reserves?resolvedContinuation(p.resolved,oracle,metrics):null}));
+  details={accuracy,continuation,selectionUsed:false};
+ }
+ for(const p of ranked)delete p.resolved;
  return {status:excluded.length?'partial-coverage':'conditional-comparison',scope:{...scope,ownCandidates:ranked.length,
   responsePlans:sum(contexts.map(c=>c.responses.plans.length)),responseUniverse:sum(contexts.map(c=>c.responses.total)),
   perHypothesis:contexts.map(c=>({id:c.id,ownActions:c.own.actions,ownActionsCovered:c.own.covered,rivalActions:c.responses.actions,rivalActionsCovered:c.responses.covered}))},
-  baseline,candidate,alternative:ranked[1]??null,holdout,delta:baseline&&candidate?candidate.worst-baseline.worst:null,
+  baseline,candidate,alternative:ranked[1]??null,holdout,...(diagnostics?{diagnostics:details}:{}),delta:baseline&&candidate?candidate.worst-baseline.worst:null,
   metrics:{...metrics,damage:oracle.metrics()}};
 }
 
@@ -445,7 +456,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
     'Reemplazos de KO enumerados; T2 acotado, sin azar, late Mega, duración completa de efectos ni búsqueda de todas las ramas T1.'],
    metrics:{...localMetrics,damage:localOracle.metrics()}};
  }
- function challengeOpening(revealedLead,selection={}){
+ function challengeOpening(revealedLead,selection={},options={}){
   if(!analysis?.top)throw Error('Analyze before opening challenge');
   const selected=selection.bring??analysis.top.bring,lead=selection.lead??analysis.top.lead,mega=selection.mega===undefined?analysis.top.mega:selection.mega;
   if(!Array.isArray(selected)||selected.length!==4||new Set(selected).size!==4||selected.some(s=>!roster.some(m=>m.slot===s))||
@@ -454,13 +465,13 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   const own=lead.map(s=>roster.find(m=>m.slot===s)),reserve=selected.filter(s=>!lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
   const h=reserveScenarios(knowledge,names,revealedLead,{rivalDraft});
   const boards=h.scenarios.map(s=>({id:s.id,board:initializeBoard(own,s.pair,mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve})}));
-  const comparison=compareResolvedOpenings(boards);
+  const comparison=compareResolvedOpenings(boards,options);
   return {revision:'native-opening-challenge-v1',bring:[...selected],lead:[...lead],mega,reveal:[...revealedLead],...comparison,
    warnings:['Comparación de búsqueda sobre las mismas hipótesis y respuestas rivales ampliadas. El holdout interno no selecciona el plan ni es evidencia de juego independiente.',
     'La apertura M19 se reevalúa contra el mismo conjunto de respuestas. Los planes candidatos son comunes a todas las hipótesis ocultas.',
     'No altera preview, journal ni Learning. Daño adverso condicionado a impactos, cobertura parcial de mecánicas.']};
  }
- function refineQuartet(bring,onProgress=()=>{}){
+ function refineQuartet(bring,onProgress=()=>{},{reuseFixed=false}={}){
   if(!analysis?.top)throw Error('Analyze before lead refinement');
   if(!Array.isArray(bring)||bring.length!==4||new Set(bring).size!==4||bring.some(s=>!roster.some(m=>m.slot===s)))throw Error('Invalid quartet');
   const fixed=analysis.ranking.find(r=>pairKey(r.bring)===pairKey(bring));
@@ -471,10 +482,15 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   // against the control with exact semantic parity; no pruning by score.
   const settings={ownPlans:6,rivalPlans:4,groupPlans:6};
   const modes=combinations(four,2).flatMap(lead=>[null,...lead.filter(m=>m.mega).map(m=>m.slot)].map(mega=>({lead,mega})));
+  const cached=reuseFixed?reservePreviews.get(true)?.top:null;
+  const seed=cached&&pairKey(cached.bring)===pairKey(bring)?cached:null;
+  let reusedModes=0;
   const rows=[],excluded=[];
   for(const [i,m] of modes.entries()){
    const reserve=four.filter(x=>!m.lead.includes(x));
-   const r=evaluateLead(m.lead,m.mega,groups,localOracle,settings,localMetrics,reserve,true);
+   const reuse=seed&&pairKey(seed.lead)===pairKey(m.lead)&&seed.mega===m.mega;
+   const r=reuse?Object.fromEntries(Object.entries(seed).filter(([k])=>k!=='baselineRank')):evaluateLead(m.lead,m.mega,groups,localOracle,settings,localMetrics,reserve,true);
+   if(reuse)reusedModes++;
    if(r)rows.push({...r,bring:four.map(x=>x.slot),reserve:reserve.map(x=>x.slot),score:r.mean});
    else excluded.push({lead:m.lead.map(x=>x.slot),mega:m.mega,reason:'no-supported-plan'});
    onProgress({completed:i+1,total:modes.length,branches:localMetrics.branches});
@@ -484,7 +500,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   return {revision:'native-reserve-lead-refinement-v1',status:rows.length?'experimental-partial':'no-supported-plan',
    bring:four.map(m=>m.slot),scope:{...hypotheses.coverage,settings,leadPairs:6,modesAttempted:modes.length,modesRanked:rows.length,probabilities:null},
    baseline:base?{...base,reads:undefined}:null,top:rows[0]??null,ranking:rows.map(({reads,...r},i)=>({...r,rank:i+1})),excluded,
-   metrics:{...localMetrics,damage:localOracle.metrics()},
+   metrics:{...localMetrics,damage:localOracle.metrics(),reusedModes},
    warnings:['Refinamiento de un cuarteto explícito; se evalúan sus seis leads y sus Megas iniciales. No optimiza globalmente los quince cuartetos.',
     'Mismos límites y función de valor M20; las reservas rivales son hipótesis, no evidencia revelada. No cambia el ranking M16 ni el journal.',
     'Usar esta selección para jugar no demuestra superioridad competitiva; el feedback de M16 debe seguir atribuido a su recomendación real.']};
@@ -494,7 +510,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   if(unified)return structuredClone(unified);
   const b=analyze(p=>onProgress({...p,phase:'base'}));
   const settings={baseline:b.scope.settings,reserve:{ownPlans:6,rivalPlans:4,groupPlans:6},refinedQuartets:1,
-   live:{ownPlans:24,rivalPlans:24,baselinePlans:8,baselineGroupPlans:12,baselineRivalPlans:6,holdoutLimit:16}};
+   live:{ownPlans:24,rivalPlans:24,baselinePlans:8,baselineGroupPlans:12,baselineRivalPlans:6,holdoutLimit:16,diagnostics:true}};
   if(!b.top){
    unified={...b,revision:UNIFIED_DECISION_REVISION,scope:{...b.scope,settings},warnings:[...b.warnings,'No hay finalista M16 evaluable.']};
    return structuredClone(unified);
@@ -505,7 +521,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
     scope:{...b.scope,settings,rowsRanked:0},warnings:['Sin cuarteto soportado en el modelo con reservas. No se sustituye silenciosamente por M16.']};
    return structuredClone(unified);
   }
-  const r=refineQuartet(q.top.bring,p=>onProgress({...p,phase:'refine'}));
+  const r=refineQuartet(q.top.bring,p=>onProgress({...p,phase:'refine'}),{reuseFixed:true});
   // All fifteen fixed finalists were compared on the same score. Refine
   // only the winner; other rows explicitly remain fixed-lead finalists.
   // Do not present the result as an exhaustive 90-mode search.
@@ -520,21 +536,21 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
    warnings:['M23 candidato unificado. Compara los finalistas M16 con reservas y refina todos los leads del cuarteto ganador.',
     'Los demás cuartetos conservan el lead inicial. Los planes de preview usan búsqueda acotada; Live amplía las respuestas tras reveal.',
     'Sin probabilidades de uso, simulación completa T2, RNG completo ni certificación oficial. Learning inactivo.'],
-   metrics:{branches:b.metrics.branches+q.metrics.branches+r.metrics.branches,baseBranches:b.metrics.branches,quartetBranches:q.metrics.branches,refinementBranches:r.metrics.branches}};
+   metrics:{branches:b.metrics.branches+q.metrics.branches+r.metrics.branches,baseBranches:b.metrics.branches,quartetBranches:q.metrics.branches,refinementBranches:r.metrics.branches,reusedModes:r.metrics.reusedModes}};
   return structuredClone(unified);
  }
  function adaptUnified(revealedLead,selection={}){
   if(!unified?.top)throw Error('Analyze unified before reveal');
   const locked={bring:selection.bring??unified.top.bring,lead:selection.lead??unified.top.lead,
    mega:selection.mega===undefined?unified.top.mega:selection.mega};
-  const c=challengeOpening(revealedLead,locked);
+  const c=challengeOpening(revealedLead,locked,{diagnostics:true});
   // The withheld sample is not used to reselect a plan. Incomplete
   // hypotheses remain disclosed; the supported candidate is experimental.
   return {revision:UNIFIED_DECISION_REVISION,status:c.candidate?'experimental-partial':'no-supported-plan',
    bring:c.bring,lead:c.lead,mega:c.mega,reveal:c.reveal,scope:c.scope,
    read:{leadSlots:[...revealedLead],coverage:c.scope.covered/c.scope.hypotheses,excluded:c.scope.excluded,
     best:c.candidate,alternative:c.alternative??null},
-   comparison:{baseline:c.baseline,delta:c.delta,holdout:c.holdout??null},
+   comparison:{baseline:c.baseline,delta:c.delta,holdout:c.holdout??null,diagnostics:c.diagnostics??null},
    metrics:c.metrics,warnings:[...c.warnings,'Principal y alternativa pertenecen a M23 y se registran bajo esa revisión. No se reordena usando el holdout.']};
  }
  return {analyze,adapt,adaptReserves,compareQuartets,adaptTwoTurn,challengeOpening,refineQuartet,analyzeUnified,adaptUnified};

@@ -37,6 +37,7 @@ function invalidateNativeDecision(){
  if(nativeDecisionWorker)nativeDecisionWorker.terminate();
  nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeQuartetComparison=null;clearNativeRefinement();nativeDecisionEl('quartet-result').replaceChildren();nativeDecisionInput=null;nativeDecisionSerial++;
  nativeRecordedId=null;nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
+ if(nativeJournalEnabled)for(const id of ['selection','lead','turn','plan','adherence','result'])nativeDecisionEl('feedback-'+id).value='unknown';
  for(const id of ['journal-status','prior-evidence','feedback-status'])nativeDecisionEl(id).replaceChildren();
  nativeDecisionEl('analysis-result').hidden=true;nativeDecisionEl('live-result').replaceChildren();nativeBusy(false);
  if(had)nativeDecisionEl('analysis-status').textContent='Entradas modificadas. Ejecutá un nuevo Analyze.';
@@ -152,7 +153,8 @@ nativeDecisionEl('analyze').onclick=()=>{
     nativeLive=m.result;const root=nativeDecisionEl('live-result');root.replaceChildren(element('p','Reveal · '+m.result.reveal.map(s=>nativeAnalysis.rivals[s-1]).join(' + ')+' · '+(m.elapsedMs/1000).toFixed(2)+' s'));
     renderPlan(root,'T1 principal adaptado',m.result.read.best);renderPlan(root,'Alternativa adaptada',m.result.read.alternative);
     if(m.result.comparison){const c=m.result.comparison;root.append(element('p','M23 · diferencia frente a M19 reevaluado '+number(c.delta)+' · cobertura '+(100*m.result.read.coverage).toFixed(1)+'%'));
-     if(c.holdout?.sampled)root.append(element('p','Respuestas omitidas: '+c.holdout.sampled+' · diferencia '+number(c.holdout.delta)+' · no usadas para elegir.'));}
+     if(c.holdout?.sampled)root.append(element('p','Respuestas omitidas: '+c.holdout.sampled+' · diferencia '+number(c.holdout.delta)+' · no usadas para elegir.'));
+     if(c.diagnostics)renderUnifiedDiagnostics(root,c.diagnostics,m.result.read);}
     for(const w of m.result.warnings??[])root.append(element('p',w));nativeBusy(false);
    }
   };
@@ -233,8 +235,8 @@ async function journalAction(fn,root){
  nativeSaving=true;syncNativeControls();
  const serial=nativeDecisionSerial;
  try{await fn(serial);}
- catch(e){root.textContent=e.message;}
- finally{nativeSaving=false;syncNativeControls();await refreshNativeJournal();}
+ catch(e){if(serial===nativeDecisionSerial)root.textContent=e.message;}
+ finally{if(serial===nativeDecisionSerial){nativeSaving=false;syncNativeControls();}await refreshNativeJournal();}
 }
 function renderPriorEvidence(report){
  const root=nativeDecisionEl('prior-evidence');root.replaceChildren(element('h3','Evidencia previa · build exacta'));
@@ -251,7 +253,8 @@ nativeDecisionEl('save-preview').onclick=()=>{
   const r=await api('native/journal/preview',{input:nativeDecisionInput,preview:nativeAnalysis});
   if(serial!==nativeDecisionSerial)return;
   nativeRecordedId=r.session;nativeDecisionEl('journal-status').textContent='Preview registrado antes del reveal · '+r.availableAt;
-  renderPriorEvidence(await api('native/journal/evidence',{id:r.session}));
+  const evidence=await api('native/journal/evidence',{id:r.session});
+  if(serial===nativeDecisionSerial)renderPriorEvidence(evidence);
  },nativeDecisionEl('journal-status'));
 };
 nativeDecisionEl('save-reveal').onclick=()=>{
@@ -395,3 +398,21 @@ nativeDecisionEl('use-refined').onclick=()=>{
 nativeDecisionEl('export-refined').onclick=()=>{
  if(nativeRefined)downloadLocalJson({format:'team-lab-native-lead-refinement-v1',input:nativeDecisionInput,comparison:nativeRefined},'team-lab-lead-refinement.json');
 };
+
+function renderUnifiedDiagnostics(root,d,read){
+ const detail=element('details');detail.append(element('summary','Riesgo de precisión y continuación T2 de estos mismos planes'));
+ if(d.accuracy){
+  const a=d.accuracy;detail.append(element('p',a.preferredKey?'Preferencia condicional por precisión base: '+(a.preferredKey===read.best.key?'principal':'alternativo'):'Cobertura insuficiente para preferir un plan.'));
+  for(const x of a.candidates)detail.append(element('p',x.actions.map(y=>y.moveName).join(' + ')+' · peor media '+number(x.worstExpected)+' · mínimo '+number(x.minOutcome?.score)+' · '+x.realizations+' ramas.'));
+  for(const w of a.warnings)detail.append(element('p',w));
+ }
+ for(const c of d.continuation){
+  detail.append(element('h3',(c.key===read.best.key?'Principal':'Alternativa')+' · T2 desde su peor rama T1'));
+  if(!c.result?.best){detail.append(element('p',c.result?.status==='terminal'?'Rama terminal':'Sin continuación soportada'));continue;}
+  const x=c.result.best.responses[0];
+  detail.append(element('p','Reemplazo propio hipotético · '+(c.result.best.ownReplacement.map(y=>y.actor+' → '+y.replacement).join(' / ')||'ninguno')));
+  renderPlan(detail,'T2 condicional',x.best);
+ }
+ detail.append(element('p','No predice el tablero real ni reordena T1 usando información futura.'));
+ root.append(detail);
+}

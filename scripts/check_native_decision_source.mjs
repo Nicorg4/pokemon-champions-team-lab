@@ -100,3 +100,17 @@ assert.equal(JSON.stringify(result),previewBefore);assert.ok(refineMs<90000);
 console.log(JSON.stringify({status:'PASS',reserveLeadRefinement:true,bring:refined.bring,baselineLead:refined.baseline.lead,
  refinedLead:refined.top.lead,baselineLowerQuartile:refined.baseline.lowerQuartile,refinedLowerQuartile:refined.top.lowerQuartile,
  modes:refined.scope.modesAttempted,branches:refined.metrics.branches,elapsedMs:Math.round(refineMs),semanticParityVerified:false}));
+
+const unifiedStart=performance.now(),unifiedSession=createNativeDecision(knowledge,draft,preview),unified=unifiedSession.analyzeUnified(),unifiedMs=performance.now()-unifiedStart;
+assert.equal(unified.revision,'native-decision-m23-v1');assert.equal(unified.ranking.length,15);
+assert.deepEqual(unified.top.bring,quartets.top.bring);assert.deepEqual(unified.top.lead,refined.top.lead);
+assert.equal(unified.top.lowerQuartile,refined.top.lowerQuartile);
+assert.equal(unified.metrics.reusedModes,1);assert.ok(unified.metrics.refinementBranches<refined.metrics.branches);
+const unifiedBefore=JSON.stringify(unified),unifiedLiveStart=performance.now(),ul=unifiedSession.adaptUnified([1,2]),unifiedLiveMs=performance.now()-unifiedLiveStart;
+assert.equal(ul.revision,unified.revision);assert.ok(ul.read.best);
+assert.deepEqual(ul.bring,unified.top.bring);assert.deepEqual(ul.lead,unified.top.lead);
+assert.equal(ul.comparison.diagnostics.selectionUsed,false);assert.equal(ul.comparison.holdout.selectionUsed,false);
+assert.equal(JSON.stringify(unified),unifiedBefore);assert.ok(unifiedMs<90000&&unifiedLiveMs<30000);
+console.log(JSON.stringify({status:'PASS',unifiedDecision:true,analyzeMs:Math.round(unifiedMs),liveMs:Math.round(unifiedLiveMs),branches:unified.metrics,
+ liveBranches:ul.metrics.branches,accuracyBranches:ul.metrics.accuracyBranches,continuationBranches:ul.metrics.continuationBranches,
+ coverage:unified.top.coverage,bring:unified.top.bring,lead:unified.top.lead,liveCoverage:ul.read.coverage,performanceGoal8s:unifiedMs<8000,semanticParityVerified:false}));

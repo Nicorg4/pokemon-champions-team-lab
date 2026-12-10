@@ -60,3 +60,11 @@ test('refine all six lead pairs and own Mega modes for one quartet, without chan
  assert.equal(JSON.stringify(p),before);
  assert.throws(()=>d.refineQuartet([1,1,3,4]),/Invalid quartet/);
 });
+
+test('refinement reuses exactly the cached M20 winning mode without changing semantic output',()=>{
+ const {k,draft,names}=fixture(),d=createNativeDecision(k,draft,names,{rivalDraft:draft,settings:{ownPlans:2,rivalPlans:2,groupPlans:2}});
+ d.analyze();const q=d.compareQuartets(()=>{},{optimize:true});
+ const a=d.refineQuartet(q.top.bring),b=d.refineQuartet(q.top.bring,()=>{},{reuseFixed:true});
+ const {metrics:x,...u}=a,{metrics:y,...v}=b;
+ assert.deepEqual(v,u);assert.equal(y.reusedModes,1);assert.ok(y.branches<x.branches);
+});
