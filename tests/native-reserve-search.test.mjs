@@ -11,6 +11,9 @@ test('reserve hypotheses enumerate all six unseen pairs without pretending actua
  assert.equal(new Set(r.scenarios.map(s=>s.reserve.map(m=>m.slot).join(':'))).size,6);
  assert.ok(r.scenarios.every(s=>s.reserve.length===2&&s.reserve.every(m=>![1,2].includes(m.slot))));
  const h=reserveScenarios(k,names,[1,2]);assert.equal(h.scenarios.filter(s=>s.mega===null).length,12);
+ assert.ok(h.scenarios.some(s=>s.mega!==null),'fixture must exercise Mega reserve hypotheses');
+ assert.equal(h.scenarios.length,h.coverage.baseHypotheses*6);
+ assert.ok(h.scenarios.every(s=>s.reserve.every(m=>![1,2].includes(m.slot))));
 });
 test('reserve-aware live comparison uses locked quartet and leaves preview and standard adaptation intact',()=>{
  const {catalog,draft}=tacticalFixture(),k=createNativeCatalog(catalog),names=draft.members.map(m=>m.name);

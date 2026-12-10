@@ -69,7 +69,7 @@ export function opponentScenarios(knowledge,names,{rivalDraft=null,reserveMode=f
   for(const f of pair)for(const mega of f.megas){
    const members=pair.map(x=>stressProfile(x,0,x.slot===f.slot?mega:null,reserveMode));
    scenarios.push({id:pairId(members)+'|mega|'+mega.form.id,leadSlots:members.map(m=>m.slot),pair:members,mega:f.slot,
-    evidence:'source-possibility',assumptions:members.map(m=>m.assumption)});
+    evidence:'source-possibility',assumptions:members.map(m=>m.assumption),...(reserveMode?{reservePool:facts.filter(x=>!pair.includes(x)).map(x=>stressProfile(x,0,null,true))}:{})});
   }
  }
  return {names:facts.map(f=>f.species.name),scenarios,coverage:{kind:'unweighted-legal-possibility-stress',pairCount:15,scenarioCount:scenarios.length,probabilities:null,
