@@ -25,3 +25,7 @@ test('empty, unknown and invalid check sets cannot imply success',()=>{
  assert.deepEqual(summarizeBuildEvidence(),{legality:'unknown',knowledge:'unknown',simulation:'unknown'});
  assert.deepEqual(summarizeBuildEvidence({legality:['legal','unknown'],knowledge:['complete','unexpected'],simulation:['supported','partial']}),{legality:'unknown',knowledge:'unknown',simulation:'partial'});
 });
+
+test('sparse requirement sets cannot silently certify',()=>{
+ assert.deepEqual(summarizeBuildEvidence({legality:Array(1),knowledge:['complete',,],simulation:['supported',,]}),{legality:'unknown',knowledge:'unknown',simulation:'unknown'});
+});
