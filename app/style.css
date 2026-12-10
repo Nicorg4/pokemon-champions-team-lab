@@ -2,3 +2,5 @@
 .draft-build{border:1px solid var(--edge);border-radius:8px;padding:14px;margin:14px 0}.draft-build h3{margin-top:0}.invalid-budget{color:#ffb5ac}#builder-result{margin-top:16px;overflow-wrap:anywhere}#builder-result p{font-size:.85rem}
 
 .data-json{white-space:pre-wrap;overflow-wrap:anywhere;max-height:460px;overflow:auto;background:var(--bg);border:1px solid var(--edge);padding:12px;border-radius:6px;font-size:.8rem}
+
+#damage-output{margin-top:16px;overflow-wrap:anywhere}#damage-output details{padding:8px 12px;border:1px solid var(--edge);border-radius:8px}#damage-flags{margin:12px 0}

@@ -32,4 +32,20 @@ class DataWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.call('catalog')[0],404)
         self.assertEqual(self.app.data,self.data)
 
+    def test_tools_only_without_backup(self):
+        self.server.app=DataWorkspace(None)
+        r=self.call('state')[1];self.assertTrue(r['dataOnly']);self.assertIsNone(r['backup'])
+        self.assertEqual(self.call('data/history',{})[0],400)
+        self.assertEqual(self.call('data/backup',{'kind':'source'})[0],400)
+        self.assertEqual(self.call('analyze',{})[0],404)
+
+    def test_only_explicit_damage_modules_are_served(self):
+        c=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=5)
+        try:
+            for path in ('/damage-tool.js','/src/domain/resolved-damage.mjs','/src/domain/types.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-state.mjs','/src/engine/entry-projection.mjs'):
+                c.request('GET',path);r=c.getresponse();self.assertEqual(r.status,200);self.assertIn('javascript',r.getheader('Content-Type'));r.read()
+            for path in ('/src/engine/selection-search.mjs','/scripts/local_app.py','/private/backup.json'):
+                c.request('GET',path);r=c.getresponse();self.assertEqual(r.status,404);r.read()
+        finally:c.close()
+
 if __name__=='__main__':unittest.main()

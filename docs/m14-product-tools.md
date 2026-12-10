@@ -55,3 +55,19 @@ healing, Sash, conditional power, multihit, inferred item/ability effects,
 full battle simulation or legality. No change to ranking. This is a
 candidate pending actual-kernel/in-game differential checks, not full
 damage-calculator certification. Twelve public Node tests added.
+
+## M14.4 — standalone damage workspace and real browser test
+
+The local UI now exposes the resolved-damage calculator with all stat,
+typing, stage, field and modifier inputs, sixteen rolls, KO odds, and
+an inspectable arithmetic trace. It uses only explicitly allowed same-origin
+source modules. No API call or private data is required by the calculator.
+
+    python scripts/data_workspace.py --port 8765
+
+With no backup supplied, the same server runs the tools-only view. The
+history and backup export panels are hidden and their API calls reject
+missing data. Standard app and validation app also expose the calculator.
+Added actual browser-to-loopback synthetic-data E2E CI job covering
+history, timeline, original JSON download, damage, input rejection,
+mobile width and page errors. Real private runtime E2E remains separate.

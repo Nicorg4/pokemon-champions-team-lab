@@ -138,7 +138,7 @@ Start a read-only history and timeline workspace with only a local backup (no le
 python scripts/data_workspace.py private/backup.json --port 8765
 ```
 
-The regular app also exposes history, raw JSON details and explicit source/working/session exports. The new workspace never learns or analyzes, and older backups are not silently promoted to the current engine. See [M14](docs/m14-product-tools.md).
+Omit the backup argument to run the independent damage tools alone. The regular app also exposes history, raw JSON details and explicit source/working/session exports. The new workspace never learns or analyzes, and older backups are not silently promoted to the current engine. See [M14](docs/m14-product-tools.md).
 
 ## Contributing
 
