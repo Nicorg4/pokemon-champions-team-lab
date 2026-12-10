@@ -15,6 +15,7 @@ class Fake:
     def close(self):pass
     def analyze(self,value):self.calls+=1;return {'accepted':value}
     complete=abandon=feedback=select=analyze
+    legacy_history=legacy_detail=export_backup=export_session=analyze
 
 class HttpTests(unittest.TestCase):
     def setUp(self):
@@ -36,6 +37,15 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(self.app.calls,0)
         status,body,headers=self.request('POST','/api/analyze',t,'{"test":1}');self.assertEqual(status,200);self.assertEqual(json.loads(body),{'accepted':{'test':1}});self.assertEqual(self.app.calls,1)
         self.assertEqual(headers['Cache-Control'],'no-store');self.assertIn("frame-ancestors 'none'",headers['Content-Security-Policy'])
+    def test_private_data_routes_use_same_authorization(self):
+        t={'X-Team-Lab-Token':self.server.token,'Origin':self.server.origin,'Content-Type':'application/json'}
+        for path in ('history','detail','backup','session'):
+            path='/api/data/'+path
+            self.assertEqual(self.request('POST',path,{},'{}')[0],403)
+            self.assertEqual(self.request('POST',path,{**t,'Origin':'http://evil.test'},'{}')[0],403)
+            self.assertEqual(self.request('POST',path,t,'{}')[0],200)
+        self.assertEqual(self.app.calls,4)
+        self.assertEqual(self.request('GET','/product-data.js')[0],200)
     def test_only_explicit_static_assets_served(self):
         status,body,_=self.request('GET','/');self.assertEqual(status,200);self.assertIn(self.server.token.encode(),body)
         self.assertEqual(self.request('GET','/../private/backup.json')[0],404)

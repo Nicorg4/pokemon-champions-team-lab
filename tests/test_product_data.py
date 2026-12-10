@@ -1,0 +1,53 @@
+import sys
+import unittest
+from pathlib import Path
+from copy import deepcopy
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'scripts'))
+from product_data import history_page,history_detail,backup_export,session_export
+
+class ProductDataTests(unittest.TestCase):
+    def setUp(self):
+        self.source={'state':{'engineVersion':52,'dataSchemaVersion':36,'logs':[
+            {'id':'a','team':'a','date':'old','season':'S1','result':'Victoria','p1':'A','turnWorked':'No','battleTimeline':{'turns':[{'private':'note'}]}},
+            {'id':'b','team':'b','season':'S2','result':'Derrota','p1':'B','recommended':{'x':1}},
+            {'id':'c','team':'a','season':'S2','result':'Victoria','p1':'C','selectionWorked':'Sí'},
+            None]},'teams':{'a':{'members':[]}}}
+    def test_pagination_keeps_source_index_and_invalid_rows(self):
+        one=history_page(self.source,{'limit':2})
+        self.assertEqual([r['index'] for r in one['rows']],[3,2]);self.assertFalse(one['rows'][0]['valid'])
+        self.assertEqual(one['nextOffset'],2)
+        two=history_page(self.source,{'offset':2,'limit':2})
+        self.assertEqual([r['index'] for r in two['rows']],[1,0]);self.assertIsNone(two['nextOffset'])
+    def test_filters_and_raw_feedback(self):
+        r=history_page(self.source,{'team':'a','result':'Victoria','query':'c'})
+        self.assertEqual(r['matched'],1);self.assertEqual(r['rows'][0]['id'],'c')
+        self.assertEqual(r['rows'][0]['selectionWorked'],'Sí');self.assertEqual(r['rows'][0]['leadWorked'],'')
+        self.assertEqual(r['results'],{'Victoria':1});self.assertEqual(r['filters']['season'],['S1','S2'])
+    def test_detail_detached_and_preserves_unknown_fields(self):
+        before=deepcopy(self.source);d=history_detail(self.source,{'index':0})
+        self.assertEqual(d['record'],before['state']['logs'][0])
+        d['record']['battleTimeline']['turns'][0]['private']='changed'
+        self.assertEqual(self.source,before)
+    def test_original_and_working_exports_distinct(self):
+        working=deepcopy(self.source);working['teams']['draft-1']={}
+        raw=backup_export(self.source,working,{'kind':'source'})
+        copy=backup_export(self.source,working,{'kind':'working'})
+        self.assertEqual(raw,self.source);self.assertEqual(copy,working)
+        copy['state']['logs'].clear();self.assertEqual(len(working['state']['logs']),4)
+        self.assertNotIn('draft-1',raw['teams'])
+    def test_session_export_separate_format(self):
+        class J:
+            def read(self,id):return {'preview':{'payload':{'id':id}} if id=='yes' else None,'complete':None,'abandoned':None,'feedback':None}
+        r=session_export(J(),{'id':'yes'})
+        self.assertEqual(r['format'],'team-lab-journal-session-v1')
+        self.assertEqual(r['events']['preview']['payload']['id'],'yes')
+        with self.assertRaises(ValueError):session_export(J(),{'id':'no'})
+    def test_invalid_inputs(self):
+        for request in [{'offset':True},{'offset':-1},{'limit':0},{'limit':51},{'query':5},{'extra':1}]:
+            with self.assertRaises(ValueError):history_page(self.source,request)
+        for request in [{'index':True},{'index':-1},{'index':4},{'index':0,'extra':1}]:
+            with self.assertRaises(ValueError):history_detail(self.source,request)
+        with self.assertRaises(ValueError):backup_export(self.source,self.source,{'kind':'anything'})
+
+if __name__=='__main__':unittest.main()

@@ -11,6 +11,7 @@ from session_runtime import DecisionSession
 from fast_session_runtime import FastDecisionSession
 from session_store import Journal
 from learning_shadow import report
+from product_data import history_page, history_detail, backup_export, session_export
 from team_builder import Drafts, CATALOG, DETAILS, AUDIT, query, validate_request, from_member
 
 ASSETS = Path(__file__).resolve().parents[1] / 'app'
@@ -18,6 +19,7 @@ ASSETS = Path(__file__).resolve().parents[1] / 'app'
 
 class Application:
     def __init__(self, bundle, data, journal, *, timeout=150, idle_timeout=300, purpose='decision', drafts=None):
+        self.source_data = data
         self.bundle = verify_bundle(bundle); self.data = {**data, 'teams':dict(data['teams'])}; self.journal = journal
         self.drafts = drafts; self._catalog = None
         if drafts:
@@ -39,6 +41,18 @@ class Application:
         return [{'key':key,'name':team.get('name',key),'draft':key.startswith('draft-'),'members':[
             {k:m.get(k) for k in ('name','item','ability','nature','stats','megaForm')} | {'moves':[x.get('name') for x in m.get('moves',[]) if isinstance(x,dict)]}
             for m in team['members']]} for key,team in self.data['teams'].items() if len(team.get('members',[]))==6]
+
+    def legacy_history(self,value):
+        return history_page(self.source_data,value)
+
+    def legacy_detail(self,value):
+        return history_detail(self.source_data,value)
+
+    def export_backup(self,value):
+        return backup_export(self.source_data,self.data,value)
+
+    def export_session(self,value):
+        return session_export(self.journal,value)
 
     def catalog(self):
         if self._catalog is None:self._catalog=query(self.bundle,self.data,CATALOG,{})
@@ -168,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
     def do_GET(self):
         if not self.authorized():return self.send(403,{'error':'Forbidden'})
-        assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/builder.js':('builder.js','text/javascript; charset=utf-8')}
+        assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/builder.js':('builder.js','text/javascript; charset=utf-8'),'/product-data.js':('product-data.js','text/javascript; charset=utf-8')}
         try:
             if self.path in assets:
                 name,kind=assets[self.path];data=(ASSETS/name).read_text(encoding='utf-8')
@@ -179,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:return self.send(500,{'error':'Local operation failed'})
     def do_POST(self):
         if not self.authorized(True):return self.send(403,{'error':'Forbidden'})
-        actions={'/api/analyze':'analyze','/api/complete':'complete','/api/abandon':'abandon','/api/feedback':'feedback','/api/select':'select','/api/builder/source':'builder_source','/api/builder/options':'builder_options','/api/builder/audit':'builder_audit','/api/builder/save':'builder_save'}
+        actions={'/api/analyze':'analyze','/api/complete':'complete','/api/abandon':'abandon','/api/feedback':'feedback','/api/select':'select','/api/builder/source':'builder_source','/api/builder/options':'builder_options','/api/builder/audit':'builder_audit','/api/builder/save':'builder_save','/api/data/history':'legacy_history','/api/data/detail':'legacy_detail','/api/data/backup':'export_backup','/api/data/session':'export_session'}
         if self.path not in actions:return self.send(404,{'error':'Not found'})
         try:
             n=int(self.headers.get('Content-Length','0'))
