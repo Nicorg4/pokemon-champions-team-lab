@@ -142,7 +142,7 @@ Omit the backup argument to run the independent damage tools alone. The regular 
 
 ## Independent secondary catalogue (M15.1)
 
-The pinned Showdown source can be built locally and projected into a private versioned catalogue without the HTML. It also exposes an explicit six-build validator using the actual secondary M-D rules. This is not official legality or complete simulation. See [M15 source setup](docs/m15-native-catalog.md).
+The pinned Showdown source can be built locally and projected into a private versioned catalogue without the HTML. It also exposes an explicit six-build validator using the actual secondary M-D rules. This is not official legality or complete simulation. See [M15 source setup](docs/m15-native-catalog.md). With a generated JSON and its printed SHA-256, launch the independent catalog-backed Team Builder, coverage diagnostics and damage/speed tools using the instructions in [M15 native workspace](docs/m15-native-workspace.md). No upstream runtime or legacy kernel is required for ordinary workspace use.
 
 ## Contributing
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M15.1, 2026-12-10)
+## Current checkpoint (M15.8, 2026-12-10)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -20,20 +20,22 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M13 | Detached action/target projections, ordered entry branches, explicit stat candidate, scoped damage diagnostics, branch memo and input preflight |
 | M14 | Independent read-only history/timeline/export, resolved damage and offensive/bulk SP benchmarks, real browser-to-server tools checks |
 | M15.1 | Pinned secondary M-D catalog compiler and source team validator, without legacy kernel |
+| M15.2–M15.8 | Independent projected catalog consumer, six-build audit, native builder and JSON draft migration, type profiles by Mega mode, damage/speed prefill and constrained SP benchmarks |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
-[M14](m14-product-tools.md), [M15](m15-native-catalog.md).
+[M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
 The new independent tools and source compiler do not alter default tactical
 ranking; a source validator pass is not official game legality or engine
 coverage certification.
 
 ### Active next gates
 
-1. Connect a validated local catalog to the independent damage/benchmark and
-   Team Builder UI, preserving exact form identity, explicit modifiers,
-   source provenance and unknown/unsupported effects. Keep upstream
-   compilation isolated; investigate its dependency audit before adopting
-   runtime dependencies. Verify current official regulation separately.
+1. Build an independent recommendation runtime on the native catalog ports;
+   start with explicit capability/evidence contracts and resolved board/action
+   mechanics. Integrate real-kernel and secondary damage/speed differential
+   checks before automatic effect consumers. Maintain distinct legality,
+   mechanic support, and opponent probability. Keep upstream compilation
+   isolated; verify official regulation independently.
 2. Restore exact private GK-01 bundle and M-D projections; run input preflight
    and real-kernel diagnostics. Restore latest schema-36 backup and I5b/GK-01
    originals for full comparisons. The recovered older Engine 51 backup
