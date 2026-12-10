@@ -20,7 +20,7 @@ export function assessMembership(snapshot,key,context){
 export function summarizeBuildEvidence({legality=[],knowledge=[],simulation=[]}={}){
   function classify(values,domain,negative,positive,partial){
     if(!Array.isArray(values)||!values.length)return 'unknown';
-    const states=values.map(value=>domain.includes(value)?value:'unknown');
+    const states=Array.from(values,value=>domain.includes(value)?value:'unknown');
     if(states.includes(negative))return negative;
     if(states.includes('unknown'))return 'unknown';
     if(partial&&states.includes(partial))return partial;
