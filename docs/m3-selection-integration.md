@@ -43,3 +43,7 @@ Repeat separately for each reference. No recommendations or personal history are
 ## Next
 
 Prioritize functional migration over additional isolated helpers: isolate the opening/tactical action search, compose opponent preview and tactical evaluation with explicit scoped context, then replace legacy forward/learning ports. Add multiple independent known/unknown-team previews and historical replay gates. A standalone public engine and deployable app remain pending, as do current regulation verification, full migrations/history-metadata parity, persistent-origin storage, full historical and legal cold-start suites, and performance optimization. Previous cache candidates are still experimental. No merge or stable release.
+
+## Follow-up fixture correction (M4.1)
+
+The original comparator selected the first log with six preview slots; direct imported-state inspection found only five nonempty names in that fixture. The original paired output equality is valid but does not establish full six-rival preview coverage. M4.1 introduced a stricter selector (six recognized, canonically distinct rivals) and passed full paired tests in both references with Aegis, plus Mono on GK-01 with history retained. See [M4.1](m4-opening-forward-integration.md) for exact results and limits.
