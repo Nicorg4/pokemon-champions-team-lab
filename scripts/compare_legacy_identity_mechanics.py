@@ -22,7 +22,7 @@ with sync_playwright() as w:
             page = browser.new_page()
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
-            page.route('**/*', lambda route: route.abort())
+            page.route('**/*', lambda r: r.abort())
             page.set_content(raw.decode(), wait_until='domcontentloaded')
             page.wait_for_function("document.documentElement.dataset.teamLabReady==='true'")
             result = page.evaluate(r"""source=>{
