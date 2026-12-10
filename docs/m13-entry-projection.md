@@ -1,0 +1,51 @@
+# M13.1 — Resolved entry-state consumer ports (partial)
+
+## Evidence and scope
+
+M12 implements explicit resolved events; the legacy forward/risk interfaces still
+consume independently derived actions, speed and damage state. Wiring a stage
+multiplier blindly into those interfaces risks double applying boosts or allowing
+an action from an unavailable occupancy. Slow Start is especially important:
+the M12 factor is returned by the model but not consumed by legacy arithmetic.
+
+Add a narrow detached adapter in `src/engine/entry-projection.mjs` with:
+- entry-state action/switch gates (not full move or replacement legality);
+- explicit ordinary foe-attack target resolution, including actual occupancy IDs
+  and per-target stage input;
+- a legacy damage patch for supported stage/spread cases, rejecting non-unit
+  Slow Start offensive factors instead of silently dropping them;
+- an explicit speed-stage/factor port;
+- a versioned resolved-entry-state key fragment, excluding audit history but
+  including turn, topology, abilities, stages, timers and cancellation.
+
+The caller supplies already-resolved state, attack class, action and slot.
+Unknown target classes and default retargeting are unresolved, not illegal.
+No opponent ability inference, move effect guessing, fitted coefficients or
+species-name strategy rules are introduced. The key is not a complete tactical
+cache key: field, HP, builds, items, move details and evidence must remain in the
+outer context.
+
+## Verification
+
+`node --test tests/entry-projection.test.mjs` exercises eleven synthetic tests
+covering gates, redirect, spread, same-turn cancellation, replacement, unsupported
+classes, separate physical/special stage inputs, Slow Start, key invalidation
+and immutability. Public CI includes this suite. This document is not an assertion
+that CI has passed.
+
+The private I5b/GK-01 HTML, current backup and M-D projections were not mounted
+in the new development environment. No private baseline regeneration, real
+damage/speed integration, Analyze, Live T1, replay, Chromium or historical/cold
+start regression was performed for M13.1. All such checks are NOT VERIFIED.
+No change to M12, main, existing rankings, guards or default app.
+
+## Next boundary
+
+Connect the adapter to a separate generated-runtime diagnostic using the exact
+private bundle. Compare the real damage stage and target count paths against
+the existing M12 check, then integrate action generation and resolved branch
+transitions under a separate validation-only runner. Implement Slow Start in
+the actual stat/rounding consumers before allowing physical damage through.
+Preserve critical/Unaware and ability suppression semantics; do not remove any
+unsupported effect guards until the corresponding real action/damage/speed/
+forward and regression checks pass.
