@@ -2,7 +2,7 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: independent experimental native runtime (M19), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. The native ranking is partial and not certified against legacy history or the official game. The original compatibility path remains separate.
+**Status: independent experimental native runtime (M21), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. The native ranking is partial and not certified against legacy history or the official game. The original compatibility path remains separate.
 
 ## Product goal
 
@@ -26,6 +26,11 @@ After standard Live T1, the opt-in **Comparar con reservas** button evaluates
 hard switches and supported pivots against all six unseen opponent reserve
 pairs per lead hypothesis. It is a separate diagnostic and export, not the
 journaled recommendation. See [M19](docs/m19-reserves.md).
+
+M20 adds **Comparar cuartetos con reservas** before reveal and **Explorar T2**
+after Live T1. The latter also compares base-accuracy sensitivity of the two
+M19 finalist plans. These are separately exported diagnostics; the M16
+journal and default recommendation remain unchanged. See [M20–M21](docs/m20-m21-decision-comparison.md).
 
 ## Development
 

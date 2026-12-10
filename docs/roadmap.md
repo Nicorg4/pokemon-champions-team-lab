@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M19, 2026-12-10)
+## Current checkpoint (M21.3, 2026-12-10)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -25,6 +25,8 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M17 | Native append-only decision journal, temporal shadow evidence, explicit feedback and session export |
 | M18 | Actual pinned-source stat/damage/speed and resolved-turn comparisons, 10-team / 50-preview bounded cold-start gate, native semantic replay |
 | M19 | Opt-in explicit reserve state, hard switches, damage/status pivots, forced replacement API and isolated reserve-aware Live T1 comparison |
+| M20 | Reserve-aware comparison of all M16 quartet finalists, fixed lead/Mega, conditional resolved T2 search and forced replacement choices |
+| M21 | Per-target base-accuracy stress comparison of two finalists, partial feedback and stricter evidence reporting, structural legacy audit, measured optimization control |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
@@ -42,11 +44,12 @@ default, and is not certified as a replacement.
    and private projection pack/bundle. Run input preflight, full import and
    metadata preservation, historical semantic cases and actual legacy vs
    native recommendations. Old Engine 51 backup conversion is not this gate.
-2. Extend the M19 reserve-aware Live T1 candidate to controlled preview
-   quartet ranking and full T2+ search; choose replacements under partial
-   information rather than treating them as known. Validate unknown and unsupported
-   effects, action uncertainty (including misses), entry and order variants
-   and risk-aware tactical scoring using positive/negative comparisons.
+2. Compare M20/M21 candidate decisions against exact historical and authored
+   semantic controls. Jointly search lead and quartet with reservations;
+   integrate T2 under observable-state information boundaries before using
+   it to rerank T1. Expand mechanic coverage and current evidence, including
+   accuracy modifiers, random effects and entry/order variants. Do not
+   promote the comparison until its tactical quality and latency justify it.
 3. Verify official M-D legality and remaining mechanics independently;
    integrate current meta priors only with actual evidence and clear version
    and regulation provenance. Pinned simulator results are secondary evidence.
@@ -62,7 +65,8 @@ default, and is not certified as a replacement.
 
 See [M19 reserve-aware comparison](m19-reserves.md) for current behavior and
 verified switching controls. The standard preview ranking and journal still
-use the M16 path.
+use the M16 path. See [M20–M21](m20-m21-decision-comparison.md) for quartet
+comparison, conditional continuation, accuracy and evidence gates.
 
 ## Original milestone checklist (historical)
 
