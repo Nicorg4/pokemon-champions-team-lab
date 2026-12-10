@@ -332,12 +332,33 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
  const roster=knowledge.decisionRoster(draft),preview=opponentScenarios(knowledge,names,{rivalDraft}),bounds=normalizeSettings(settings);
  const groups=groupScenarios(preview),oracle=newOracle(),metrics={branches:0};
  let analysis=null;const reservePreviews=new Map();
- function analyze(onProgress=()=>{}){
+ let reserveContext=null;
+ const reserves=()=>reserveContext??=(expandReserveScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true})));
+ const task=(lead,mega,reserve=null)=>({lead:lead.map(x=>typeof x==='number'?x:x.slot),mega,reserve:reserve?.map(x=>typeof x==='number'?x:x.slot)??null});
+ const taskKey=t=>JSON.stringify([t.lead,t.mega,t.reserve]);
+ function evaluateLeadTask(t){
+  const slots=(xs,n)=>Array.isArray(xs)&&xs.length===n&&new Set(xs).size===n&&xs.every(s=>Number.isInteger(s)&&roster.some(m=>m.slot===s));
+  if(!t||!slots(t.lead,2)||t.mega!==null&&(!t.lead.includes(t.mega)||!roster.find(m=>m.slot===t.mega)?.mega)||
+   t.reserve!==null&&(!slots(t.reserve,2)||t.reserve.some(s=>t.lead.includes(s))))throw Error('Invalid lead task');
+  const lead=t.lead.map(s=>roster.find(m=>m.slot===s)),reserve=t.reserve?.map(s=>roster.find(m=>m.slot===s))??null;
+  const o=newOracle(),m={branches:0},g=reserve?groupScenarios(reserves()):groups;
+  const r=evaluateLead(lead,t.mega,g,o,reserve?{ownPlans:6,rivalPlans:4,groupPlans:6}:bounds,m,reserve,!!reserve);
+  return {key:taskKey(t),result:r,metrics:{...m,damage:o.metrics()}};
+ }
+ const collect=(t,computed,m,fn)=>{
+  if(!computed)return fn();
+  const x=computed.get(taskKey(t));if(!x)throw Error('Missing lead task result');
+  m.branches+=x.metrics.branches;return x.result;
+ };
+ const damageMetrics=(computed,o)=>computed?[...computed.values()].reduce((a,x)=>{
+  for(const k of ['calls','hits','size'])a[k]+=x.metrics.damage[k];return a;
+ },{calls:0,hits:0,size:0}):o.metrics();
+ function analyze(onProgress=()=>{},computed=null){
   if(analysis)return analysis;
   const modes=new Map(),pairs=combinations(roster,2);
   for(const [i,pair] of pairs.entries()){
    for(const mega of [null,...pair.filter(x=>x.mega).map(x=>x.slot)]){
-    const r=evaluateLead(pair,mega,groups,oracle,bounds,metrics);
+    const r=collect(task(pair,mega),computed,metrics,()=>evaluateLead(pair,mega,groups,oracle,bounds,metrics));
     if(r)modes.set(modeKey(pair,mega),r);
    }
    onProgress({completed:i+1,total:pairs.length,branches:metrics.branches});
@@ -371,7 +392,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   analysis={revision:NATIVE_DECISION_REVISION,status:top?'experimental-partial':'no-supported-plan',sourceRevision:knowledge.revision,
    scope:{preview:preview.coverage,settings:bounds,rowsRanked:rows.length,totalQuartets:15,leadModes:modes.size,
     probabilities:null},ranking,top,roster:roster.map(m=>({slot:m.slot,name:m.name,mega:m.mega?.name??null})),
-   rivals:preview.names,coverage:memberWarnings(roster),warnings:[...warningList],metrics:{...metrics,damage:oracle.metrics()}};
+   rivals:preview.names,coverage:memberWarnings(roster),warnings:[...warningList],metrics:{...metrics,damage:damageMetrics(computed,oracle)}};
   return analysis;
  }
  function adapt(revealedLead,{bring=null,lead=null,mega=undefined}={}){
@@ -411,19 +432,19 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
     'Reservas rivales hipotéticas: seis pares por hipótesis de lead. No probabilidades ni información revelada adicional.',
     'Cambios y pivots con destino preseleccionado. No reemplazos automáticos, segunda Mega, búsqueda completa T2 ni azar. Cobertura parcial de efectos y orden de entrada.']};
  }
- function compareQuartets(onProgress=()=>{},{optimize=false}={}){
+ function compareQuartets(onProgress=()=>{},{optimize=false,computed=null}={}){
   if(!analysis?.top)throw Error('Analyze before reserve preview comparison');
   if(typeof optimize!=='boolean')throw Error('Expected explicit optimization flag');
   if(reservePreviews.has(optimize))return reservePreviews.get(optimize);
   // Evaluate the same fifteen M16 quartet finalists, holding each one's
   // lead and initial Mega fixed. This isolates the effect of the reserves,
   // not a claim of a globally optimal joint quartet/lead search.
-  const hypotheses=expandReserveScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}));
+  const hypotheses=reserves();
   const groups=groupScenarios(hypotheses),localOracle=newOracle(),localMetrics={branches:0};
   const settings={ownPlans:6,rivalPlans:4,groupPlans:6},rows=[],excluded=[];
   for(const [i,row] of analysis.ranking.entries()){
    const lead=row.lead.map(s=>roster.find(m=>m.slot===s)),reserve=row.reserve.map(s=>roster.find(m=>m.slot===s));
-   const r=evaluateLead(lead,row.mega,groups,localOracle,settings,localMetrics,reserve,optimize);
+   const r=collect(task(lead,row.mega,reserve),computed,localMetrics,()=>evaluateLead(lead,row.mega,groups,localOracle,settings,localMetrics,reserve,optimize));
    if(r)rows.push({...r,bring:[...row.bring],reserve:[...row.reserve],baselineRank:row.rank,score:r.mean});
    else excluded.push({bring:[...row.bring],baselineRank:row.rank,reason:'no-supported-plan'});
    onProgress({completed:i+1,total:analysis.ranking.length,branches:localMetrics.branches});
@@ -437,7 +458,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
    warnings:['Comparación pre-reveal de las reservas de cada finalista M16; lead y Mega inicial fijos. No búsqueda global de leads con reservas.',
     'Se evalúan todos los pares de lead y las seis reservas rivales por hipótesis. Sin probabilidad ni sets observados.',
     'Score de T1 y presión posterior; T2 completo no forma parte de este ranking. Sin reemplazos automáticos en T1, azar, late Mega ni cobertura completa de efectos.'],
-   metrics:{...localMetrics,damage:localOracle.metrics()}};
+   metrics:{...localMetrics,damage:damageMetrics(computed,localOracle)}};
   reservePreviews.set(optimize,reservePreview);return reservePreview;
  }
  function adaptTwoTurn(revealedLead,selection={}){
@@ -472,12 +493,12 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
     'La apertura M19 se reevalúa contra el mismo conjunto de respuestas. Los planes candidatos son comunes a todas las hipótesis ocultas.',
     'No altera preview, journal ni Learning. Daño adverso condicionado a impactos, cobertura parcial de mecánicas.']};
  }
- function refineQuartet(bring,onProgress=()=>{},{reuseFixed=false}={}){
+ function refineQuartet(bring,onProgress=()=>{},{reuseFixed=false,computed=null}={}){
   if(!analysis?.top)throw Error('Analyze before lead refinement');
   if(!Array.isArray(bring)||bring.length!==4||new Set(bring).size!==4||bring.some(s=>!roster.some(m=>m.slot===s)))throw Error('Invalid quartet');
   const fixed=analysis.ranking.find(r=>pairKey(r.bring)===pairKey(bring));
   if(!fixed)throw Error('Quartet has no M16 finalist');
-  const four=roster.filter(m=>bring.includes(m.slot)),hypotheses=expandReserveScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}));
+  const four=roster.filter(m=>bring.includes(m.slot)),hypotheses=reserves();
   const groups=groupScenarios(hypotheses),localOracle=newOracle(),localMetrics={branches:0};
   // Identical bounds and scoring to M20. Threat reuse was compared
   // against the control with exact semantic parity; no pruning by score.
@@ -490,7 +511,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   for(const [i,m] of modes.entries()){
    const reserve=four.filter(x=>!m.lead.includes(x));
    const reuse=seed&&pairKey(seed.lead)===pairKey(m.lead)&&seed.mega===m.mega;
-   const r=reuse?Object.fromEntries(Object.entries(seed).filter(([k])=>k!=='baselineRank')):evaluateLead(m.lead,m.mega,groups,localOracle,settings,localMetrics,reserve,true);
+   const r=reuse?Object.fromEntries(Object.entries(seed).filter(([k])=>k!=='baselineRank')):collect(task(m.lead,m.mega,reserve),computed,localMetrics,()=>evaluateLead(m.lead,m.mega,groups,localOracle,settings,localMetrics,reserve,true));
    if(reuse)reusedModes++;
    if(r)rows.push({...r,bring:four.map(x=>x.slot),reserve:reserve.map(x=>x.slot),score:r.mean});
    else excluded.push({lead:m.lead.map(x=>x.slot),mega:m.mega,reason:'no-supported-plan'});
@@ -501,7 +522,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   return {revision:'native-reserve-lead-refinement-v1',status:rows.length?'experimental-partial':'no-supported-plan',
    bring:four.map(m=>m.slot),scope:{...hypotheses.coverage,settings,leadPairs:6,modesAttempted:modes.length,modesRanked:rows.length,probabilities:null},
    baseline:base?{...base,reads:undefined}:null,top:rows[0]??null,ranking:rows.map(({reads,...r},i)=>({...r,rank:i+1})),excluded,
-   metrics:{...localMetrics,damage:localOracle.metrics(),reusedModes},
+   metrics:{...localMetrics,damage:damageMetrics(computed,localOracle),reusedModes},
    warnings:['Refinamiento de un cuarteto explícito; se evalúan sus seis leads y sus Megas iniciales. No optimiza globalmente los quince cuartetos.',
     'Mismos límites y función de valor M20; las reservas rivales son hipótesis, no evidencia revelada. No cambia el ranking M16 ni el journal.',
     'Usar esta selección para jugar no demuestra superioridad competitiva; el feedback de M16 debe seguir atribuido a su recomendación real.']};
@@ -523,6 +544,9 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
    return structuredClone(unified);
   }
   const r=refineQuartet(q.top.bring,p=>onProgress({...p,phase:'refine'}),{reuseFixed:true});
+  return finishUnified(b,q,r,settings);
+ }
+ function finishUnified(b,q,r,settings){
   // All fifteen fixed finalists were compared on the same score. Refine
   // only the winner; other rows explicitly remain fixed-lead finalists.
   // Do not present the result as an exhaustive 90-mode search.
@@ -540,6 +564,49 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
    metrics:{branches:b.metrics.branches+q.metrics.branches+r.metrics.branches,baseBranches:b.metrics.branches,quartetBranches:q.metrics.branches,refinementBranches:r.metrics.branches,reusedModes:r.metrics.reusedModes}};
   return structuredClone(unified);
  }
+ // The executor may distribute independent tasks across threads. Results
+ // are assembled in the original task order; no sorting on completion
+ // time, no pruning and no change in the M23 policy or replay semantics.
+ let parallelRunning=false;
+ async function analyzeUnifiedParallel(execute,onProgress=()=>{}){
+  if(unified)return structuredClone(unified);
+  if(typeof execute!=='function'||parallelRunning)throw Error('Expected one parallel executor');
+  parallelRunning=true;
+  const run=async(phase,tasks)=>{
+   let completed=0,branches=0;
+   const results=await execute(tasks,x=>{
+    completed++;branches+=x.metrics.branches;onProgress({phase,completed,total:tasks.length,branches});
+   });
+   if(!Array.isArray(results)||results.length!==tasks.length)throw Error('Incomplete lead task results');
+   const out=new Map();
+   for(const [i,x] of results.entries()){
+    const expected=taskKey(tasks[i]);
+    if(!x||x.key!==expected||out.has(expected)||!Number.isInteger(x.metrics?.branches)||x.metrics.branches<0||
+     !['calls','hits','size'].every(k=>Number.isInteger(x.metrics.damage?.[k])&&x.metrics.damage[k]>=0)||
+     (x.result!==null&&(!x.result||pairKey(x.result.lead)!==pairKey(tasks[i].lead)||x.result.mega!==tasks[i].mega)))throw Error('Invalid lead task result');
+    out.set(expected,x);
+   }
+   return out;
+  };
+  try{
+   if(!analysis){
+    const tasks=combinations(roster,2).flatMap(pair=>[null,...pair.filter(x=>x.mega).map(x=>x.slot)].map(mega=>task(pair,mega)));
+    analyze(()=>{},await run('base',tasks));
+   }
+   const b=analysis;if(!b.top)return analyzeUnified();
+   if(!reservePreviews.has(true)){
+    const tasks=b.ranking.map(r=>task(r.lead,r.mega,r.reserve));
+    compareQuartets(()=>{},{optimize:true,computed:await run('quartets',tasks)});
+   }
+   const q=reservePreviews.get(true);if(!q.top)return analyzeUnified();
+   const four=roster.filter(m=>q.top.bring.includes(m.slot));
+   const tasks=combinations(four,2).flatMap(lead=>[null,...lead.filter(m=>m.mega).map(m=>m.slot)].map(mega=>task(lead,mega,four.filter(x=>!lead.includes(x))))).filter(t=>pairKey(t.lead)!==pairKey(q.top.lead)||t.mega!==q.top.mega);
+   const r=refineQuartet(q.top.bring,()=>{},{reuseFixed:true,computed:await run('refine',tasks)});
+   const settings={baseline:b.scope.settings,reserve:{ownPlans:6,rivalPlans:4,groupPlans:6},refinedQuartets:1,
+    live:{ownPlans:24,rivalPlans:24,baselinePlans:8,baselineGroupPlans:12,baselineRivalPlans:6,holdoutLimit:16,diagnostics:true}};
+   return finishUnified(b,q,r,settings);
+  }finally{parallelRunning=false;}
+ }
  function adaptUnified(revealedLead,selection={}){
   if(!unified?.top)throw Error('Analyze unified before reveal');
   const locked={bring:selection.bring??unified.top.bring,lead:selection.lead??unified.top.lead,
@@ -554,5 +621,5 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
    comparison:{baseline:c.baseline,delta:c.delta,holdout:c.holdout??null,diagnostics:c.diagnostics??null},
    metrics:c.metrics,warnings:[...c.warnings,'Principal y alternativa pertenecen a M23 y se registran bajo esa revisión. No se reordena usando el holdout.']};
  }
- return {analyze,adapt,adaptReserves,compareQuartets,adaptTwoTurn,challengeOpening,refineQuartet,analyzeUnified,adaptUnified};
+ return {analyze,adapt,adaptReserves,compareQuartets,adaptTwoTurn,challengeOpening,refineQuartet,analyzeUnified,analyzeUnifiedParallel,evaluateLeadTask,adaptUnified};
 }

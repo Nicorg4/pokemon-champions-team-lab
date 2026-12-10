@@ -56,3 +56,27 @@ test('direct pressure preserves the full compact-key unified preview and Live sn
  assert.deepEqual(b.analyzeUnified(),a.analyzeUnified());
  assert.deepEqual(b.adaptUnified([1,2]),a.adaptUnified([1,2]));
 });
+
+test('independent lead tasks assemble the exact unified snapshot and Live despite reverse completion order',async()=>{
+ const {catalog,draft}=tacticalFixture(),k=createNativeCatalog(catalog),rivals=draft.members.map(m=>m.name);
+ draft.members[0].item='Stone';draft.members[0].megaForm='Unit 0 Mega';draft.members[0].megaAbility='Mega';
+ const options={rivalDraft:draft,settings:{ownPlans:2,rivalPlans:2,groupPlans:2},keyMode:'compact',pressureMode:'direct'};
+ const a=createNativeDecision(k,draft,rivals,options),b=createNativeDecision(k,draft,rivals,options);
+ const agents=[createNativeDecision(k,draft,rivals,options),createNativeDecision(k,draft,rivals,options)],progress=[];
+ const execute=async(tasks,done)=>{
+  const rows=new Array(tasks.length);
+  for(let i=tasks.length-1;i>=0;i--){rows[i]=agents[i%2].evaluateLeadTask(tasks[i]);done(rows[i]);}
+  return rows;
+ };
+ const p=a.analyzeUnified(),q=await b.analyzeUnifiedParallel(execute,x=>progress.push(x));
+ assert.deepEqual(q,p);assert.deepEqual(b.adaptUnified([1,2]),a.adaptUnified([1,2]));
+ assert.deepEqual([...new Set(progress.map(x=>x.phase))],['base','quartets','refine']);
+ assert.equal(q.metrics.reusedModes,1);
+ assert.throws(()=>agents[0].evaluateLeadTask({lead:[1,1],mega:null,reserve:null}),/Invalid lead task/);
+ assert.deepEqual(await b.analyzeUnifiedParallel(()=>{throw Error('must reuse');}),q);
+});
+test('failed task batch does not produce an analysis or permit unified reveal',async()=>{
+ const {catalog,draft}=tacticalFixture(),k=createNativeCatalog(catalog),rivals=draft.members.map(m=>m.name),d=createNativeDecision(k,draft,rivals,{rivalDraft:draft});
+ await assert.rejects(d.analyzeUnifiedParallel(async()=>[]),/Incomplete/);
+ assert.throws(()=>d.adaptUnified([1,2]),/Analyze unified/);
+});
