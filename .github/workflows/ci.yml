@@ -22,5 +22,5 @@ jobs:
         with:
           node-version: '22'
       - run: find src scripts tests -name '*.mjs' -print0 | xargs -0 -r -n1 node --check
-      - run: python3 -m py_compile scripts/inspect_legacy.py
+      - run: python3 -m py_compile scripts/*.py
       - run: node --test tests/*.test.mjs
