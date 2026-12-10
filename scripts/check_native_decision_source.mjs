@@ -75,3 +75,13 @@ console.log(JSON.stringify({status:'PASS',baseAccuracyComparison:true,statusDeta
  preferredKey:t2.read.accuracy.preferredKey,allHitKey:t2.read.accuracy.allHitKey,
  candidates:t2.read.accuracy.candidates.map(({key,worstExpected,allHitWorst,coverage,realizations})=>({key,worstExpected,allHitWorst,coverage,realizations})),
  accuracyBranches:t2.metrics.accuracyBranches,officialGameVerified:false}));
+
+const challengeStart=performance.now(),challenge=d.challengeOpening([1,2]),challengeMs=performance.now()-challengeStart;
+assert.equal(challenge.baseline.key,reserve.read.best.key);
+assert.equal(challenge.baseline.branches,challenge.candidate.branches);
+assert.ok(challenge.delta>=0);assert.equal(challenge.scope.hypotheses,reserve.scope.scenarioCount);
+assert.ok(challengeMs<30000);assert.equal(JSON.stringify(result),previewBefore);
+console.log(JSON.stringify({status:'PASS',openingChallenge:true,hypotheses:challenge.scope.hypotheses,covered:challenge.scope.covered,
+ candidates:challenge.scope.ownCandidates,responsePlans:challenge.scope.responsePlans,responseUniverse:challenge.scope.responseUniverse,
+ baseline:challenge.baseline.actions,candidate:challenge.candidate.actions,delta:challenge.delta,
+ branches:challenge.metrics.branches,elapsedMs:Math.round(challengeMs),semanticParityVerified:false}));

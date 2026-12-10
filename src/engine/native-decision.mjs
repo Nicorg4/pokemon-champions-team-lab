@@ -60,6 +60,72 @@ function boundedPlans(board,side,oracle,max,optimize=false){
  for(const row of ordered)add(row);
  return {plans:[...selected.values()],total:all.length};
 }
+// M22: audit the bounded pool against a common, broader response universe.
+// Do not change M16/M19 ranking or train from these resolved hypotheses.
+function coveragePool(b,side,oracle,cap){
+ const [a,d]=actionsFor(b,side);
+ const rows=joint(a,d).filter(p=>!p[0].replacement||p[0].replacement!==p[1].replacement);
+ const threat=new Map();
+ const value=x=>{const k=key(x);if(!threat.has(k))threat.set(k,actionThreat(b,x,oracle));return threat.get(k);};
+ const ordered=rows.map(p=>({p,k:planKey(p),threat:sum(p.map(value))})).sort((x,y)=>y.threat-x.threat||x.k.localeCompare(y.k,'en'));
+ const chosen=new Map(),seen=new Set();
+ function add(x){if(x&&chosen.size<cap&&!chosen.has(x.k)){chosen.set(x.k,x.p);for(const a of x.p)seen.add(key(a));}}
+ // Retain immediate offense, focus, and existing baseline witnesses first.
+ for(const p of boundedPlans(b,side,oracle,Math.min(8,cap),true).plans)add(ordered.find(x=>x.k===planKey(p)));
+ // Marginal action coverage: a distinct target or replacement is an
+ // action, not just a move name. Prefer two novel actions to one, then
+ // damage threat. No species or matchup-specific weights.
+ while(chosen.size<cap){
+  let best=null,novel=0;
+  for(const x of ordered){if(chosen.has(x.k))continue;const n=x.p.filter(a=>!seen.has(key(a))).length;if(n>novel){best=x;novel=n;if(n===2)break;}}
+  if(!best)break;add(best);
+ }
+ for(const x of ordered)add(x);
+ return {plans:[...chosen.values()],total:ordered.length,actions:new Set([...a,...d].map(key)).size,covered:seen.size};
+}
+function challengeScore(p,contexts,oracle,metrics){
+ const values=[];let worstCase=null;
+ for(const c of contexts)for(const q of c.responses.plans){
+  const x=simulateTurn(c.board,[...p,...q],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(x,oracle,{dedupeThreats:true});
+  metrics.branches++;values.push(v.score);
+  if(!worstCase||v.score<worstCase.value.score)worstCase={scenario:c.id,value:v,board:compactBoard(x),opponent:planLabel(q,c.board),trace:x.trace};
+ }
+ return values.length?{key:planKey(p),plan:p,actions:planLabel(p,contexts[0].board),worst:worstCase.value.score,mean:mean(values),branches:values.length,worstCase}:null;
+}
+export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baselinePlans=8,baselineGroupPlans=12,baselineRivalPlans=6}={}){
+ for(const n of [ownPlans,rivalPlans,baselinePlans,baselineGroupPlans,baselineRivalPlans])if(!limit(n,2,48))throw Error('Invalid challenge search bound');
+ if(!Array.isArray(boards)||!boards.length||boards.length>96)throw Error('Expected bounded resolved hypotheses');
+ const oracle=createDamageOracle(),metrics={branches:0},excluded=[],contexts=[];
+ for(const {id,board} of boards){
+  if(!board){excluded.push({id,reason:'unresolved-board'});continue;}
+  const base=boundedPlans(board,'ours',oracle,baselinePlans,true),baseRival=boundedPlans(board,'rival',oracle,baselineRivalPlans,true);
+  const own=coveragePool(board,'ours',oracle,ownPlans),responses=coveragePool(board,'rival',oracle,rivalPlans);
+  if(!base.plans.length||!baseRival.plans.length||!own.plans.length||!responses.plans.length){excluded.push({id,reason:'no-supported-plan'});continue;}
+  // The broadened response set must include the narrow baseline responses.
+  const union=new Map([...baseRival.plans,...responses.plans].map(p=>[planKey(p),p]));
+  contexts.push({id,board,base,baseRival,own,responses:{...responses,plans:[...union.values()]}});
+ }
+ const scope={hypotheses:boards.length,covered:contexts.length,excluded,ownPlans,rivalPlans,baselinePlans,baselineGroupPlans,baselineRivalPlans,probabilities:null};
+ if(!contexts.length)return {status:'no-supported-plan',scope,baseline:null,candidate:null,metrics};
+ const baselinePool=new Map(),expanded=new Map();
+ for(let i=0;i<baselinePlans;i++)for(const c of contexts){const p=c.base.plans[i];if(p&&baselinePool.size<baselineGroupPlans)baselinePool.set(planKey(p),p);}
+ // Select the original bounded winner on its original narrow responses.
+ const narrow=contexts.map(c=>({...c,responses:c.baseRival}));
+ const narrowRanks=[...baselinePool.values()].map(p=>challengeScore(p,narrow,oracle,metrics)).filter(Boolean).sort(comparePlans);
+ for(const [k,p] of baselinePool)expanded.set(k,p);
+ for(let i=0;i<ownPlans;i++)for(const c of contexts){const p=c.own.plans[i];if(p&&expanded.size<Math.max(ownPlans,baselinePool.size))expanded.set(planKey(p),p);}
+ // Compare the original winner and candidate against the SAME broader
+ // opponent responses. This is an in-model challenge, not a holdout or
+ // an independently observed battle. Same plan across hidden hypotheses.
+ const ranked=[...expanded.values()].map(p=>challengeScore(p,contexts,oracle,metrics)).filter(Boolean).sort(comparePlans);
+ const baseline=ranked.find(p=>p.key===narrowRanks[0]?.key)??null,candidate=ranked[0]??null;
+ return {status:excluded.length?'partial-coverage':'conditional-comparison',scope:{...scope,ownCandidates:ranked.length,
+  responsePlans:sum(contexts.map(c=>c.responses.plans.length)),responseUniverse:sum(contexts.map(c=>c.responses.total)),
+  perHypothesis:contexts.map(c=>({id:c.id,ownActions:c.own.actions,ownActionsCovered:c.own.covered,rivalActions:c.responses.actions,rivalActionsCovered:c.responses.covered}))},
+  baseline,candidate,alternative:ranked[1]??null,delta:baseline&&candidate?candidate.worst-baseline.worst:null,
+  metrics:{...metrics,damage:oracle.metrics()}};
+}
+
 function compactBoard(b){
  return {field:b.field,actors:b.actors.map(a=>({id:a.id,side:a.side,slot:a.rosterSlot,name:a.name,hp:a.hp,maxHP:a.stats.HP,
   stages:a.stages,status:a.status,choiceLock:a.choiceLock,swallowedBy:a.swallowedBy,mega:a.revealedMega})),...(b.reserves?{reserves:b.reserves.map(a=>({id:a.id,name:a.name,side:a.side,hp:a.hp,maxHP:a.stats.HP,status:a.status,consumed:a.consumed}))}:{})};
@@ -363,5 +429,20 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
     'Reemplazos de KO enumerados; T2 acotado, sin azar, late Mega, duración completa de efectos ni búsqueda de todas las ramas T1.'],
    metrics:{...localMetrics,damage:localOracle.metrics()}};
  }
- return {analyze,adapt,adaptReserves,compareQuartets,adaptTwoTurn};
+ function challengeOpening(revealedLead,selection={}){
+  if(!analysis?.top)throw Error('Analyze before opening challenge');
+  const selected=selection.bring??analysis.top.bring,lead=selection.lead??analysis.top.lead,mega=selection.mega===undefined?analysis.top.mega:selection.mega;
+  if(!Array.isArray(selected)||selected.length!==4||new Set(selected).size!==4||selected.some(s=>!roster.some(m=>m.slot===s))||
+   !Array.isArray(lead)||lead.length!==2||new Set(lead).size!==2||lead.some(s=>!selected.includes(s))||
+   mega!==null&&(!lead.includes(mega)||!roster.find(m=>m.slot===mega)?.mega))throw Error('Invalid locked selection/lead/Mega');
+  const own=lead.map(s=>roster.find(m=>m.slot===s)),reserve=selected.filter(s=>!lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
+  const h=reserveScenarios(knowledge,names,revealedLead,{rivalDraft});
+  const boards=h.scenarios.map(s=>({id:s.id,board:initializeBoard(own,s.pair,mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve})}));
+  const comparison=compareResolvedOpenings(boards);
+  return {revision:'native-opening-challenge-v1',bring:[...selected],lead:[...lead],mega,reveal:[...revealedLead],...comparison,
+   warnings:['Comparación de búsqueda sobre las mismas hipótesis y respuestas rivales ampliadas; no es un holdout independiente.',
+    'La apertura M19 se reevalúa contra el mismo conjunto de respuestas. Los planes candidatos son comunes a todas las hipótesis ocultas.',
+    'No altera preview, journal ni Learning. Daño adverso condicionado a impactos, cobertura parcial de mecánicas.']};
+ }
+ return {analyze,adapt,adaptReserves,compareQuartets,adaptTwoTurn,challengeOpening};
 }
