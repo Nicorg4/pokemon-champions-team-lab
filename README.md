@@ -104,6 +104,19 @@ python scripts/md_local_app.py private/node-gk01-bundle.json private/md private/
 
 Open the printed loopback address locally. Use a separate validation journal and drafts. The M-D UI defaults to audited mode; the cached candidate is optional. It displays known rule errors, unknown eligibility and unsupported effects, and rejects feedback. It does not certify current legality or full simulation. The standard local app and M10 replay path remain unchanged. See [M11 verification](docs/m11-md-damage-app.md) for results, replay and limitations.
 
+## M12 state mechanics and Tailwind validation
+
+The resolved entry-state module models explicit Commander, Special Order, Costar, Download, Slow Start and Order Up events. It is tested against the real damage calculator, but is not yet connected to automatic rankings. Unsupported-ability guards remain active.
+
+A separate M11-derived Tailwind validation/replay session connects the existing projection repair to actual forward search. Use the trusted GK-01 bundle and M10 projection:
+
+```sh
+python scripts/check_entry_state.py private/node-gk01-bundle.json private/md
+python scripts/check_md_tailwind.py private/node-gk01-bundle.json private/md
+```
+
+See [M12 verification and reproduction](docs/m12-entry-state-tailwind.md), including complete candidate comparisons, journal replay and historical Mega slot reconstruction. Neither the normal local app nor the M11 validation web app activates M12 automatically.
+
 ## Contributing
 
 Develop on a branch; keep knowledge updates, behavior changes and refactors separate. Explain the evidence, invariant, before/after behavior and verification limits in each pull request. Do not upload personal backups or raw logs. Only reviewed synthetic fixtures and approved third-party data may be committed.
