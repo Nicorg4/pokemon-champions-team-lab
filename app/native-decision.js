@@ -16,6 +16,12 @@ function initNativeDecisionUI({journal=false}={}){
  nativeDecisionEl('bring-row').onchange=updateNativeLiveSelection;
  nativeDecisionEl('own-lead-1').onchange=updateNativeMega;
  nativeDecisionEl('own-lead-2').onchange=updateNativeMega;
+ live.addEventListener('change',()=>{
+  if(nativeRevealRecorded)return;
+  nativeLive=null;
+  nativeDecisionEl('live-result').textContent='Selección o reveal modificado. Volvé a adaptar antes de registrar.';
+  syncNativeControls();
+ });
  nativeDecisionReady=true;nativeDecisionEl('decision').hidden=false;nativeJournalEnabled=!!journal;
  if(nativeJournalEnabled){initNativeJournalUI();refreshNativeJournal();}
 }
@@ -138,7 +144,7 @@ nativeDecisionEl('analyze').onclick=()=>{
 nativeDecisionEl('cancel').onclick=()=>{invalidateNativeDecision();nativeDecisionEl('analysis-status').textContent='Analyze cancelado; no se registró una recomendación.';};
 nativeDecisionEl('adapt').onclick=()=>{
  try{
-  if(nativeSaving||!nativeDecisionWorker||!nativeAnalysis?.top)throw Error('Ejecutá Analyze primero y finalizá el guardado en curso.');
+  if(nativeRevealRecorded||nativeSaving||!nativeDecisionWorker||!nativeAnalysis?.top)throw Error('Ejecutá Analyze primero y finalizá el guardado en curso.');
   const row=nativeAnalysis.ranking[Number(nativeDecisionEl('bring-row').value)],lead=['own-lead-1','own-lead-2'].map(id=>Number(nativeDecisionEl(id).value));
   const reveal=['reveal-1','reveal-2'].map(id=>Number(nativeDecisionEl(id).value));
   if(new Set(lead).size!==2||new Set(reveal).size!==2||reveal.some(x=>!x))throw Error('Elegí dos leads propios y dos rivales distintos.');
@@ -161,7 +167,8 @@ function syncNativeControls(){
  nativeDecisionEl('save-reveal').disabled=!nativeRecordedId||!nativeLive||nativeSaving||nativeDecisionBusy||nativeRevealRecorded;
  nativeDecisionEl('save-feedback').disabled=!nativeRevealRecorded||nativeFeedbackRecorded||nativeSaving||nativeDecisionBusy;
  nativeDecisionEl('analyze').disabled=nativeDecisionBusy||nativeSaving;
- nativeDecisionEl('adapt').disabled=nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top;
+ nativeDecisionEl('adapt').disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top;
+ for(const e of nativeDecisionEl('live-inputs').querySelectorAll('select'))e.disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('cancel').disabled=!nativeDecisionBusy;
 }
 function initNativeJournalUI(){
