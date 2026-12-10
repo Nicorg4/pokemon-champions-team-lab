@@ -14,6 +14,10 @@ async function legacyLoad(offset){
  for(const k of ['team','season','result'])legacyOptions('legacy-'+k,result.filters[k]);
  legacyFilters=JSON.stringify(filters);legacyNext=result.nextOffset;
  $('legacy-summary').textContent=result.matched+' de '+result.total+' partidas · '+Object.entries(result.results).map(([k,v])=>k+': '+v).join(' · ');
+ $('legacy-feedback').replaceChildren();
+ for(const [key,counts] of Object.entries(result.feedback||{})){
+  const box=element('div');box.className='build';box.append(element('strong',key),element('p',Object.entries(counts).map(([k,v])=>k+': '+v).join(' · ')));$('legacy-feedback').append(box);
+ }
  $('legacy-rows').replaceChildren();
  for(const row of result.rows){
   const tr=element('tr');
@@ -21,10 +25,10 @@ async function legacyLoad(offset){
    tr.append(element('td',text));
   }
   const cell=element('td'),button=element('button','Ver');button.className='secondary';
-  button.onclick=()=>action(async()=>{const r=await api('data/detail',{index:row.index});$('legacy-record').textContent=JSON.stringify(r.record,null,2);$('legacy-detail').hidden=false;$('legacy-detail').open=true;});
+  button.onclick=()=>action(async()=>{const r=await api('data/detail',{index:row.index});$('legacy-record').textContent=JSON.stringify(r.record,null,2);$('legacy-detail').hidden=false;$('legacy-detail').open=true;renderLegacyTimeline(r.timeline);});
   cell.append(button);tr.append(cell);$('legacy-rows').append(tr);
  }
- $('legacy-detail').hidden=true;$('legacy-record').textContent='';
+ $('legacy-detail').hidden=true;$('legacy-record').textContent='';$('legacy-timeline').hidden=true;$('legacy-timeline').replaceChildren();
 }
 function downloadLocalJson(value,name){
  const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'});
@@ -37,3 +41,23 @@ $('legacy-next').onclick=()=>{if(legacyNext!==null)action(async()=>legacyLoad(le
 $('export-original').onclick=()=>action(async()=>{downloadLocalJson(await api('data/backup',{kind:'source'}),'team-lab-backup-original.json');$('data-status').textContent='Copia JSON original solicitada al navegador.';});
 $('export-working').onclick=()=>action(async()=>{downloadLocalJson(await api('data/backup',{kind:'working'}),'team-lab-backup-revisiones.json');$('data-status').textContent='Copia JSON con revisiones solicitada al navegador.';});
 $('export-session').onclick=()=>action(async()=>{if(!current?.id)throw Error('Abrí o generá una sesión primero.');downloadLocalJson(await api('data/session',{id:current.id}),'team-lab-session.json');$('data-status').textContent='Exportación de sesión solicitada. No es un backup legacy.';});
+
+function renderLegacyTimeline(timeline){
+ const root=$('legacy-timeline');root.replaceChildren();root.hidden=false;
+ root.append(element('h3','Battle timeline · evidencia registrada'));
+ if(!timeline?.available){root.append(element('p','No hay timeline estructurado en este registro.'));return;}
+ for(const turn of timeline.turns){
+  const details=element('details'),title=element('summary','Turno '+(turn.turn??'sin número'));details.append(title);
+  const field=turn.field&&typeof turn.field==='object'?Object.entries(turn.field).map(([k,v])=>k+': '+JSON.stringify(v)).join(' · '):'Sin campo registrado';
+  details.append(element('p',field));
+  for(const [label,actions] of [['Nuestro lado',turn.our],['Rival',turn.opp]]){
+   details.append(element('strong',label));
+   for(const a of actions){
+    const parts=Object.entries(a).filter(([k,v])=>v!==''&&v!==null&&v!==undefined).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):String(v)));
+    const box=element('div',parts.join(' · '));box.className='build';details.append(box);
+   }
+  }
+  if(turn.comment)details.append(element('p',turn.comment));
+  root.append(details);
+ }
+}

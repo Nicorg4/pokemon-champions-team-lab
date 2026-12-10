@@ -30,7 +30,7 @@ def history_page(data,request):
     filters={k:request.get(k,'') for k in ('team','season','result','query')}
     if any(not isinstance(v,str) or len(v)>100 for v in filters.values()):
         raise ValueError('Invalid history filter')
-    rows=logs(data);matched=[];counts=Counter();values={k:set() for k in ('team','season','result')}
+    rows=logs(data);matched=[];counts=Counter();feedback={k:Counter() for k in ('selectionWorked','leadWorked','turnWorked')};values={k:set() for k in ('team','season','result')}
     # Reverse storage order is not a chronology or evidence-availability claim.
     for i in range(len(rows)-1,-1,-1):
         row=summary(i,rows[i])
@@ -42,10 +42,12 @@ def history_page(data,request):
         hay=' '.join([str(row.get(k,'')) for k in ('id','date','team','season','archetype','rank','result')]+row.get('bring',[])).casefold()
         if q and q not in hay:continue
         matched.append(row);counts[row.get('result') or '(sin registrar)']+=1
+        for key in feedback:feedback[key][row.get(key) or '(sin registrar)']+=1
     end=min(offset+limit,len(matched))
     return {'source':'legacy-backup-read-only','total':len(rows),'matched':len(matched),
             'offset':offset,'nextOffset':end if end<len(matched) else None,
             'rows':matched[offset:end],'results':dict(counts),
+            'feedback':{k:dict(v) for k,v in feedback.items()},
             'filters':{k:sorted(v) for k,v in values.items()}}
 
 def history_detail(data,request):
@@ -53,7 +55,7 @@ def history_detail(data,request):
         raise ValueError('Expected source log index')
     i=request['index'];rows=logs(data)
     if not 0<=i<len(rows):raise ValueError('Unknown legacy log')
-    return {'source':'legacy-backup-read-only','index':i,'record':deepcopy(rows[i])}
+    return {'source':'legacy-backup-read-only','index':i,'record':deepcopy(rows[i]),'timeline':timeline_view(rows[i])}
 
 def backup_export(source,working,request):
     if not isinstance(request,dict) or set(request)!={'kind'} or request['kind'] not in ('source','working'):
@@ -70,3 +72,19 @@ def session_export(journal,request):
     entry=journal.read(request['id'])
     if not entry['preview']:raise ValueError('Unknown session')
     return {'format':'team-lab-journal-session-v1','session':request['id'],'events':entry}
+
+def timeline_view(row):
+    """Presentation only: retain attempted vs resolved action and unknowns."""
+    if not isinstance(row,dict) or not isinstance(row.get('battleTimeline'),dict):
+        return {'available':False,'turns':[]}
+    timeline=row['battleTimeline'];turns=timeline.get('turns')
+    if not isinstance(turns,list):return {'available':False,'turns':[]}
+    def actions(raw):
+        if not isinstance(raw,list):return []
+        keys=('name','actionType','move','attemptedMove','target','switchTo','mega','megaConfirmed',
+              'megaForm','noActionReason','order','hp','status','fainted','ability','item','itemConsumed')
+        return [{k:deepcopy(a[k]) for k in keys if k in a} for a in raw if isinstance(a,dict)]
+    return {'available':True,'turns':[
+        {'turn':deepcopy(t.get('turn')),'our':actions(t.get('our')),'opp':actions(t.get('opp')),
+         'field':deepcopy(t.get('field')),'comment':field(t,'comment')}
+        for t in turns if isinstance(t,dict)]}

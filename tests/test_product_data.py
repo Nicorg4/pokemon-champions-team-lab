@@ -20,15 +20,23 @@ class ProductDataTests(unittest.TestCase):
         two=history_page(self.source,{'offset':2,'limit':2})
         self.assertEqual([r['index'] for r in two['rows']],[1,0]);self.assertIsNone(two['nextOffset'])
     def test_filters_and_raw_feedback(self):
-        r=history_page(self.source,{'team':'a','result':'Victoria','query':'c'})
+        r=history_page(self.source,{'team':'a','result':'Victoria','query':'C','season':'S2'})
         self.assertEqual(r['matched'],1);self.assertEqual(r['rows'][0]['id'],'c')
         self.assertEqual(r['rows'][0]['selectionWorked'],'Sí');self.assertEqual(r['rows'][0]['leadWorked'],'')
-        self.assertEqual(r['results'],{'Victoria':1});self.assertEqual(r['filters']['season'],['S1','S2'])
+        self.assertEqual(r['results'],{'Victoria':1});self.assertEqual(r['feedback']['selectionWorked'],{'Sí':1});self.assertEqual(r['filters']['season'],['S1','S2'])
     def test_detail_detached_and_preserves_unknown_fields(self):
         before=deepcopy(self.source);d=history_detail(self.source,{'index':0})
         self.assertEqual(d['record'],before['state']['logs'][0])
         d['record']['battleTimeline']['turns'][0]['private']='changed'
         self.assertEqual(self.source,before)
+    def test_timeline_preserves_attempted_and_resolved_actions(self):
+        row=self.source['state']['logs'][0]
+        row['battleTimeline']={'turns':[{'turn':1,'our':[{'name':'A','move':'','attemptedMove':'Attack','fainted':False,'target':'B','order':0}],'opp':[],'field':{'trickRoom':False}}]}
+        r=history_detail(self.source,{'index':0})['timeline']
+        self.assertTrue(r['available']);a=r['turns'][0]['our'][0]
+        self.assertEqual(a['move'],'');self.assertEqual(a['attemptedMove'],'Attack');self.assertIs(a['fainted'],False);self.assertEqual(a['order'],0)
+        self.assertIs(r['turns'][0]['field']['trickRoom'],False)
+        self.assertFalse(history_detail(self.source,{'index':1})['timeline']['available'])
     def test_original_and_working_exports_distinct(self):
         working=deepcopy(self.source);working['teams']['draft-1']={}
         raw=backup_export(self.source,working,{'kind':'source'})

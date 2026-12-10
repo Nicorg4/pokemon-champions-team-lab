@@ -46,6 +46,10 @@ class MDApplication(Application):
     def state(self):
         return {**super().state(),'validationOnly':True,'catalogRevision':REVISION}
 
+    def export_backup(self,value):
+        if value.get('kind')!='source':raise ValueError('Validation builds are not ordinary legacy revisions')
+        return super().export_backup(value)
+
     def catalog(self):
         if self._catalog is None:self._catalog=query(self.bundle,self.projection,CATALOG,{})
         return self._catalog

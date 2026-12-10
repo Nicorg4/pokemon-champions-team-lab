@@ -130,6 +130,16 @@ python scripts/check_entry_branch.py private/node-gk01-bundle.json private/md
 
 Input preflight is not runtime validation; the actual M13 private diagnostics have not yet been executed in the new environment. Rankings and unsupported-effect guards are unchanged. See [M13 scope and verification](docs/m13-entry-projection.md).
 
+## M14 — independent product tools
+
+Start a read-only history and timeline workspace with only a local backup (no legacy HTML or generated engine):
+
+```sh
+python scripts/data_workspace.py private/backup.json --port 8765
+```
+
+The regular app also exposes history, raw JSON details and explicit source/working/session exports. The new workspace never learns or analyzes, and older backups are not silently promoted to the current engine. See [M14](docs/m14-product-tools.md).
+
 ## Contributing
 
 Develop on a branch; keep knowledge updates, behavior changes and refactors separate. Explain the evidence, invariant, before/after behavior and verification limits in each pull request. Do not upload personal backups or raw logs. Only reviewed synthetic fixtures and approved third-party data may be committed.

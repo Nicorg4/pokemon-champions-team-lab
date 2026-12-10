@@ -21,3 +21,22 @@ Product direction: original HTML feature coverage is a floor, not a demand
 for preserving known defects. New independent tools may improve on legacy
 behavior if evidence and tests establish the improvement. Keep old ranking
 and reference artifacts unchanged until actual differential tests pass.
+
+## M14.2 — independent data workspace and timeline presentation
+
+The recovered older Schema 36 / Engine 51 backup (332 logs, five teams)
+was inspected locally to identify the actual raw fields. It is not the
+latest 336-log M12 reference. No private data or IDs are committed.
+Timeline presentation explicitly preserves attemptedMove and move, targets,
+HP/status, field, and unknown/missing values. Raw Selection/Lead/Turn
+label counts are separate and are not evidence attribution.
+
+    python scripts/data_workspace.py private/backup.json --port 8765
+
+This mode starts without HTML, generated kernel, Node process or SQLite
+journal. Only read-only history, detail and original JSON export are
+enabled. Engine routes return unavailable; normal application retains its
+existing methods. M-D validation drafts cannot be exported as ordinary
+working backup revisions. First M14.1 CI failed on an overly broad
+single-character test query; refined the fixture filter, not search
+semantics. Tests cover standalone HTTP behavior without engine.
