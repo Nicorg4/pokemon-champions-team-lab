@@ -192,9 +192,59 @@ class NativeJournal:
                 # Strict full-preview subset for inspection, not a trained
                 # decision model. Only the same selected quartet/lead is
                 # comparable to the target preview; no future live plan.
-                if sorted(j['rivals'])==sorted(i['rivals']):
+                if j['rivals']==i['rivals'] and digest(j.get('rivalDraft'))==digest(i.get('rivalDraft')):
                     exact_sample+=1;target_top=context['body']['preview']['top']
                     exact_preview['selection'][f['selection'] if eligible['selection'] and set(r['bring'])==set(target_top['bring']) else 'notAttributed']+=1
                     exact_preview['lead'][f['lead'] if eligible['lead'] and set(r['bring'])==set(target_top['bring']) and set(r['lead'])==set(target_top['lead']) and r.get('mega')==target_top.get('mega') else 'notAttributed']+=1
             return {'scope':'exact-build-prior-feedback-only','cutoff':context['availableAt'],'sample':considered,
                     'revision':context['body']['preview']['revision'],'feedback':counts,'turnByPlan':turn_by_plan,'exactPreview':{'sample':exact_sample,'feedback':exact_preview},'resultSecondary':results,'rankingActive':False,'clientReported':True}
+
+    def live_evidence(self,value):
+        """Exact, prior, same-revision live-plan evidence.
+
+        Never match on plan label alone. Ordered slot identities, builds,
+        policy settings and actual selection must agree. A prior alternate
+        can support today's principal only if its recorded actions match.
+        The cutoff is the original preview, not the reveal/feedback date.
+        """
+        if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected session id')
+        with self.lock:
+            target=self._read(value['id'])
+            if 'reveal' not in target:raise ValueError('Recorded reveal required')
+            context=target['preview'];p=context['body']['preview'];i=context['body']['input'];r=target['reveal']['body']
+            def identity(plan):
+                if not isinstance(plan,dict) or not isinstance(plan.get('key'),str) or not plan['key']:return None
+                actions=plan.get('actions')
+                if not isinstance(actions,list) or len(actions)!=2 or any(not isinstance(a,dict) for a in actions):return None
+                return digest({'key':plan['key'],'actions':actions})
+            def exact_context(body,live):
+                j=body['input'];q=body['preview']
+                return (q['revision']==p['revision'] and q['scope'].get('settings')==p['scope'].get('settings')
+                    and all(j.get(k)==i.get(k) for k in ('catalogSha256','season','regulation','rivals','rivalDraft'))
+                    and digest(j['draft']['members'])==digest(i['draft']['members'])
+                    and all(live.get(k)==r.get(k) for k in ('bring','lead','mega','reveal')))
+            counts={}
+            for label,key in (('primary','best'),('alternative','alternative')):
+                plan=r['read'].get(key);fingerprint=identity(plan)
+                if fingerprint:counts[label]={'identity':fingerprint,'yes':0,'partial':0,'no':0,'unknown':0,'notAttributed':0}
+            matched=0
+            for (sid,) in self.db.execute("SELECT session FROM native_events WHERE phase='feedback' AND available_at<?",(context['availableAt'],)).fetchall():
+                events=self._read(sid);q=events['preview']['body'];live=events['reveal']['body'];f=events['feedback']['body']
+                if not exact_context(q,live):continue
+                matched+=1
+                used=identity(live['read'].get('best' if f['plan']=='primary' else 'alternative')) if f['plan'] in ('primary','alternative') else None
+                for c in counts.values():
+                    if used!=c['identity'] or f['adherence']!='yes':c['notAttributed']+=1
+                    else:c[f['turn']]+=1
+            # A descriptive Wilson interval for binary yes/no only, not
+            # a fitted success probability. Partial/unknown kept separate.
+            from math import sqrt
+            for c in counts.values():
+                n=c['yes']+c['no'];c['binarySample']=n;c['workedInterval95']=None
+                if n>=5:
+                    z=1.959963984540054;rate=c['yes']/n;den=1+z*z/n
+                    center=(rate+z*z/(2*n))/den;radius=z*sqrt(rate*(1-rate)/n+z*z/(4*n*n))/den
+                    c['workedInterval95']=[max(0,center-radius),min(1,center+radius)]
+            return {'scope':'exact-prior-live-context-and-actions','cutoff':context['availableAt'],'revision':p['revision'],
+                    'matchedSessions':matched,'plans':counts,'rankingActive':False,'clientReported':True,
+                    'intervalScope':'descriptive binary worked labels only; not win probability or calibrated confidence'}

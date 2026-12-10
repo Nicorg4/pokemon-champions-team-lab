@@ -128,6 +128,7 @@ def main():
                     expect(page.locator('#native-reserve-panel')).to_be_hidden()
                     page.click('#native-save-reveal')
                     expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                    expect(page.locator('#native-live-evidence')).to_contain_text('0 sesiones con contexto exacto')
                     for key in ('selection','lead','turn','plan','adherence','result'):
                         assert page.locator('#native-feedback-'+key).input_value()=='unknown'
                     page.select_option('#native-feedback-plan','primary')

@@ -140,7 +140,7 @@ export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baseli
   const finalists=ranked.slice(0,2);
   // Diagnostic weights and conditional T2 are computed only after the
   // all-hit ranking is fixed, on its actual two finalists and responses.
-  const accuracy=compareAccuracy(contexts.map(c=>({...c,rival:c.responses})),finalists,oracle,metrics);
+  const accuracy=compareAccuracy(contexts.map(c=>({...c,rival:c.responses})),finalists,oracle,metrics,'M23');
   if(excluded.length){accuracy.status='incomplete-no-preference';accuracy.preferredKey=null;}
   const continuation=finalists.map(p=>({key:p.key,result:p.resolved?.reserves?resolvedContinuation(p.resolved,oracle,metrics):null}));
   details={accuracy,continuation,selectionUsed:false};
@@ -221,7 +221,7 @@ export function resolvedContinuation(board,oracle=createDamageOracle(),metrics={
 
 // Compare only the two M19 finalists, with the same hidden hypotheses
 // and rival action candidates. No different plan per hidden outcome.
-function compareAccuracy(valid,plans,oracle,metrics){
+function compareAccuracy(valid,plans,oracle,metrics,label='M19'){
  const results=[];
  for(const p of plans){
   const expected=[];let minimum=null,excluded=0,realizations=0,paired=0;
@@ -247,7 +247,7 @@ function compareAccuracy(valid,plans,oracle,metrics){
   preferredKey:complete?ranked[0].key:null,allHitKey:plans[0]?.key??null,candidates:results,
   warnings:['Pesos condicionales de precisión base, independientes; no son probabilidades reales de victoria ni precisión ajustada.',
    'Se mantienen los rolls adversos y el orden de estrés. No modela evasion, modificadores de precisión, críticos aleatorios, efectos secundarios ni fallos de Protect.',
-   'Solo compara principal y alternativo M19. Más de seis eventos de precisión por rama impiden preferir un plan. No altera ranking, journal ni T2.']};
+   'Solo compara principal y alternativo '+label+'. Más de seis eventos de precisión por rama impiden preferir un plan. No altera ranking, journal ni T2.']};
 }
 
 function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,continuation=false,optimize=false){

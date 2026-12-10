@@ -38,7 +38,7 @@ function invalidateNativeDecision(){
  nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeQuartetComparison=null;clearNativeRefinement();nativeDecisionEl('quartet-result').replaceChildren();nativeDecisionInput=null;nativeDecisionSerial++;
  nativeRecordedId=null;nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
  if(nativeJournalEnabled)for(const id of ['selection','lead','turn','plan','adherence','result'])nativeDecisionEl('feedback-'+id).value='unknown';
- for(const id of ['journal-status','prior-evidence','feedback-status'])nativeDecisionEl(id).replaceChildren();
+ for(const id of ['journal-status','prior-evidence','feedback-status','live-evidence'])nativeDecisionEl(id).replaceChildren();
  nativeDecisionEl('analysis-result').hidden=true;nativeDecisionEl('live-result').replaceChildren();nativeBusy(false);
  if(had)nativeDecisionEl('analysis-status').textContent='Entradas modificadas. Ejecutá un nuevo Analyze.';
 }
@@ -263,6 +263,8 @@ nativeDecisionEl('save-reveal').onclick=()=>{
   const r=await api('native/journal/reveal',{id:nativeRecordedId,live:nativeLive});
   if(serial!==nativeDecisionSerial)return;
   nativeRevealRecorded=true;nativeDecisionEl('feedback-status').textContent='Reveal registrado · '+r.availableAt+' · la sesión no se reescribe.';
+  const prior=await api('native/journal/live-evidence',{id:r.session});
+  if(serial===nativeDecisionSerial)renderLiveEvidence(prior);
  },nativeDecisionEl('feedback-status'));
 };
 nativeDecisionEl('save-feedback').onclick=()=>{
@@ -415,4 +417,13 @@ function renderUnifiedDiagnostics(root,d,read){
  }
  detail.append(element('p','No predice el tablero real ni reordena T1 usando información futura.'));
  root.append(detail);
+}
+
+function renderLiveEvidence(r){
+ const root=nativeDecisionEl('live-evidence');root.replaceChildren(element('h3','Evidencia previa de estos planes'),element('p',r.matchedSessions+' sesiones con contexto exacto anteriores al preview. No modifica ranking.'));
+ for(const [label,c] of Object.entries(r.plans)){
+  root.append(element('p',label+' · sí '+c.yes+' / parcial '+c.partial+' / no '+c.no+' / sin evaluar '+c.unknown+' / no atribuible '+c.notAttributed));
+  root.append(element('p',c.workedInterval95?'Intervalo descriptivo de etiquetas binarias: '+c.workedInterval95.map(x=>(100*x).toFixed(0)+'%').join('–')+' ('+c.binarySample+' etiquetas).':'Evidencia binaria insuficiente para intervalo (mínimo 5).'));
+ }
+ root.append(element('p','No es probabilidad de victoria ni confianza calibrada.'));
 }

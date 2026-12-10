@@ -94,6 +94,32 @@ class NativeJournalTests(unittest.TestCase):
         other['preview']['scope']['settings']={'policy':'different'}
         self.assertEqual(self.j.evidence({'id':self.j.preview(other)['session']})['sample'],0)
         self.assertEqual(self.j.read(old)['preview']['body']['preview']['revision'],REVISION)
+    def test_live_evidence_exact_actions_cutoff_and_adherence(self):
+        plan={'key':'o1:hit:r3|o2:protect:', 'actions':[{'actor':'o1','move':'hit','target':'r3'},{'actor':'o2','move':'protect'}]}
+        other={'key':'different','actions':[{'actor':'o1','move':'wave'},{'actor':'o2','move':'protect'}]}
+        def record(draft=None,plan_used='primary',turn='yes',adherence='yes',reveal=None):
+            p=fixture()
+            if draft is not None:p['input']['rivalDraft']=draft
+            sid=self.j.preview(p)['session']
+            live=revealed(sid,read={'best':plan,'alternative':other},**(reveal or {}))
+            self.j.reveal(live)
+            self.j.feedback(feedback(sid,plan=plan_used,turn=turn,adherence=adherence))
+        for _ in range(5):record()
+        record(turn='partial');record(adherence='partial');record(plan_used='alternative')
+        record(draft={'members':[{'name':'different'}]})
+        record(reveal={'reveal':[3,5]})
+        target=self.j.preview(fixture())['session']
+        record()
+        with self.assertRaisesRegex(ValueError,'reveal'):self.j.live_evidence({'id':target})
+        self.j.reveal(revealed(target,read={'best':other,'alternative':plan}))
+        r=self.j.live_evidence({'id':target})
+        self.assertEqual(r['matchedSessions'],8)
+        a=r['plans']['alternative'];self.assertEqual(a['yes'],5);self.assertEqual(a['partial'],1)
+        self.assertEqual(a['notAttributed'],2);self.assertEqual(a['binarySample'],5)
+        self.assertLess(a['workedInterval95'][0],1);self.assertEqual(a['workedInterval95'][1],1)
+        self.assertEqual(r['plans']['primary']['yes'],1)
+        self.assertIsNone(r['plans']['primary']['workedInterval95'])
+        self.assertFalse(r['rankingActive'])
     def test_reopen_preserves_events_and_separate_store(self):
         sid=self.j.preview(fixture())['session']
         other=NativeJournal(self.path,SHA)

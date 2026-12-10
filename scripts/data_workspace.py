@@ -21,6 +21,7 @@ class DataWorkspace:
             self.native_journal_history=journal.history
             self.native_journal_detail=journal.detail
             self.native_journal_evidence=journal.evidence
+            self.native_journal_live_evidence=journal.live_evidence
         self.native=catalog
         if catalog is not None:
             self.native_catalog=lambda: self.native
