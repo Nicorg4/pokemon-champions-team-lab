@@ -122,3 +122,10 @@ assert.deepEqual(compactLive,ul);
 console.log(JSON.stringify({status:'PASS',compactKeyParity:true,controlAnalyzeMs:Math.round(unifiedMs),compactAnalyzeMs:Math.round(compactMs),
  controlLiveMs:Math.round(unifiedLiveMs),compactLiveMs:Math.round(compactLiveMs),branches:compact.metrics.branches,
  performanceGoal8s:compactMs<8000}));
+
+const witnessStart=performance.now(),witnessSession=createNativeDecision(knowledge,draft,preview,{witnessMode:'replay'}),witness=witnessSession.analyzeUnified(),witnessMs=performance.now()-witnessStart;
+const {metrics:wm,...ws}=witness,{metrics:um,...us}=unified;
+assert.deepEqual(ws,us);assert.equal(wm.branches,um.branches);assert.ok(wm.witnessReplays>0);
+assert.deepEqual(witnessSession.adaptUnified([1,2]),ul);
+console.log(JSON.stringify({status:'PASS',witnessReplayParity:true,controlAnalyzeMs:Math.round(unifiedMs),witnessAnalyzeMs:Math.round(witnessMs),
+ branches:wm.branches,witnessReplays:wm.witnessReplays,performanceGoal8s:witnessMs<8000}));

@@ -250,7 +250,7 @@ function compareAccuracy(valid,plans,oracle,metrics,label='M19'){
    'Solo compara principal y alternativo '+label+'. Más de seis eventos de precisión por rama impiden preferir un plan. No altera ranking, journal ni T2.']};
 }
 
-function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,continuation=false,optimize=false){
+function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,continuation=false,optimize=false,replayWitness=false){
  const ctx=scenarios.map(s=>contextForScenario(lead,mega,s,oracle,settings,reserve,optimize));
  const valid=ctx.filter(x=>x.board&&x.own&&x.rival),excluded=ctx.filter(x=>x.reason).map(x=>({id:x.id,reason:x.reason}));
  if(!valid.length)return {leadSlots:scenarios[0].leadSlots,coverage:0,excluded,best:null,alternative:null};
@@ -266,18 +266,28 @@ function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,
  for(let i=0;i<settings.ownPlans;i++)for(const c of valid)add(c.own.plans[i]);
  const rank=[];
  for(const [k,p] of chosen){
-  let worst=null,worstBoard=null;const values=[];
+  let worst=null,worstBoard=null,witness=null;const values=[];
   for(const c of valid){
    for(const q of c.rival.plans){
-    const b=simulateTurn(c.board,[...p,...q],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(b,oracle,{dedupeThreats:optimize});
+    const b=simulateTurn(c.board,[...p,...q],oracle,{rollMode:'stress',tie:'rival-first',recordTrace:!replayWitness}),v=boardValue(b,oracle,{dedupeThreats:optimize});
     metrics.branches++;
     values.push(v.score);
-    if(!worst||v.score<worst.value.score){worst={scenario:c.id,value:v,board:compactBoard(b),opponent:planLabel(q,c.board),trace:b.trace};if(continuation)worstBoard=b;}
+    if(!worst||v.score<worst.value.score){
+     if(replayWitness){worst={value:v};witness={c,q};}
+     else {worst={scenario:c.id,value:v,board:compactBoard(b),opponent:planLabel(q,c.board),trace:b.trace};if(continuation)worstBoard=b;}
+    }
    }
   }
-  if(values.length)rank.push({key:k,plan:p,actions:planLabel(p,valid[0].board),worst:worst.value.score,mean:mean(values),branches:values.length,worstCase:worst,...(continuation?{resolvedWorstBoard:worstBoard}:{})});
+  if(values.length)rank.push({key:k,plan:p,actions:planLabel(p,valid[0].board),worst:worst.value.score,mean:mean(values),branches:values.length,worstCase:worst,...(replayWitness?{witness}:{}),...(continuation?{resolvedWorstBoard:worstBoard}:{})});
  }
  rank.sort(comparePlans);
+ if(replayWitness)for(const p of rank.slice(0,2)){
+  const {c,q}=p.witness,b=simulateTurn(c.board,[...p.plan,...q],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(b,oracle,{dedupeThreats:optimize});
+  if(v.score!==p.worstCase.value.score||v.material!==p.worstCase.value.material||v.nextPressure!==p.worstCase.value.nextPressure)throw Error('Witness reconstruction mismatch');
+  p.worstCase={scenario:c.id,value:v,board:compactBoard(b),opponent:planLabel(q,c.board),trace:b.trace};
+  delete p.witness;if(continuation)p.resolvedWorstBoard=b;
+  metrics.witnessReplays=(metrics.witnessReplays??0)+1;
+ }
  const accuracy=continuation?compareAccuracy(valid,rank.slice(0,2),oracle,metrics):null;
  if(continuation)for(const p of rank.slice(0,2)){
   p.continuation=resolvedContinuation(p.resolvedWorstBoard,oracle,metrics);
@@ -288,8 +298,8 @@ function evaluateGroup(lead,mega,scenarios,oracle,settings,metrics,reserve=null,
   rivalPlanCount:sum(valid.map(c=>c.rival.plans.length)),rivalPlanUniverse:sum(valid.map(c=>c.rival.total)),
   best:rank[0]??null,alternative:rank[1]??null,...(continuation?{accuracy}:{})};
 }
-function evaluateLead(lead,mega,groups,oracle,settings,metrics,reserve=null,optimize=false){
- const reads=groups.map(g=>evaluateGroup(lead,mega,g,oracle,settings,metrics,reserve,false,optimize));
+function evaluateLead(lead,mega,groups,oracle,settings,metrics,reserve=null,optimize=false,replayWitness=false){
+ const reads=groups.map(g=>evaluateGroup(lead,mega,g,oracle,settings,metrics,reserve,false,optimize,replayWitness));
  const good=reads.filter(r=>r.best);
  if(!good.length)return null;
  const coverage=sum(reads.map(r=>r.coverage))/reads.length;
@@ -327,7 +337,9 @@ const warningList=Object.freeze([
  'No simula cambios/pivots, reemplazos, turnos completos T2+, todos los efectos ni todos los órdenes de entrada. Cobertura parcial de habilidades/items.',
  'El ranking no está calibrado contra partidas reales. No es un reemplazo certificado del motor HTML.'
 ]);
-export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,settings={},keyMode='object'}={}){
+export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,settings={},keyMode='object',witnessMode='full'}={}){
+ if(!['full','replay'].includes(witnessMode))throw Error('Unknown witness mode');
+ const replayWitness=witnessMode==='replay';
  const newOracle=()=>createDamageOracle({keyMode});
  const roster=knowledge.decisionRoster(draft),preview=opponentScenarios(knowledge,names,{rivalDraft}),bounds=normalizeSettings(settings);
  const groups=groupScenarios(preview),oracle=newOracle(),metrics={branches:0};
@@ -337,7 +349,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   const modes=new Map(),pairs=combinations(roster,2);
   for(const [i,pair] of pairs.entries()){
    for(const mega of [null,...pair.filter(x=>x.mega).map(x=>x.slot)]){
-    const r=evaluateLead(pair,mega,groups,oracle,bounds,metrics);
+    const r=evaluateLead(pair,mega,groups,oracle,bounds,metrics,null,false,replayWitness);
     if(r)modes.set(modeKey(pair,mega),r);
    }
    onProgress({completed:i+1,total:pairs.length,branches:metrics.branches});
@@ -423,7 +435,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   const settings={ownPlans:6,rivalPlans:4,groupPlans:6},rows=[],excluded=[];
   for(const [i,row] of analysis.ranking.entries()){
    const lead=row.lead.map(s=>roster.find(m=>m.slot===s)),reserve=row.reserve.map(s=>roster.find(m=>m.slot===s));
-   const r=evaluateLead(lead,row.mega,groups,localOracle,settings,localMetrics,reserve,optimize);
+   const r=evaluateLead(lead,row.mega,groups,localOracle,settings,localMetrics,reserve,optimize,replayWitness&&optimize);
    if(r)rows.push({...r,bring:[...row.bring],reserve:[...row.reserve],baselineRank:row.rank,score:r.mean});
    else excluded.push({bring:[...row.bring],baselineRank:row.rank,reason:'no-supported-plan'});
    onProgress({completed:i+1,total:analysis.ranking.length,branches:localMetrics.branches});
@@ -490,7 +502,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   for(const [i,m] of modes.entries()){
    const reserve=four.filter(x=>!m.lead.includes(x));
    const reuse=seed&&pairKey(seed.lead)===pairKey(m.lead)&&seed.mega===m.mega;
-   const r=reuse?Object.fromEntries(Object.entries(seed).filter(([k])=>k!=='baselineRank')):evaluateLead(m.lead,m.mega,groups,localOracle,settings,localMetrics,reserve,true);
+   const r=reuse?Object.fromEntries(Object.entries(seed).filter(([k])=>k!=='baselineRank')):evaluateLead(m.lead,m.mega,groups,localOracle,settings,localMetrics,reserve,true,replayWitness);
    if(reuse)reusedModes++;
    if(r)rows.push({...r,bring:four.map(x=>x.slot),reserve:reserve.map(x=>x.slot),score:r.mean});
    else excluded.push({lead:m.lead.map(x=>x.slot),mega:m.mega,reason:'no-supported-plan'});
@@ -537,7 +549,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
    warnings:['M23 candidato unificado. Compara los finalistas M16 con reservas y refina todos los leads del cuarteto ganador.',
     'Los demás cuartetos conservan el lead inicial. Los planes de preview usan búsqueda acotada; Live amplía las respuestas tras reveal.',
     'Sin probabilidades de uso, simulación completa T2, RNG completo ni certificación oficial. Learning inactivo.'],
-   metrics:{branches:b.metrics.branches+q.metrics.branches+r.metrics.branches,baseBranches:b.metrics.branches,quartetBranches:q.metrics.branches,refinementBranches:r.metrics.branches,reusedModes:r.metrics.reusedModes}};
+   metrics:{branches:b.metrics.branches+q.metrics.branches+r.metrics.branches,baseBranches:b.metrics.branches,quartetBranches:q.metrics.branches,refinementBranches:r.metrics.branches,reusedModes:r.metrics.reusedModes,...(replayWitness?{witnessReplays:(b.metrics.witnessReplays??0)+(q.metrics.witnessReplays??0)+(r.metrics.witnessReplays??0)}:{})}};
   return structuredClone(unified);
  }
  function adaptUnified(revealedLead,selection={}){

@@ -21,7 +21,7 @@ const flags=(m,k)=>m.flags?.includes(k);
 const grounded=a=>!a.types.includes('Flying')&&!ability(a,'levitate')&&!item(a,'airballoon');
 const copyActor=a=>({...a,stages:{...a.stages}});
 const clone=b=>({actors:b.actors.map(copyActor),...(b.reserves?{reserves:b.reserves.map(copyActor),turn:b.turn}:{}),field:{...b.field,ours:{...b.field.ours},rival:{...b.field.rival}},trace:[]});
-const event=(b,type,detail)=>b.trace.push({type,...detail});
+const event=(b,type,detail)=>b.trace?.push({type,...detail});
 const statusImmune=(b,a,s)=>(s==='brn'&&a.types.includes('Fire'))||(s==='par'&&a.types.includes('Electric'))||
  (['psn','tox'].includes(s)&&a.types.some(t=>['Poison','Steel'].includes(t)))||(b.field.terrain==='misty'&&grounded(a));
 function status(b,a,s){if(live(a)&&!a.status&&!statusImmune(b,a,s)){a.status=s;event(b,'status',{actor:a.id,status:s});}}
@@ -429,12 +429,13 @@ export function baseAccuracyBranches(b,actions,{maxEvents=6}={}){
  return {events,branches,reason:null};
 }
 
-export function simulateTurn(initial,actions,oracle,{rollMode='stress',tie='rival-first',misses=[]}={}){
+export function simulateTurn(initial,actions,oracle,{rollMode='stress',tie='rival-first',misses=[],recordTrace=true}={}){
  if(!['stress','mid'].includes(rollMode)||!['rival-first','ours-first'].includes(tie))throw Error('Unknown resolved branch');
  if(!Array.isArray(misses)||new Set(misses).size!==misses.length)throw Error('Invalid accuracy mask');
  const missSet=misses.length?new Set(misses):null;
  if(missSet){const valid=baseAccuracyBranches(initial,actions,{maxEvents:8}).events.map(x=>x.key);if(misses.some(k=>!valid.includes(k)))throw Error('Unknown accuracy event');}
- const b=clone(initial),pending=[...actions];
+ if(typeof recordTrace!=='boolean')throw Error('Invalid trace mode');
+ const b=clone(initial),pending=[...actions];if(!recordTrace)b.trace=null;
  if(b.reserves){b.targetSlots=Object.fromEntries(b.actors.map(a=>[a.id,{side:a.side,slot:a.slot}]));}
  if(new Set(pending.map(a=>a.actor)).size!==pending.length)throw Error('Duplicate action actor');
  if(b.reserves){
