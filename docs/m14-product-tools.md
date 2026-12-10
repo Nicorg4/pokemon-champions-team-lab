@@ -90,3 +90,5 @@ chance if the target is impossible. No full-build legality claim.
 Seven public tests, including exhaustive small-budget frontier comparison,
 and new real-browser benchmark interactions. Actual damage kernel
 comparison remains pending.
+
+First benchmark CI had an impossible guaranteed-KO fixture at 60 HP; adjusted the test target to 55 HP (qualifies only after investment). Strengthened the bulk fixture so its exhaustive Pareto comparison contains multiple alternatives. No change to formulas.

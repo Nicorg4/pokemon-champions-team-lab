@@ -7,9 +7,9 @@ const off=(x={})=>({nature:'Hardy',hits:1,targetPercent:100,attackBase:100,maxPo
 const bulk=(x={})=>({nature:'Hardy',hits:1,targetPercent:100,hpBase:100,defenseBase:100,budget:12,chip:0,...x});
 
 test('offense returns first qualifying SP and uses category-specific nature',()=>{
- const x=damageInput({power:100,defense:100,maxHP:60,currentHP:60});
+ const x=damageInput({power:100,defense:100,maxHP:55,currentHP:55});
  const r=offenseBenchmark(x,off());
- assert.equal(r.evaluated,33);assert.ok(r.minimum);
+ assert.equal(r.evaluated,33);assert.ok(r.minimum);assert.ok(r.minimum.points>0);
  assert.equal(r.minimum.points,r.rows.findIndex(row=>row.meets));
  if(r.minimum.points>0)assert.equal(r.rows[r.minimum.points-1].meets,false);
  const a=offenseBenchmark(x,off({nature:'Adamant'})),b=offenseBenchmark({...x,category:'special'},off({nature:'Adamant'}));
@@ -20,7 +20,7 @@ test('offensive immunity never becomes a guaranteed KO or fictitious successful 
  assert.equal(r.minimum,null);assert.equal(r.bestAvailable.probability,0);assert.equal(r.bestAvailable.points,0);
 });
 test('bulk frontier matches exhaustive Pareto filter under exact budget',()=>{
- const x=damageInput({power:240,attack:200,category:'special'}),c=bulk({budget:12,chip:0,targetPercent:50,nature:'Calm'});
+ const x=damageInput({power:300,attack:200,category:'special'}),c=bulk({budget:12,chip:0,targetPercent:50,nature:'Calm'});
  const r=bulkBenchmark(x,c),qualifying=[];
  for(let h=0;h<=12;h++)for(let d=0;d<=12-h;d++){
   const maxHP=calculateBattleStat(100,h,'HP','Calm'),defense=calculateBattleStat(100,d,'SpD','Calm');
@@ -28,7 +28,7 @@ test('bulk frontier matches exhaustive Pareto filter under exact budget',()=>{
   if(row.ko[0].probability<=.5)qualifying.push({h,d,total:h+d});
  }
  const expected=qualifying.filter(a=>!qualifying.some(b=>b!==a&&b.h<=a.h&&b.d<=a.d&&(b.h<a.h||b.d<a.d))).sort((a,b)=>a.total-b.total||a.h-b.h||a.d-b.d);
- assert.equal(r.evaluated,91);assert.equal(r.feasible,qualifying.length);assert.equal(r.stat,'SpD');
+ assert.equal(r.evaluated,91);assert.equal(r.feasible,qualifying.length);assert.equal(r.stat,'SpD');assert.ok(r.frontier.length>1);
  assert.deepEqual(r.frontier.map(a=>({h:a.hpPoints,d:a.defensePoints,total:a.total})),expected);
 });
 test('bulk chip is explicit, never silently uses prior damage HP, and skips fainted states',()=>{
