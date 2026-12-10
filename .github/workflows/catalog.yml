@@ -11,6 +11,7 @@ on:
       - 'src/engine/native-*.mjs'
       - 'scripts/check_native_decision_source.mjs'
       - 'scripts/check_native_mechanics_source.mjs'
+      - 'scripts/check_native_cold_start.mjs'
       - '.github/workflows/catalog.yml'
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - 'src/engine/native-*.mjs'
       - 'scripts/check_native_decision_source.mjs'
       - 'scripts/check_native_mechanics_source.mjs'
+      - 'scripts/check_native_cold_start.mjs'
       - '.github/workflows/catalog.yml'
   workflow_dispatch:
 
@@ -51,4 +53,5 @@ jobs:
       - run: node scripts/check_showdown_catalog.mjs private/showdown-source
       - run: node scripts/check_native_decision_source.mjs private/showdown-source
       - run: node scripts/check_native_mechanics_source.mjs private/showdown-source
+      - run: node scripts/check_native_cold_start.mjs private/showdown-source
       - run: node scripts/showdown-source.mjs catalog private/showdown-source private/catalog/showdown-md.json
