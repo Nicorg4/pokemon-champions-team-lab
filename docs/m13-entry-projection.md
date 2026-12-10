@@ -105,3 +105,29 @@ the actual Champions speed consumer. Critical hits, Unaware and eligibility
 remain external; no final damage multiplier or production activation.
 Five stat tests (including 637 arithmetic comparisons) and one additional
 branch action-budget test were added.
+
+## M13.5 — isolated Slow Start damage-kernel diagnostic
+
+Tightened the branch action budget: IDs present at the start of the plan's
+turn are the only eligible selected occupancies across split plans. New
+entrants cannot obtain extra actions; explicit end-turn renews eligibility.
+This assumes the branch begins after the caller resolves turn-start entries.
+Spread projections now present targets in stable slot order, consistent with
+the sorted state key (not a claim about hit resolution order).
+
+`scripts/check_entry_slowstart.py` inserts a scoped fixed modifier into the
+exact M11 offensive-stat anchor, not into final damage. Only a resolved
+physical Slow Start modifier can enter the scoped call. Consumption is
+checked; nested scope, wrong ability/category, duplicate consumption and
+missing consumption fail closed, with scope restored on exceptions. Immune
+or unsupported results may skip attack-stat calculation. Unscoped M11 calls
+are unchanged; guards and normal sessions are not touched.
+
+    python scripts/check_entry_slowstart.py private/node-gk01-bundle.json private/md
+
+The private diagnostic will compare 20 stage/category/item combinations
+against the known M11 rounding and neutral damage rolls; it also checks
+scope restoration and expiry. Public tests exercise the actual inserted scope
+with synthetic calls, exact anchors and generated-source syntax, plus the
+two action-budget/ordering controls. Real kernel execution and speed
+consumer integration are NOT VERIFIED; no ranking change.

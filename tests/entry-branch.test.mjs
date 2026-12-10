@@ -101,3 +101,10 @@ test('partial plans consume resolved or blocked actions once, and end-turn reset
  assert.deepEqual(next.branch.spentIds,[]);
  assert.equal(runEntryPlan(next.branch,[move('host')],()=>done()).trace[0].status,'resolved');
 });
+
+test('split plans cannot grant a new entrant an extra action in the same turn',()=>{
+ const b=runEntryPlan(fixture(),[{type:'action',action:{actorId:'host',kind:'switch'}}],()=>done([{type:'enter',actor:mon('entrant','ours',0,3,'Other')}])).branch;
+ assert.throws(()=>runEntryPlan(b,[move('entrant')],()=>done()),/distinct initial/);
+ const next=applyBranchEvent(b,{type:'end-turn',turn:1});
+ assert.equal(runEntryPlan(next,[move('entrant')],()=>done()).trace[0].status,'resolved');
+});

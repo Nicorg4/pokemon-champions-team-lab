@@ -2,7 +2,7 @@
 // target-class inference, strategy weights or production runtime activation.
 import {STAGE_KEYS,canAct,canSwitch,resolveFoeTargets,damageStageInput,speedStageInput} from './entry-state.mjs';
 
-export const ENTRY_PROJECTION_REVISION='entry-projection-v1';
+export const ENTRY_PROJECTION_REVISION='entry-projection-v2';
 
 // These gates describe only restrictions covered by entry-state. They are
 // not a complete move/switch legality check.
@@ -26,7 +26,8 @@ export function projectEntryAction(board,action){
   return {status:'unresolved',reason:'unsupported-target-or-category'};
  const resolved=resolveFoeTargets(board,action.actorId,target);
  if(!resolved.targets.length)return {status:'unresolved',reason:resolved.reason};
- const targets=resolved.targets.map(id=>{
+ // Stable slot ordering is representation only; actual hit/event order is external.
+ const targets=[...resolved.targets].sort((a,b)=>board.actors.find(x=>x.id===a).slot-board.actors.find(x=>x.id===b).slot).map(id=>{
   const {slowStartAttackFactor,...stages}=damageStageInput(board,action.actorId,id,action.category);
   return {id,stages,offensiveStatFactor:slowStartAttackFactor};
  });

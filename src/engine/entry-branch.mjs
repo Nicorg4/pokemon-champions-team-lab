@@ -3,7 +3,7 @@
 import {applyEntryEvent,canAct} from './entry-state.mjs';
 import {entryStateKey,projectEntryAction} from './entry-projection.mjs';
 
-export const ENTRY_BRANCH_REVISION='entry-branch-v2';
+export const ENTRY_BRANCH_REVISION='entry-branch-v3';
 const copy=value=>JSON.parse(JSON.stringify(value));
 const find=(b,id)=>b.actors.find(a=>a.id===id);
 const text=x=>typeof x==='string'&&x.trim().length>0;
@@ -13,7 +13,7 @@ export function createEntryBranch(board,retiredIds=[]){
  if(!Array.isArray(retiredIds)||retiredIds.some(id=>!text(id)))throw Error('Invalid retired occupancy IDs');
  const ids=[...retiredIds,...board.actors.map(a=>a.id)];
  if(new Set(ids).size!==ids.length)throw Error('Duplicate lifetime occupancy ID');
- return {board:copy(board),usedIds:ids,spentIds:[]};
+ return {board:copy(board),usedIds:ids,spentIds:[],turnStartIds:board.actors.map(a=>a.id)};
 }
 
 export function applyBranchEvent(branch,event){
@@ -43,13 +43,13 @@ export function applyBranchEvent(branch,event){
   if(event.type==='mega-ability')throw Error('Branch requires Mega form identity');
   next=applyEntryEvent(current,event);
  }
- return {board:next,usedIds,spentIds:event.type==='end-turn'?[]:[...branch.spentIds]};
+ return {board:next,usedIds,spentIds:event.type==='end-turn'?[]:[...branch.spentIds],turnStartIds:event.type==='end-turn'?next.actors.map(a=>a.id):[...branch.turnStartIds]};
 }
 
 // A key fragment: external field/HP/build/evidence/action context must still
 // participate in any evaluation cache key. Lifetime IDs constrain transitions.
 export function entryBranchKey(branch){
- return JSON.stringify([ENTRY_BRANCH_REVISION,entryStateKey(branch.board),[...branch.usedIds].sort(),[...branch.spentIds].sort()]);
+ return JSON.stringify([ENTRY_BRANCH_REVISION,entryStateKey(branch.board),[...branch.usedIds].sort(),[...branch.spentIds].sort(),[...branch.turnStartIds].sort()]);
 }
 
 // Explicit schedule chosen by the caller. A selected action is tied to its
@@ -60,7 +60,7 @@ export function entryBranchKey(branch){
 export function runEntryPlan(input,steps,resolve){
  if(!Array.isArray(steps)||typeof resolve!=='function')throw Error('Explicit schedule and resolver required');
  const selected=steps.filter(s=>s?.type==='action').map(s=>s.action?.actorId);
- if(selected.some(id=>!find(input.board,id)||input.spentIds.includes(id))||new Set(selected).size!==selected.length)
+ if(selected.some(id=>!find(input.board,id)||input.spentIds.includes(id)||!input.turnStartIds.includes(id))||new Set(selected).size!==selected.length)
   throw Error('Each selected action needs a distinct initial occupancy with an unspent action');
  if(steps.some((s,i)=>!['event','action'].includes(s?.type)||
   (s.type==='event'&&s.event?.type==='end-turn'&&i!==steps.length-1)))

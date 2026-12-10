@@ -113,3 +113,9 @@ test('projections and keys never mutate resolved board or share mutable stage ve
  entryStateKey(b);projectEntrySpeed(b,'host');
  assert.equal(JSON.stringify(b),before);
 });
+
+test('spread projection is invariant to actor array order, consistent with state key',()=>{
+ const b=base(),reordered={...b,actors:[...b.actors].reverse()};
+ assert.equal(entryStateKey(b),entryStateKey(reordered));
+ assert.deepEqual(projectEntryAction(b,attack('r0','spread')),projectEntryAction(reordered,attack('r0','spread')));
+});
