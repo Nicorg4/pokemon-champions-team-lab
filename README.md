@@ -72,7 +72,15 @@ python scripts/local_app.py private/engine.json private/backup.json private/sess
 
 Open the printed loopback address in your local browser. Choose a saved team, enter six rival names, run Analyze, reveal the opponent lead and optionally save actual feedback. The interface can reopen recent journaled decisions. Normal mode is the default; fast mode is experimental and explicit. The new read-only shadow-learning view matches feedback available before the recorded decision; it never adjusts scores.
 
-The app binds only to 127.0.0.1; do not expose it to other users or the internet. It does not yet edit builds or independently certify current legality. Local API integration was verified with real decisions; offline Chromium UI smoke passed with synthetic replies. Direct Chromium-to-loopback integration was blocked by the test environment and is not yet verified. See [M8 verification](docs/m8-local-app-shadow-learning.md).
+The app binds only to 127.0.0.1; do not expose it to other users or the internet. It now supports creating and revising builds (M9), but does not independently certify current legality. Local API integration was verified with real decisions; offline Chromium UI smoke passed with synthetic replies. Direct Chromium-to-loopback integration was blocked by the test environment and is not yet verified. See [M8 verification](docs/m8-local-app-shadow-learning.md).
+
+## Team Builder (M9)
+
+The local app can start with an existing backup or a separate empty schema-36 input containing `{"state":{"engineVersion":52,"dataSchemaVersion":36},"teams":{}}`. Do not replace an existing backup with this example. Use **Equipo nuevo** or **Copiar equipo seleccionado**, enter six builds, validate locally, and save as a new revision. Revisions are stored separately under the journal's private sibling directory `team-drafts`; optionally supply `--drafts private/my-drafts`. The input backup is read-only. Revisions are tied to the reference bundle hash, and do not inherit manual team rules or historical learning.
+
+The editor checks the local stat budget, four moves, unique canonical identities/items, known ability/nature and local Mega compatibility, and displays coverage warnings. Its Build Audit is not a complete M-D validator. Different forms of a species still need National Dex Species Clause validation. Missing and stale current game data remain a release blocker.
+
+See [M9 builder and regression verification](docs/m9-team-builder-validation.md) and the [M-D source baseline](docs/m9-md-source-baseline.md). The standard runner remains the default, and the faster path remains opt-in.
 
 ## Contributing
 
