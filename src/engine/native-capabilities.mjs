@@ -23,7 +23,7 @@ const CONTROL=Object.freeze({
 const SPECIAL=Object.freeze({
  fakeout:{firstOnly:true,flinch:true},firstimpression:{firstOnly:true},
  grassyglide:{terrainPriority:'grassy'},steelroller:{terrainRequired:true,clearTerrain:true},
- feint:{breaksProtect:true},orderup:{orderUp:true}
+ feint:{breaksProtect:true}
 });
 export const WEATHER_ABILITIES=Object.freeze({drought:'sun',drizzle:'rain',sandstream:'sand',snowwarning:'snow'});
 export const TERRAIN_ABILITIES=Object.freeze({grassysurge:'grassy',psychicsurge:'psychic',electricsurge:'electric',mistysurge:'misty'});
@@ -37,16 +37,15 @@ export const TYPE_ITEMS=Object.freeze({charcoal:'Fire',mysticwater:'Water',magne
  hardstone:'Rock',spelltag:'Ghost',dragonfang:'Dragon',blackglasses:'Dark',metalcoat:'Steel',fairyfeather:'Fairy',silkscarf:'Normal'});
 const ABILITIES=new Set([...Object.keys(WEATHER_ABILITIES),...Object.keys(TERRAIN_ABILITIES),...Object.keys(IMMUNE_ABILITIES),
  ...PRIORITY_BLOCKERS,...BOOST_BLOCKERS,'intimidate','costar','download','slowstart','commander','specialorder','innerfocus',
- 'oblivious','owntempo','scrappy','hyper cutter'.replace(' ',''),'defiant','competitive','prankster','adaptability','hugepower','purepower',
- 'technician','sharpness','ironfist','strongjaw','toughclaws','megal auncher'.replace(' ',''),'punkrock','unaware','guts','overgrow','blaze','torrent','swarm',
+ 'oblivious','owntempo','scrappy','hypercutter','defiant','competitive','prankster','adaptability','hugepower','purepower',
+ 'technician','sharpness','ironfist','strongjaw','toughclaws','megalauncher','unaware','guts','overgrow','blaze','torrent','swarm',
  'swiftswim','chlorophyll','sandrush','slushrush','soundproof','bulletproof','overcoat','infiltrator','sturdy','multiscale','filter','solidrock',
- 'friendguard','thickfat','heatproof','furcoat','icescales','damp','magicguard','rockhead','shielddust','keeneye','illuminate',
- 'bigpecks','pressure','runaway','honeygather','naturalcure','regenerator','keeneye','synchronize']);
+ 'friendguard','thickfat','heatproof','furcoat','icescales','magicguard','rockhead','shielddust','bigpecks','pressure','transistor','dragonsmaw']);
 const ITEMS=new Set([...Object.keys(CHOICE_ITEMS),...Object.keys(TYPE_ITEMS),'lifeorb','assaultvest','focussash','sitrusberry','leftovers',
- 'airballoon','covertcloak','safetygoggles','lightclay','clear amulet'.replace(' ',''),'grassyseed','psychicseed','electricseed','mistyseed',
- 'blacksludge','rockyhelmet','expertbelt','muscleband','wiseglasses','powerherb','whiteherb','mentalherb']);
-export function abilityCoverage(id){return id==null?'unknown':ABILITIES.has(id)?'modeled-or-inert-in-scope':'unmodeled';}
-export function itemCoverage(id,megaStone=false){return id==null?'none':megaStone||ITEMS.has(id)?'modeled-or-inert-in-scope':'unmodeled';}
+ 'airballoon','covertcloak','safetygoggles','lightclay','clearamulet','grassyseed','psychicseed','electricseed','mistyseed',
+ 'blacksludge','rockyhelmet','expertbelt','muscleband','wiseglasses']);
+export function abilityCoverage(id){return id==null?'unknown':ABILITIES.has(id)?'partial':'unmodeled';}
+export function itemCoverage(id,megaStone=false){return id==null?'none':megaStone||ITEMS.has(id)?'partial':'unmodeled';}
 export function moveCapability(m){
  if(!m||typeof m.id!=='string')throw Error('Expected projected move');
  const ctrl=CONTROL[m.id];
