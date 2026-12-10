@@ -18,7 +18,15 @@ def replay(bundle, original_path, session_id, replay_path, timeout=150):
         raise ValueError('Invalid stored decision')
     inputs=first['record']['body']['inputs'];data=inputs['projectedBackup'];meta=inputs['metadata'];provenance=inputs['provenance']
     reveal=saved['decisionRecords']['reveal']['body']['inputs']['requestedLead'] if saved['decisionRecords']['reveal'] else None
-    with Journal(replay_path) as journal, DecisionSession(journal,bundle,data,data['state']['team'],meta['rivals'],meta['season'],first['regulation'],timeout=timeout,cache=provenance['cacheMode'],purpose='replay') as session:
+    variant=provenance.get('sessionVariant')
+    if variant=='combined-cache-candidate':
+        from fast_session_runtime import FastDecisionSession
+        if provenance['cacheMode'] not in ('combined-audit','combined-cached'):raise ValueError('Invalid combined cache mode')
+        session_class=FastDecisionSession;options={'audit':provenance['cacheMode']=='combined-audit'}
+    elif variant is None:
+        session_class=DecisionSession;options={'cache':provenance['cacheMode']}
+    else:raise ValueError('Unknown session variant')
+    with Journal(replay_path) as journal, session_class(journal,bundle,data,data['state']['team'],meta['rivals'],meta['season'],first['regulation'],timeout=timeout,purpose='replay',**options) as session:
         if session.provenance!=provenance:raise ValueError('Source/runtime provenance mismatch')
         p=session.analyze()
         if session.record['body']['inputs']!=inputs or p['preview']!=saved['preview']:raise RuntimeError('Preview input/output mismatch')
