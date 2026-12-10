@@ -6,6 +6,8 @@ on:
     paths:
       - 'scripts/showdown-source.mjs'
       - 'scripts/check_showdown_catalog.mjs'
+      - 'scripts/prepare_trial.py'
+      - 'scripts/trial.py'
       - 'src/knowledge/native-catalog.mjs'
       - 'src/domain/**'
       - 'src/engine/native-*.mjs'
@@ -19,6 +21,8 @@ on:
     paths:
       - 'scripts/showdown-source.mjs'
       - 'scripts/check_showdown_catalog.mjs'
+      - 'scripts/prepare_trial.py'
+      - 'scripts/trial.py'
       - 'src/knowledge/native-catalog.mjs'
       - 'src/domain/**'
       - 'src/engine/native-*.mjs'
@@ -59,4 +63,9 @@ jobs:
       - run: node scripts/check_native_mechanics_source.mjs private/showdown-source
       - run: node scripts/check_native_cold_start.mjs private/showdown-source
       - run: node scripts/check_unified_cold_start.mjs private/showdown-source
-      - run: node scripts/showdown-source.mjs catalog private/showdown-source private/catalog/showdown-md.json
+      - run: |
+          node scripts/showdown-source.mjs catalog private/showdown-source private/catalog/showdown-md.json > private/catalog-compiler-report.json
+          cat private/catalog-compiler-report.json
+          sha=$(python3 -c 'import json; print(json.load(open("private/catalog-compiler-report.json"))["sha256"])')
+          python3 scripts/prepare_trial.py --catalog private/catalog/showdown-md.json --sha256 "$sha"
+          python3 scripts/trial.py check
