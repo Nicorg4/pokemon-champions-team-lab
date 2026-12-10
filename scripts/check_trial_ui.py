@@ -69,11 +69,22 @@ def main():
                             page.click('#native-load-saved')
                             expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
                             assert page.locator('#native-name').input_value()=='Synthetic backup'
+                            page.get_by_text('Pegar preview rival',exact=True).click()
+                            page.fill('#native-rival-paste','unknown, wrong')
+                            page.click('#native-apply-preview')
+                            expect(page.locator('#native-paste-status')).to_contain_text('exactamente seis')
+                            page.fill('#native-rival-paste',', '.join(m['name'] for m in fixture['draft']['members']))
+                            page.click('#native-apply-preview')
+                            expect(page.locator('#native-paste-status')).to_contain_text('Seis rivales cargados')
+                            assert page.locator('#native-rival-0').input_value()==fixture['draft']['members'][0]['name']
+                            page.click('#native-next-match')
+                            assert page.locator('#native-rival-0').input_value()==''
+                            assert page.locator('#native-name').input_value()=='Synthetic backup'
                             page.click('#native-review-session')
                             expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
-                            page.select_option('#native-review-plan','primary')
-                            page.select_option('#native-review-adherence','yes')
-                            page.select_option('#native-review-turn','partial')
+                            page.select_option('#native-review-field-plan','primary')
+                            page.select_option('#native-review-field-adherence','yes')
+                            page.select_option('#native-review-field-turn','partial')
                             page.click('#native-review-save')
                             expect(page.locator('#native-review-status')).to_contain_text('Feedback pendiente guardado')
                             with page.expect_download() as ev:page.click('#native-export-session')

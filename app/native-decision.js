@@ -42,7 +42,33 @@ function invalidateNativeDecision(){
  nativeDecisionEl('analysis-result').hidden=true;nativeDecisionEl('live-result').replaceChildren();nativeBusy(false);
  if(had)nativeDecisionEl('analysis-status').textContent='Entradas modificadas. Ejecutá un nuevo Analyze.';
 }
-nativeDecisionEl('rivals').addEventListener('change',invalidateNativeDecision);
+nativeDecisionEl('rivals').addEventListener('change',()=>{
+ if(nativeRivalDraft){nativeRivalDraft=null;nativeDecisionEl('rival-status').textContent='Preview editado: se quitó el draft rival anterior.';}
+ invalidateNativeDecision();
+});
+nativeDecisionEl('apply-preview').onclick=()=>{
+ const status=nativeDecisionEl('paste-status');
+ try{
+  if(!nativeKnowledge||nativeSaving||nativeDecisionBusy)throw Error('Finalizá la operación actual.');
+  const raw=nativeDecisionEl('rival-paste').value.trim();
+  const names=raw.split(/[,\n]+/).map(x=>x.trim()).filter(Boolean);
+  if(names.length!==6)throw Error('Ingresá exactamente seis nombres.');
+  const available=new Map(nativeLists.species.map(x=>[x.name.toLowerCase(),x.name]));
+  const resolved=names.map(n=>{const exact=available.get(n.toLowerCase());if(!exact)throw Error('Identidad no seleccionable: '+n);return exact;});
+  nativeKnowledge.previewFacts(resolved);
+  resolved.forEach((x,i)=>nativeDecisionEl('rival-'+i).value=x);
+  nativeRivalDraft=null;nativeDecisionEl('rival-status').textContent='Solo identidades; se quitó cualquier draft rival anterior.';
+  invalidateNativeDecision();status.textContent='Seis rivales cargados.';
+ }catch(e){status.textContent=e.message;}
+};
+nativeDecisionEl('next-match').onclick=()=>{
+ if(nativeSaving||nativeDecisionBusy)return;
+ invalidateNativeDecision();nativeRivalDraft=null;
+ for(let i=0;i<6;i++)nativeDecisionEl('rival-'+i).value='';
+ nativeDecisionEl('rival-paste').value='';nativeDecisionEl('paste-status').textContent='';
+ nativeDecisionEl('rival-status').textContent='Solo identidades; builds rivales desconocidas.';
+ nativeDecisionEl('analysis-status').textContent='Nueva partida. Equipo y regulación conservados; solo los registros previamente guardados permanecen en el historial.';
+};
 nativeDecisionEl('season').addEventListener('input',invalidateNativeDecision);
 nativeDecisionEl('engine-revision').onchange=()=>{invalidateNativeDecision();nativeDecisionEl('engine-description').textContent=nativeDecisionEl('engine-revision').value==='native-decision-m23-v1'?'M23: reservas y refinamiento automáticos, Live ampliado, journal propio por revisión. Experimental; puede superar 8 s.':'Control M16: diagnóstico de reservas y refinamiento opcionales.';};
 nativeDecisionEl('rival-clear').onclick=()=>{
@@ -190,6 +216,8 @@ function syncNativeControls(){
  nativeDecisionEl('save-feedback').disabled=!nativeRevealRecorded||nativeFeedbackRecorded||nativeSaving||nativeDecisionBusy;
  nativeDecisionEl('analyze').disabled=nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('engine-revision').disabled=nativeDecisionBusy||nativeSaving;
+ nativeDecisionEl('apply-preview').disabled=nativeDecisionBusy||nativeSaving;
+ nativeDecisionEl('next-match').disabled=nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('adapt').disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top;
  for(const e of nativeDecisionEl('live-inputs').querySelectorAll('select'))e.disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('cancel').disabled=!nativeDecisionBusy;
@@ -454,7 +482,7 @@ nativeDecisionEl('review-session').onclick=async()=>{
   for(const key of ['selection','lead','turn','plan','adherence','result']){
    const source=nativeDecisionEl('feedback-'+key);
    const choices=Array.from(source.options).filter(o=>o.value&&!(key==='plan'&&(o.value==='primary'&&!live.read.best||o.value==='alternative'&&!live.read.alternative))).map(o=>({value:o.value,label:o.textContent}));
-   selects[key]=nativeSelect(fields,source.parentElement.firstChild.textContent,'native-review-'+key,choices,'unknown');
+   selects[key]=nativeSelect(fields,source.parentElement.firstChild.textContent,'native-review-field-'+key,choices,'unknown');
   }
   const button=element('button','Guardar feedback pendiente');button.id='native-review-save';
   const status=element('p');status.id='native-review-status';status.setAttribute('role','status');root.append(button,status);
