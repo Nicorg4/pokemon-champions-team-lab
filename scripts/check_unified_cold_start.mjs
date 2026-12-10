@@ -58,7 +58,7 @@ for(const c of cases){
  const check=validateDraft(source,draft);assert.equal(check.sourceValidation,'pass',JSON.stringify(check.errors));
  const rivals=rosters[c.opponent],rivalDraft=c.known?build(rivals,c.opponent):null;
  if(rivalDraft)assert.equal(validateDraft(source,rivalDraft).sourceValidation,'pass');
- const start=performance.now(),d=createNativeDecision(knowledge,draft,rivals,{rivalDraft}),p=d.analyzeUnified(),elapsed=performance.now()-start;
+ const start=performance.now(),d=createNativeDecision(knowledge,draft,rivals,{rivalDraft,keyMode:'compact'}),p=d.analyzeUnified(),elapsed=performance.now()-start;
  const b=d.analyze(),snapshot=JSON.stringify(p);
  assert.equal(p.revision,'native-decision-m23-v1');assert.equal(p.ranking.length,15);
  assert.ok(p.top?.reads.length===15&&p.top.coverage>=.5);
@@ -90,4 +90,4 @@ console.log(JSON.stringify({status:'PASS',unifiedColdStart:true,teams:rows.lengt
  previewMs:[Math.min(...rows.map(x=>x.previewMs)),Math.max(...rows.map(x=>x.previewMs))],
  liveMs:[Math.min(...rows.flatMap(x=>x.lives.map(y=>y.ms))),Math.max(...rows.flatMap(x=>x.lives.map(y=>y.ms)))],
  totalBranches:rows.reduce((s,x)=>s+x.branches,0),officialGameVerified:false,semanticParityVerified:false,
- defaultBounds:true,allBelow8s:rows.every(x=>x.previewMs<8000)}));
+ defaultBounds:true,keyMode:'compact',allBelow8s:rows.every(x=>x.previewMs<8000)}));

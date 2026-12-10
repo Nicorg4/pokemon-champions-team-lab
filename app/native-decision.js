@@ -153,7 +153,8 @@ nativeDecisionEl('analyze').onclick=()=>{
     nativeLive=m.result;const root=nativeDecisionEl('live-result');root.replaceChildren(element('p','Reveal · '+m.result.reveal.map(s=>nativeAnalysis.rivals[s-1]).join(' + ')+' · '+(m.elapsedMs/1000).toFixed(2)+' s'));
     renderPlan(root,'T1 principal adaptado',m.result.read.best);renderPlan(root,'Alternativa adaptada',m.result.read.alternative);
     if(m.result.comparison){const c=m.result.comparison;root.append(element('p','M23 · diferencia frente a M19 reevaluado '+number(c.delta)+' · cobertura '+(100*m.result.read.coverage).toFixed(1)+'%'));
-     if(c.holdout?.sampled)root.append(element('p','Respuestas omitidas: '+c.holdout.sampled+' · diferencia '+number(c.holdout.delta)+' · no usadas para elegir.'));
+     if(c.holdout?.sampled){root.append(element('p','Respuestas omitidas: '+c.holdout.sampled+' · diferencia '+number(c.holdout.delta)+' · no usadas para elegir.'));
+      if(c.holdout.delta<0)root.append(element('p','Advertencia: el plan candidato fue menos robusto que M19 en respuestas omitidas. Revisá ambos planes; no es evidencia de una derrota real.'));}
      if(c.diagnostics)renderUnifiedDiagnostics(root,c.diagnostics,m.result.read);}
     for(const w of m.result.warnings??[])root.append(element('p',w));nativeBusy(false);
    }
@@ -406,6 +407,7 @@ function renderUnifiedDiagnostics(root,d,read){
  if(d.accuracy){
   const a=d.accuracy;detail.append(element('p',a.preferredKey?'Preferencia condicional por precisión base: '+(a.preferredKey===read.best.key?'principal':'alternativo'):'Cobertura insuficiente para preferir un plan.'));
   for(const x of a.candidates)detail.append(element('p',x.actions.map(y=>y.moveName).join(' + ')+' · peor media '+number(x.worstExpected)+' · mínimo '+number(x.minOutcome?.score)+' · '+x.realizations+' ramas.'));
+  if(a.preferredKey&&a.preferredKey!==read.best.key)detail.append(element('p','Advertencia: la precisión base favorece la alternativa. No se cambió el ranking all-hit.'));
   for(const w of a.warnings)detail.append(element('p',w));
  }
  for(const c of d.continuation){

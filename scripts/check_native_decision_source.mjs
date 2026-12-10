@@ -108,6 +108,8 @@ assert.equal(unified.top.lowerQuartile,refined.top.lowerQuartile);
 assert.equal(unified.metrics.reusedModes,1);assert.ok(unified.metrics.refinementBranches<refined.metrics.branches);
 const unifiedBefore=JSON.stringify(unified),unifiedLiveStart=performance.now(),ul=unifiedSession.adaptUnified([1,2]),unifiedLiveMs=performance.now()-unifiedLiveStart;
 assert.equal(ul.revision,unified.revision);assert.ok(ul.read.best);
+assert.ok(Buffer.byteLength(JSON.stringify({input:{draft,rivals:preview},preview:unified}))<4*1024*1024,'Preview exceeds journal size');
+assert.ok(Buffer.byteLength(JSON.stringify({id:'fixture',live:ul}))<4*1024*1024,'Live exceeds journal size');
 assert.deepEqual(ul.bring,unified.top.bring);assert.deepEqual(ul.lead,unified.top.lead);
 assert.equal(ul.comparison.diagnostics.selectionUsed,false);assert.equal(ul.comparison.holdout.selectionUsed,false);
 assert.equal(JSON.stringify(unified),unifiedBefore);assert.ok(unifiedMs<90000&&unifiedLiveMs<30000);

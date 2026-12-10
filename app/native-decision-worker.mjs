@@ -9,7 +9,7 @@ self.onmessage=event=>{
    session=null;revision=payload.engineRevision??NATIVE_DECISION_REVISION;
    if(![NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION].includes(revision))throw Error('Unknown native engine revision');
    const knowledge=createNativeCatalog(payload.catalog);
-   session=createNativeDecision(knowledge,payload.draft,payload.rivals,{rivalDraft:payload.rivalDraft,settings:payload.settings});
+   session=createNativeDecision(knowledge,payload.draft,payload.rivals,{rivalDraft:payload.rivalDraft,settings:payload.settings,keyMode:revision===UNIFIED_DECISION_REVISION?'compact':'object'});
    const result=(revision===UNIFIED_DECISION_REVISION?session.analyzeUnified:session.analyze)(progress=>self.postMessage({kind:'progress',requestId,progress}));
    self.postMessage({kind:'analysis',requestId,result,elapsedMs:performance.now()-started});
   }else if(kind==='adapt'){
