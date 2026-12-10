@@ -1,0 +1,128 @@
+// Independent read-only catalog consumer. A projected move pool is not
+// an upstream TeamValidator result, official legality, or effect support.
+import {battleNatures,calculateBattleStat} from '../domain/stats.mjs';
+import {battleTypes} from '../domain/types.mjs';
+import {damageInput,calculateResolvedDamage} from '../domain/resolved-damage.mjs';
+export const SOURCE_REVISION='dd7a835cdc34cc02cbbfbc5c2e5dd6e21179ed24';
+export const SOURCE_FORMAT='gen9championsvgc2026regmd';
+export const statKeys=Object.freeze(['HP','Atk','Def','SpA','SpD','Spe']);
+const int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+const str=x=>typeof x==='string'&&x.trim().length>0&&x.length<=100;
+const ids=x=>Array.isArray(x)&&x.every(str);
+const norm=x=>typeof x==='string'?x.toLowerCase().replace(/[^a-z0-9]/g,''):'';
+const available=x=>x&&x.nonstandard===null&&!x.explicitBan&&!x.sourceBanned;
+const validPoints=p=>p&&Object.keys(p).length===6&&statKeys.every(k=>int(p[k],0,32))&&statKeys.reduce((s,k)=>s+p[k],0)<=66;
+const clone=x=>JSON.parse(JSON.stringify(x));
+function index(rows,kind){
+ if(!Array.isArray(rows))throw Error('Missing '+kind);
+ const byId=new Map(),byName=new Map();
+ for(const r of rows){
+  if(!r||!str(r.id)||norm(r.id)!==r.id||!str(r.name)||!Object.hasOwn(r,'nonstandard')||(r.nonstandard!==null&&!str(r.nonstandard)))throw Error('Malformed '+kind+' row');
+  // Some upstream move aliases can share an id. Reject conflicting
+  // projections instead of silently using whichever is listed last.
+  if(byId.has(r.id)){
+   if(JSON.stringify(byId.get(r.id))!==JSON.stringify(r))throw Error('Conflicting '+kind+' identity '+r.id);
+   continue;
+  }
+  byId.set(r.id,r);
+  const key=norm(r.name);
+  if(!byName.has(key))byName.set(key,r);
+  else if(byName.get(key)?.id!==r.id)byName.set(key,null);
+ }
+ return {all:[...byId.values()],get:x=>byId.get(norm(x))??byName.get(norm(x))??null};
+}
+export function createNativeCatalog(raw){
+ const c=clone(raw);
+ if(c?.format!=='team-lab-showdown-catalog-v1'||c.provenance?.revision!==SOURCE_REVISION||
+   c.provenance?.format!==SOURCE_FORMAT||c.provenance?.officialLegality!=='unknown')throw Error('Unexpected catalog provenance');
+ const species=index(c.species,'species'),moves=index(c.moves,'move'),items=index(c.items,'item'),abilities=index(c.abilities,'ability');
+ for(const s of species.all){
+  if(!int(s.num,1,100000)||!s.baseStats||!statKeys.every(k=>int(s.baseStats[k],1,255))||
+   !ids(s.types)||s.types.length<1||s.types.length>2||s.types.some(t=>!battleTypes.includes(t))||
+   !ids(s.abilities)||!ids(s.battleOnly)||!ids(s.requiredItems)||typeof s.sourceBanned!=='boolean'||
+   typeof s.mega!=='boolean'||!(s.learnset===null||ids(s.learnset)))throw Error('Malformed species facts: '+s.id);
+ }
+ for(const x of [...moves.all,...items.all,...abilities.all])if(typeof x.explicitBan!=='boolean')throw Error('Missing source ban flag');
+ for(const i of items.all)if(!i.megaStone||Array.isArray(i.megaStone)||typeof i.megaStone!=='object'||Object.values(i.megaStone).some(v=>!str(v)))throw Error('Malformed stone mapping');
+ function getOptions(name){
+  const s=species.get(name);
+  if(!s)return null;
+  return clone({species:s,abilities:s.abilities.map(abilities.get).filter(available),
+   moves:(s.learnset??[]).map(moves.get).filter(available),
+   megas:items.all.filter(available).flatMap(i=>{
+    const f=species.get(i.megaStone[s.id]);return f&&available(f)&&f.mega&&f.num===s.num?[{item:i,form:f,abilities:f.abilities.map(abilities.get).filter(available)}]:[];
+   })});
+ }
+ function statLine(s,m){
+  return Object.fromEntries(statKeys.map(k=>[k,calculateBattleStat(s.baseStats[k],m.points[k],k,m.nature)]));
+ }
+ function auditMember(m,slot=1){
+  const errors=[],unknown=[],label='Slot '+slot+': ';
+  const err=x=>errors.push(label+x),unk=x=>unknown.push(label+x);
+  if(!m||!str(m.name)||!str(m.ability)||!battleNatures.includes(m.nature)||!validPoints(m.points)||
+   typeof m.item!=='string'||m.item.length>100||typeof m.megaForm!=='string'||typeof m.megaAbility!=='string'||!Array.isArray(m.moves)||m.moves.length!==4||m.moves.some(x=>!str(x))){
+   err('build incompleta o Stat Points inválidos');return {slot,errors,unknown,build:null};
+  }
+  const s=species.get(m.name),a=abilities.get(m.ability),i=m.item.trim()?items.get(m.item):null;
+  if(!s){unk('especie sin identidad exacta en la fuente');return {slot,errors,unknown,build:null};}
+  if(!available(s)||s.battleOnly.length)err('especie no seleccionable según la fuente');
+  if(!a)unk('habilidad no reconocida');
+  else if(!available(a)||!s.abilities.includes(a.id))err('habilidad incompatible según la fuente');
+  if(m.item.trim()&&!i)unk('item no reconocido');
+  if(i&&!available(i))err('item no disponible según la fuente');
+  if(s.requiredItems.length&&!s.requiredItems.includes(i?.id))err('falta item requerido por la forma');
+  let form=null,megaAbility=null;
+  if(m.megaForm||m.megaAbility||Object.keys(i?.megaStone??{}).length){
+   form=species.get(m.megaForm);megaAbility=abilities.get(m.megaAbility);
+   if(!form||!megaAbility||!i||!available(form)||!available(megaAbility)||!form.mega||form.num!==s.num||
+     i.megaStone[s.id]!==form.id||!form.abilities.includes(megaAbility.id))err('Mega, piedra o habilidad Mega incompatible o incompleta');
+  }
+  const known=new Set();
+  const ms=m.moves.map(name=>{
+   const move=moves.get(name);
+   if(!move){unk('movimiento no reconocido: '+name);return null;}
+   if(known.has(move.id))err('movimiento duplicado: '+move.name);
+   known.add(move.id);
+   if(!available(move))err('movimiento no disponible según la fuente: '+move.name);
+   if(!s.learnset?.includes(move.id))unk('movimiento no confirmado por el pool proyectado: '+move.name);
+   return move;
+  });
+  return {slot,errors,unknown,build:{species:s.id,num:s.num,name:s.name,item:i?.id??null,ability:a?.id??null,
+   stats:statLine(s,m),types:s.types,points:statKeys.reduce((n,k)=>n+m.points[k],0),
+   mega:form&&megaAbility?{id:form.id,stats:statLine(form,m),types:form.types,ability:megaAbility.id}:null,
+   moves:ms.map(x=>x?.id??null)}};
+ }
+ function auditTeam(draft){
+  if(!draft||!str(draft.name)||!Array.isArray(draft.members)||draft.members.length!==6)throw Error('Se requieren seis builds y un nombre');
+  const rows=draft.members.map((m,i)=>auditMember(m,i+1)),errors=rows.flatMap(r=>r.errors),unknown=rows.flatMap(r=>r.unknown),seen=new Set(),held=new Set();
+  for(const r of rows){const b=r.build;if(!b)continue;
+   if(seen.has(b.num))errors.push('Slot '+r.slot+': Species Clause duplicada');seen.add(b.num);
+   if(b.item){if(held.has(b.item))errors.push('Slot '+r.slot+': item duplicado');held.add(b.item);}
+  }
+  return clone({revision:SOURCE_REVISION,projectionCheck:errors.length?'fail':unknown.length?'unknown':'pass',
+   officialLegality:'unknown',upstreamTeamValidator:'not-run',simulationCoverage:'unknown',errors,unknown,rows});
+ }
+ function prepareDamage({attacker,defender,move,attackerMega=false,defenderMega=false}){
+  if(typeof attackerMega!=='boolean'||typeof defenderMega!=='boolean')throw Error('Mega debe ser explícita');
+  const a=auditMember(attacker),d=auditMember(defender,2);
+  if(a.errors.length||d.errors.length||a.unknown.length||d.unknown.length||!a.build||!d.build)throw Error('Revisá ambas builds antes de preparar daño');
+  const ma=attackerMega?a.build.mega:a.build,md=defenderMega?d.build.mega:d.build;
+  if(!ma||!md)throw Error('Forma Mega no resuelta');
+  const m=moves.get(move);
+  if(!m||!available(m)||!a.build.moves.includes(m.id)||!['Physical','Special'].includes(m.category)||!int(m.power,1,1000)||
+   !battleTypes.includes(m.type)||m.variablePower!==false||m.fixedDamage!==false||m.multihit!==false||
+   !['normal','adjacentFoe','any','allAdjacentFoes','allAdjacent'].includes(m.target))throw Error('Movimiento fuera del alcance del prefill de golpe simple');
+  // This is a base-power scenario only, not an automatic mechanic resolver.
+  const physical=m.category==='Physical',atk=physical?'Atk':'SpA',def=physical?'Def':'SpD';
+  const input=damageInput({power:m.power,attack:ma.stats[atk],defense:md.stats[def],maxHP:md.stats.HP,currentHP:md.stats.HP,
+   category:physical?'physical':'special',moveType:m.type,attackerTypes:ma.types,defenderTypes:md.types});
+  calculateResolvedDamage(input);
+  return clone({input,move:m.name,sourceTarget:m.target,attackerBase:species.get(attackerMega?ma.id:a.build.species).baseStats,
+   defenderBase:species.get(defenderMega?md.id:d.build.species).baseStats,attackerNature:attacker.nature,defenderNature:defender.nature,
+   warnings:['Potencia base y tipos de la fuente; habilidades, items, cambios de tipo, prioridad, efectos especiales y campo no se resuelven automáticamente.',
+    'Spread inicial = 1; indicá los objetivos realmente alcanzados. No es una recomendación ni una simulación completa.']});
+ }
+ return Object.freeze({revision:SOURCE_REVISION,
+  lists:()=>clone({species:species.all.filter(s=>available(s)&&!s.battleOnly.length),moves:moves.all.filter(available),items:items.all.filter(available),natures:battleNatures}),
+  getOptions,auditTeam,prepareDamage});
+}
