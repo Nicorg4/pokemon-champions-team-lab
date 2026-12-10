@@ -2,6 +2,7 @@
 // No legacy bundle, no private user data, no claim of game-semantic parity.
 import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
+import {createNodeLeadPool} from './native-lead-pool.mjs';
 import {openSource,projectCatalog,validateDraft} from './showdown-source.mjs';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
 import {moveCapability} from '../src/engine/native-capabilities.mjs';
@@ -132,3 +133,13 @@ const directLiveStart=performance.now(),directLive=directSession.adaptUnified([1
 assert.deepEqual(directLive,compactLive);
 console.log(JSON.stringify({status:'PASS',directPressureParity:true,controlAnalyzeMs:Math.round(compactMs),directAnalyzeMs:Math.round(directMs),
  controlLiveMs:Math.round(compactLiveMs),directLiveMs:Math.round(directLiveMs),branches:direct.metrics.branches,performanceGoal8s:directMs<8000}));
+
+const parallelStart=performance.now(),options={keyMode:'compact',pressureMode:'direct'},parallelSession=createNativeDecision(knowledge,draft,preview,options);
+const pool=createNodeLeadPool({catalog,draft,rivals:preview,options},2);
+let parallel;
+try{parallel=await parallelSession.analyzeUnifiedParallel(pool.execute);}finally{await pool.close();}
+const parallelMs=performance.now()-parallelStart;
+assert.deepEqual(parallel,direct);
+assert.deepEqual(parallelSession.adaptUnified([1,2]),directLive);
+console.log(JSON.stringify({status:'PASS',parallelPreviewParity:true,workers:2,controlAnalyzeMs:Math.round(directMs),parallelAnalyzeMs:Math.round(parallelMs),
+ branches:parallel.metrics.branches,performanceGoal8s:parallelMs<8000}));

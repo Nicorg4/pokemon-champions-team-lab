@@ -1,7 +1,8 @@
+import {createLeadPool} from '/native-lead-pool.mjs';
 import {createNativeCatalog} from '/src/knowledge/native-catalog.mjs';
 import {createNativeDecision,NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION} from '/src/engine/native-decision.mjs';
 let session=null,revision=null;
-self.onmessage=event=>{
+self.onmessage=async event=>{
  const {kind,requestId,payload}=event.data;
  try{
   const started=performance.now();
@@ -10,7 +11,12 @@ self.onmessage=event=>{
    if(![NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION].includes(revision))throw Error('Unknown native engine revision');
    const knowledge=createNativeCatalog(payload.catalog);
    session=createNativeDecision(knowledge,payload.draft,payload.rivals,{rivalDraft:payload.rivalDraft,settings:payload.settings,keyMode:revision===UNIFIED_DECISION_REVISION?'compact':'object'});
-   const result=(revision===UNIFIED_DECISION_REVISION?session.analyzeUnified:session.analyze)(progress=>self.postMessage({kind:'progress',requestId,progress}));
+   const progress=p=>self.postMessage({kind:'progress',requestId,progress:p});
+   let result;
+   if(revision===UNIFIED_DECISION_REVISION&&[2,4].includes(payload.workers)){
+    const pool=await createLeadPool(payload,payload.workers);
+    try{result=await session.analyzeUnifiedParallel(pool.execute,progress);}finally{pool.close();}
+   }else result=(revision===UNIFIED_DECISION_REVISION?session.analyzeUnified:session.analyze)(progress);
    self.postMessage({kind:'analysis',requestId,result,elapsedMs:performance.now()-started});
   }else if(kind==='adapt'){
    if(!session)throw Error('No preview session');

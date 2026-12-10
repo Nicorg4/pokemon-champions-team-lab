@@ -56,6 +56,7 @@ def main():
                             expect(page.locator('#native-saved-status')).to_contain_text('Revisión guardada')
                             page.locator('#native-rival-draft').set_input_files({'name':'rival.json','mimeType':'application/json','buffer':json.dumps(fixture['draft']).encode()})
                             expect(page.locator('#native-rival-status')).to_contain_text('Draft rival aportado')
+                            page.select_option('#native-workers','2')
                             page.click('#native-analyze')
                             expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
                             page.click('#native-save-preview')
@@ -92,6 +93,7 @@ def main():
                             assert r['events']['feedback']['body']['turn']=='partial'
                             assert r['events']['feedback']['previous']==r['events']['reveal']['sha256']
                             assert r['events']['preview']['body']['preview']['revision']=='native-decision-m23-v1'
+                            assert r['events']['preview']['body']['input']['execution']['workers']==2
                         page.close()
                     finally:stop(proc)
             finally:browser.close()
@@ -106,5 +108,5 @@ def main():
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

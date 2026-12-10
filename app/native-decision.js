@@ -70,6 +70,7 @@ nativeDecisionEl('next-match').onclick=()=>{
  nativeDecisionEl('analysis-status').textContent='Nueva partida. Equipo y regulación conservados; solo los registros previamente guardados permanecen en el historial.';
 };
 nativeDecisionEl('season').addEventListener('input',invalidateNativeDecision);
+nativeDecisionEl('workers').onchange=invalidateNativeDecision;
 nativeDecisionEl('engine-revision').onchange=()=>{invalidateNativeDecision();nativeDecisionEl('engine-description').textContent=nativeDecisionEl('engine-revision').value==='native-decision-m23-v1'?'M23: reservas y refinamiento automáticos, Live ampliado, journal propio por revisión. Experimental; puede superar 8 s.':'Control M16: diagnóstico de reservas y refinamiento opcionales.';};
 nativeDecisionEl('rival-clear').onclick=()=>{
  nativeRivalDraft=null;nativeDecisionEl('rival-status').textContent='Solo identidades; builds rivales desconocidas.';invalidateNativeDecision();
@@ -155,7 +156,7 @@ nativeDecisionEl('analyze').onclick=()=>{
   if(nativeKnowledge.auditTeam(draft).projectionCheck!=='pass')throw Error('Auditá y completá las seis builds primero.');
   nativeKnowledge.previewFacts(rivals);
   if(nativeRivalDraft&&nativeRivalDraft.members.some((m,i)=>m.name!==rivals[i]))throw Error('El draft rival no coincide. Quitalo o corregí el preview.');
-  invalidateNativeDecision();nativeDecisionInput={draft,rivals,rivalDraft:nativeRivalDraft,season,regulation:'M-D',engineRevision:nativeDecisionEl('engine-revision').value,decisionTimestamp:new Date().toISOString(),catalogSha256:nativeCatalogPayload.sha256};
+  invalidateNativeDecision();nativeDecisionInput={draft,rivals,rivalDraft:nativeRivalDraft,season,regulation:'M-D',engineRevision:nativeDecisionEl('engine-revision').value,execution:{workers:nativeDecisionEl('engine-revision').value==='native-decision-m23-v1'?Number(nativeDecisionEl('workers').value):0},decisionTimestamp:new Date().toISOString(),catalogSha256:nativeCatalogPayload.sha256};
   const worker=new Worker('/native-decision-worker.mjs',{type:'module'});nativeDecisionWorker=worker;nativeBusy(true);
   nativeDecisionEl('analysis-status').textContent='Preparando escenarios…';const id=++nativeDecisionSerial;
   worker.onmessage=event=>{
@@ -186,7 +187,7 @@ nativeDecisionEl('analyze').onclick=()=>{
    }
   };
   worker.onerror=e=>{if(worker!==nativeDecisionWorker)return;nativeDecisionEl('analysis-status').textContent='Error del worker: '+e.message;nativeBusy(false);};
-  worker.postMessage({kind:'analyze',requestId:id,payload:{catalog:nativeCatalogPayload.catalog,draft,rivals,rivalDraft:nativeRivalDraft,engineRevision:nativeDecisionInput.engineRevision}});
+  worker.postMessage({kind:'analyze',requestId:id,payload:{catalog:nativeCatalogPayload.catalog,draft,rivals,rivalDraft:nativeRivalDraft,engineRevision:nativeDecisionInput.engineRevision,workers:nativeDecisionInput.execution.workers}});
  }catch(e){nativeDecisionEl('analysis-status').textContent=e.message;nativeBusy(false);}
 };
 nativeDecisionEl('cancel').onclick=()=>{invalidateNativeDecision();nativeDecisionEl('analysis-status').textContent='Analyze cancelado; no se registró una recomendación.';};
@@ -216,6 +217,7 @@ function syncNativeControls(){
  nativeDecisionEl('save-feedback').disabled=!nativeRevealRecorded||nativeFeedbackRecorded||nativeSaving||nativeDecisionBusy;
  nativeDecisionEl('analyze').disabled=nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('engine-revision').disabled=nativeDecisionBusy||nativeSaving;
+ nativeDecisionEl('workers').disabled=nativeDecisionBusy||nativeSaving||nativeDecisionEl('engine-revision').value!=='native-decision-m23-v1';
  nativeDecisionEl('apply-preview').disabled=nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('next-match').disabled=nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('adapt').disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top;
