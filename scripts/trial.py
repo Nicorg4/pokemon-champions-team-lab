@@ -1,0 +1,98 @@
+"""Launch the local competitive trial from an explicitly pinned catalog.
+
+No automatic upstream downloads, code execution, catalog trust-on-first-use,
+or legacy migration. Python standard library only.
+"""
+import argparse
+import json
+import os
+import signal
+import webbrowser
+from pathlib import Path
+from backup_archive import manifest, MAX_BYTES
+from native_catalog import load_catalog
+from native_journal import NativeJournal
+from data_workspace import DataWorkspace
+from local_app import Server
+
+ROOT=Path(__file__).resolve().parents[1]
+CONFIG=ROOT/'private'/'trial.json'
+
+def private_path(root,value,suffix):
+    if not isinstance(value,str) or not value or Path(value).is_absolute():raise ValueError('Expected relative private path')
+    p=(root/value).resolve()
+    if not p.is_relative_to((root/'private').resolve()) or p.suffix!=suffix:raise ValueError('Path must be inside private/ with suffix '+suffix)
+    return p
+
+def load_trial(root,config):
+    root=Path(root).resolve();config=Path(config).resolve()
+    if not config.is_relative_to((root/'private').resolve()):raise ValueError('Config must be in private/')
+    with config.open('rb') as f:raw=f.read(16385)
+    if len(raw)>16384:raise ValueError('Config too large')
+    def unique(pairs):
+        obj={}
+        for k,v in pairs:
+            if k in obj:raise ValueError('Duplicate config key')
+            obj[k]=v
+        return obj
+    c=json.loads(raw,object_pairs_hook=unique)
+    if not isinstance(c,dict) or set(c)!={'format','catalog','catalogSha256','backup','journal','port'} or c['format']!='team-lab-trial-v1':raise ValueError('Invalid trial config')
+    if type(c['port']) is not int or not 0<=c['port']<=65535:raise ValueError('Invalid port')
+    catalog=load_catalog(private_path(root,c['catalog'],'.json'),c['catalogSha256'])
+    journal=private_path(root,c['journal'],'.sqlite3')
+    backup=None;meta=None
+    if c['backup'] is not None:
+        with private_path(root,c['backup'],'.json').open('rb') as f:backup=f.read(MAX_BYTES+1)
+        meta=manifest(backup)
+    return c,catalog,journal,backup,meta
+
+def create_config(root,path,catalog,sha,backup,journal,port):
+    root=Path(root).resolve();path=Path(path).resolve()
+    if not path.is_relative_to((root/'private').resolve()) or path.suffix!='.json':raise ValueError('Use a private JSON config')
+    c={'format':'team-lab-trial-v1','catalog':catalog,'catalogSha256':sha,'backup':backup,'journal':journal,'port':port}
+    load_catalog(private_path(root,catalog,'.json'),sha)
+    target=private_path(root,journal,'.sqlite3')
+    if target==path:raise ValueError('Separate config and journal required')
+    if backup is not None:
+        with private_path(root,backup,'.json').open('rb') as f:manifest(f.read(MAX_BYTES+1))
+    if type(port) is not int or not 0<=port<=65535:raise ValueError('Invalid port')
+    path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    with os.fdopen(fd,'w',encoding='utf-8') as f:json.dump(c,f,indent=2);f.write('\n')
+    return c
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--config',type=Path,default=CONFIG)
+    sub=p.add_subparsers(dest='command')
+    init=sub.add_parser('init');init.add_argument('--catalog',default='private/catalog/showdown-md.json');init.add_argument('--sha256',required=True)
+    init.add_argument('--backup');init.add_argument('--journal',default='private/native.sqlite3');init.add_argument('--port',type=int,default=8765)
+    sub.add_parser('check')
+    run=sub.add_parser('run');run.add_argument('--no-browser',action='store_true')
+    a=p.parse_args()
+    if a.command=='init':
+        create_config(ROOT,a.config,a.catalog,a.sha256,a.backup,a.journal,a.port)
+        print('Config creada. Ejecutá python scripts/trial.py');return
+    c,catalog,path,raw,meta=load_trial(ROOT,a.config)
+    if a.command=='check':
+        print(json.dumps({'status':'PASS','catalogSha256':catalog['sha256'],'backup':meta,'journalExists':path.is_file(),'officialLegality':'unknown','learningActive':False}))
+        return
+    def stop(*_):raise KeyboardInterrupt
+    signal.signal(signal.SIGINT,stop);signal.signal(signal.SIGTERM,stop)
+    journal=NativeJournal(path,catalog['sha256'])
+    try:
+        app=DataWorkspace(raw,catalog,journal,trial=True)
+        server=Server(app,c['port'])
+    except BaseException:
+        journal.close();raise
+    with server:
+        print('M23 experimental · datos locales · '+server.origin,flush=True)
+        if not getattr(a,'no_browser',False):
+            try:webbrowser.open(server.origin)
+            except Exception:pass
+        try:server.serve_forever()
+        except KeyboardInterrupt:pass
+
+if __name__=='__main__':
+    try:main()
+    except (ValueError,OSError,RuntimeError) as e:raise SystemExit('Trial: '+str(e))

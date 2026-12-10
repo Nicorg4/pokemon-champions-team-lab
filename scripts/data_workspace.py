@@ -11,7 +11,9 @@ from native_legacy_bridge import legacy_team_choices,legacy_draft
 from native_journal import NativeJournal
 
 class DataWorkspace:
-    def __init__(self,raw,catalog=None,journal=None):
+    def __init__(self,raw,catalog=None,journal=None,*,trial=False):
+        self.trial=bool(trial)
+        if self.trial and (catalog is None or journal is None):raise ValueError('Trial requires catalog and journal')
         self.journal=journal
         if journal is not None:
             if catalog is None or journal.catalog_sha!=catalog['sha256']:raise ValueError('Journal requires the loaded catalog')
@@ -33,7 +35,7 @@ class DataWorkspace:
     def close(self):
         if self.journal:self.journal.close()
     def state(self):
-        return {'dataOnly':True,'nativeCatalog':self.native is not None,'nativeJournal':self.journal is not None,'backup':self.meta,'teams':[],'history':[],'current':None,'expired':False}
+        return {'dataOnly':True,'nativeTrial':self.trial,'nativeCatalog':self.native is not None,'nativeJournal':self.journal is not None,'backup':self.meta,'teams':[],'history':[],'current':None,'expired':False}
     def legacy_history(self,value):
         if self.data is None:raise ValueError('No backup loaded')
         return history_page(self.data,value)
