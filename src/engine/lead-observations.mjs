@@ -16,8 +16,8 @@ export function indexLeadObservations(logs,context,{availableAt,isEligible,leadS
     const fallback=unique((log.rivals||[]).slice(0,2));
     const valid=ids=>ids.length===2&&ids.every(id=>set.has(id));
     let kind='unknown',lead=[];
-    if(Array.isArray(log.rivalLead)&&log.rivalLead.length>0){
-      if(log.rivalLead.length===2&&valid(explicit)){kind=isConfirmed(log)?'confirmed':'unverifiedExplicit';lead=explicit;}
+    if(log.rivalLead!=null&&(!Array.isArray(log.rivalLead)||log.rivalLead.length>0)){
+      if(Array.isArray(log.rivalLead)&&log.rivalLead.length===2&&valid(explicit)){kind=isConfirmed(log)===true?'confirmed':'unverifiedExplicit';lead=explicit;}
     }else if(valid(fallback)){kind='inferred';lead=fallback;}
     counts[kind]++;
     if(kind==='unknown')return;
