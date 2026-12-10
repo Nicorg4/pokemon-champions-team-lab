@@ -125,6 +125,7 @@ The detached entry-state ports and ordered plan executor project action eligibil
 python scripts/check_private_inputs.py --require diagnostics
 python scripts/check_entry_projection.py private/node-gk01-bundle.json private/md
 python scripts/check_entry_slowstart.py private/node-gk01-bundle.json private/md
+python scripts/check_entry_branch.py private/node-gk01-bundle.json private/md
 ```
 
 Input preflight is not runtime validation; the actual M13 private diagnostics have not yet been executed in the new environment. Rankings and unsupported-effect guards are unchanged. See [M13 scope and verification](docs/m13-entry-projection.md).

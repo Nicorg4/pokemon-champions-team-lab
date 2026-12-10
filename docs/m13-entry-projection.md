@@ -169,3 +169,20 @@ ports in a separate validation runner, including real speed consumers and
 critical/Unaware controls; test broad cold starts, historical semantics and
 performance. A private diagnostic does not need the personal backup, but
 sessions and legacy comparisons do. Six Python preflight tests added.
+
+## M13.8 — ordered branch to real damage diagnostic
+
+`scripts/check_entry_branch.py` reuses the exact M12 catalog fixture and its
+real damage controls. Two explicit branches call the M11 damage query
+through the new action projection: Commander active (blocked passenger,
+spread on one target, host action), and a resolved hit that KOs a host at
+one current HP (no cancelled action restoration, passenger targetable
+for the later opposing single-target attack). Four projected damage calls
+are compared with direct damage rolls. No autonomous accuracy, HP evolution,
+event ordering, inferred enemy ability or ranking is asserted.
+
+    python scripts/check_entry_branch.py private/node-gk01-bundle.json private/md
+
+Two public Python tests check source anchors and generated branch closure
+syntax. Actual real-kernel execution remains NOT VERIFIED until the
+private bundle and projections are restored.
