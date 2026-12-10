@@ -131,3 +131,19 @@ scope restoration and expiry. Public tests exercise the actual inserted scope
 with synthetic calls, exact anchors and generated-source syntax, plus the
 two action-budget/ordering controls. Real kernel execution and speed
 consumer integration are NOT VERIFIED; no ranking change.
+
+## M13.6 — operation-owned resolved-plan cache
+
+`entry-plan-memo.mjs` provides bounded, opt-in memoization for the explicit
+branch executor. Audit mode is default; cached and off modes are explicit.
+The caller must create a new memo owner for changed field/build/item/evidence
+context and resolver semantics. The key includes the versioned branch
+fragment and exact JSON input/plan (including audit events and actor order)
+because complete returned traces and the resolver may observe them. An
+incomplete branch is never cached. Results are detached; audit recomputes
+and compares full results, failing on disagreement. This is not connected
+to the production risk cache and has no performance certification.
+
+The first M13.4 CI comparison failed on JavaScript signed zero in the
+synthetic reference (Math.ceil can return -0); normalized mathematical zero
+in the test oracle, without changing stat arithmetic. Six cache tests added.

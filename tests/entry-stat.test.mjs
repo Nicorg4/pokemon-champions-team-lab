@@ -15,7 +15,8 @@ test('fixed chain matches M11 rounding for all supported stages and representati
  const mods=[[],[2048],[6144],[6144,2048],[5325],[5325,6144],[4915,2048]];
  for(const base of [1,2,99,123,137,255,511])for(let stage=-6;stage<=6;stage++)for(const m of mods){
   const expected=Math.ceil(Math.floor(base*(stage>=0?(2+stage)/2:2/(2-stage)))*m.reduce((a,b)=>Math.floor((a*b+2048)/4096),4096)/4096-.5);
-  assert.equal(fixedStat(base,stage,m),expected);
+  // JS Math.ceil can represent a mathematical zero as -0.
+  assert.equal(fixedStat(base,stage,m),expected===0?0:expected);
  }
  assert.equal(fixedModifierChain([6144,2048]),3072);
  assert.equal(fixedStat(123,0,[2048]),61);
