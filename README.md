@@ -44,6 +44,24 @@ python scripts/node_runtime.py private/engine.json replay private/decision.json
 
 Replace placeholders with actual local values; quote multiword names. Omit reveal for preview only. The HTML is needed for bundle generation, not for each Analyze. Generated bundles and snapshots must remain private. This is a zero-execution-history runtime, not a current-legality validator or production release. The compatibility VM is not a security sandbox; only use verified source. See [M6 runtime and verification](docs/m6-node-runtime.md) for scope, exact comparisons and the separate experimental risk-cache probe.
 
+## Interactive sessions and persistence (M7)
+
+After creating the same private Node bundle, start a local session with the standard uncached path:
+
+```sh
+python scripts/session_runtime.py private/engine.json private/backup.json private/sessions.sqlite3 \
+  --team TEAM_KEY --season SEASON_LABEL --regulation REGULATION_LABEL \
+  --rivals RIVAL1 RIVAL2 RIVAL3 RIVAL4 RIVAL5 RIVAL6
+```
+
+The CLI prints the preview before requesting two revealed slot indices. Press Enter to finish without a reveal. The private journal records the preview, completion and optional explicit feedback. Use `python scripts/journal_cli.py --help` for inspection and feedback, and `python scripts/replay_session.py private/engine.json private/sessions.sqlite3 SESSION_ID private/replay.sqlite3` to re-execute a recorded decision.
+
+A separate **experimental** combined-cache candidate is available with the same inputs through `scripts/fast_session_runtime.py`. Its default is audit (recompute every hit); explicitly add `--cached` for fast execution. Four tested previews completed in 5.08–7.93 s with full output parity, not a general performance or competitive certification. The normal runner is unchanged.
+
+Before migration, preserve raw bytes with `python scripts/backup_archive.py private/archive.sqlite3 add private/backup.json`. The archive is separate from the session journal and does not import historical evidence into learning. Legacy normalization can reclassify old adherence, so raw evidence must remain available.
+
+See [M7 verification and limitations](docs/m7-session-performance-persistence.md). Private storage is not encrypted; use trusted local files. Regulation and Season arguments are caller labels, not verified legality. Neither candidate nor standard bridge is a public deployment.
+
 ## Contributing
 
 Develop on a branch; keep knowledge updates, behavior changes and refactors separate. Explain the evidence, invariant, before/after behavior and verification limits in each pull request. Do not upload personal backups or raw logs. Only reviewed synthetic fixtures and approved third-party data may be committed.
