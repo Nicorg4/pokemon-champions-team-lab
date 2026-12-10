@@ -1,0 +1,60 @@
+"""Native Analyze / Live T1 E2E through actual Chromium worker + server."""
+import hashlib
+import json
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+from data_workspace import DataWorkspace
+from local_app import Server,ROOT
+
+def main():
+    fixture=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {tacticalFixture} from './tests/tactical-fixture.mjs';console.log(JSON.stringify(tacticalFixture()));"],cwd=ROOT))
+    raw=json.dumps(fixture['catalog']).encode()
+    payload={'sha256':hashlib.sha256(raw).hexdigest(),'catalog':fixture['catalog']}
+    errors=[]
+    with Server(DataWorkspace(None,payload),0) as server:
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        try:
+            with sync_playwright() as w:
+                exe=shutil.which('chromium') or shutil.which('google-chrome') or shutil.which('chromium-browser')
+                if not exe:raise RuntimeError('Chromium required')
+                browser=w.chromium.launch(executable_path=exe,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+                try:
+                    page=browser.new_page(viewport={'width':1100,'height':900},accept_downloads=True)
+                    page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.goto(server.origin,wait_until='domcontentloaded')
+                    expect(page.locator('#status')).to_contain_text('Listo.')
+                    expect(page.locator('#native-decision')).to_be_visible()
+                    encoded=json.dumps(fixture['draft']).encode()
+                    page.locator('#native-import').set_input_files({'name':'own.json','mimeType':'application/json','buffer':encoded})
+                    expect(page.locator('#native-result')).to_contain_text('Draft cargado')
+                    page.locator('#native-rival-draft').set_input_files({'name':'rival.json','mimeType':'application/json','buffer':encoded})
+                    expect(page.locator('#native-rival-status')).to_contain_text('Draft rival aportado')
+                    page.click('#native-analyze')
+                    expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
+                    expect(page.locator('#native-selection')).to_contain_text('Bring 4')
+                    assert page.locator('#native-ranking tr').count()==15
+                    page.select_option('#native-reveal-1','1');page.select_option('#native-reveal-2','2')
+                    page.click('#native-adapt')
+                    expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
+                    with page.expect_download() as ev:page.click('#native-export-analysis')
+                    record=json.loads(Path(ev.value.path()).read_text())
+                    assert record['format']=='team-lab-native-analysis-v1'
+                    assert record['live']['bring']==record['preview']['top']['bring']
+                    assert record['live']['lead']==record['preview']['top']['lead']
+                    assert record['live']['reveal']==[1,2]
+                    assert record['preview']['scope']['probabilities'] is None
+                    page.fill('#native-name','Edited draft')
+                    expect(page.locator('#native-analysis-result')).to_be_hidden()
+                    expect(page.locator('#native-analysis-status')).to_contain_text('Entradas modificadas')
+                    page.click('#native-analyze');page.click('#native-cancel')
+                    expect(page.locator('#native-analysis-status')).to_contain_text('cancelado')
+                    page.set_viewport_size({'width':390,'height':844})
+                    assert page.evaluate('()=>document.documentElement.scrollWidth<=window.innerWidth')
+                    assert not errors,errors
+                finally:browser.close()
+        finally:server.shutdown();thread.join()
+    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'cancel':True,'pageErrors':len(errors)}))
+if __name__=='__main__':main()

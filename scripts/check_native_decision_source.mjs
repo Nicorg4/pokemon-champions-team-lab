@@ -1,0 +1,39 @@
+// Real pinned source catalog -> native runtime. Synthetic teams only.
+// No legacy bundle, no private user data, no claim of game-semantic parity.
+import assert from 'node:assert/strict';
+import {performance} from 'node:perf_hooks';
+import {openSource,projectCatalog,validateDraft} from './showdown-source.mjs';
+import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
+import {moveCapability} from '../src/engine/native-capabilities.mjs';
+import {createNativeDecision} from '../src/engine/native-decision.mjs';
+const source=openSource(process.argv[2]),catalog=projectCatalog(source),knowledge=createNativeCatalog(catalog);
+const itemNames=['Sitrus Berry','Leftovers','Choice Scarf','Life Orb','Focus Sash','Rocky Helmet'];
+const names=['Venusaur','Charizard','Blastoise','Beedrill','Pidgeot','Arbok'];
+const draft={name:'Authored native control fixture',members:names.map((name,i)=>{
+ const f=knowledge.getOptions(name);assert.ok(f&&f.abilities.length);
+ const supported=f.moves.map(moveCapability).filter(m=>m.supported);
+ const attacks=supported.filter(m=>m.kind==='damage').sort((a,b)=>b.power-a.power||a.id.localeCompare(b.id));
+ const control=supported.filter(m=>m.kind!=='damage'||m.firstOnly);
+ const chosen=[...new Map([...attacks.slice(0,2),...control.slice(0,2),...attacks,...supported].map(m=>[m.id,m])).values()].slice(0,4);
+ assert.ok(chosen.length===4&&chosen.some(m=>m.kind==='damage'),name+' unsupported');
+ const physical=f.species.baseStats.Atk>=f.species.baseStats.SpA;
+ return {name:f.species.name,item:itemNames[i],ability:f.abilities[0].name,nature:physical?'Jolly':'Timid',
+  megaForm:'',megaAbility:'',points:{HP:2,Atk:physical?32:0,Def:0,SpA:physical?0:32,SpD:0,Spe:32},moves:chosen.map(m=>m.name)};
+})};
+const checked=validateDraft(source,draft);assert.equal(checked.sourceValidation,'pass',JSON.stringify(checked.errors));
+const preview=['Rillaboom','Dragapult','Incineroar','Dondozo','Tatsugiri','Garchomp'];
+assert.equal(knowledge.previewFacts(preview).length,6);
+const t=performance.now(),d=createNativeDecision(knowledge,draft,preview),result=d.analyze(),analyzeMs=performance.now()-t;
+assert.equal(result.scope.totalQuartets,15);assert.equal(result.ranking.length,15);
+assert.ok(result.top&&result.top.reads.length===15);
+assert.equal(result.scope.probabilities,null);
+assert.ok(result.top.coverage>=.75,JSON.stringify({coverage:result.top.coverage,excluded:result.top.reads.flatMap(r=>r.excluded)}));
+const liveStart=performance.now(),live=d.adapt([1,2]),liveMs=performance.now()-liveStart;
+assert.deepEqual(live.bring,result.top.bring);assert.ok(live.read.best);
+assert.equal(live.scope.pairCount,1);
+assert.ok(analyzeMs<90000,'Native Analyze exceeded diagnostic bound: '+analyzeMs);
+assert.ok(liveMs<15000,'Native Live T1 exceeded diagnostic bound: '+liveMs);
+console.log(JSON.stringify({status:'PASS',nativeDecision:true,sourceValidatedOwnTeam:true,legacyKernel:false,officialLegality:'unknown',
+ quartetCount:result.ranking.length,leadModes:result.scope.leadModes,scenarioCount:result.scope.preview.scenarioCount,coverage:result.top.coverage,
+ branches:result.metrics.branches,damage:result.metrics.damage,analyzeMs:Math.round(analyzeMs),liveMs:Math.round(liveMs),
+ performanceGoal8s:analyzeMs<8000,semanticParityVerified:false}));

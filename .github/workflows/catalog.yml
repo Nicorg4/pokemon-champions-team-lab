@@ -8,6 +8,8 @@ on:
       - 'scripts/check_showdown_catalog.mjs'
       - 'src/knowledge/native-catalog.mjs'
       - 'src/domain/**'
+      - 'src/engine/native-*.mjs'
+      - 'scripts/check_native_decision_source.mjs'
       - '.github/workflows/catalog.yml'
   pull_request:
     paths:
@@ -15,6 +17,8 @@ on:
       - 'scripts/check_showdown_catalog.mjs'
       - 'src/knowledge/native-catalog.mjs'
       - 'src/domain/**'
+      - 'src/engine/native-*.mjs'
+      - 'scripts/check_native_decision_source.mjs'
       - '.github/workflows/catalog.yml'
   workflow_dispatch:
 
@@ -43,4 +47,5 @@ jobs:
       - run: node build
         working-directory: private/showdown-source
       - run: node scripts/check_showdown_catalog.mjs private/showdown-source
+      - run: node scripts/check_native_decision_source.mjs private/showdown-source
       - run: node scripts/showdown-source.mjs catalog private/showdown-source private/catalog/showdown-md.json
