@@ -44,6 +44,18 @@ def main():
                     quartets=json.loads(Path(ev.value.path()).read_text())
                     assert quartets['comparison']['scope']['scenarioCount']==90
                     assert quartets['comparison']['scope']['rowsRanked']==15
+                    page.click('#native-refine-lead')
+                    expect(page.locator('#native-refine-result')).to_contain_text('Lead refinado',timeout=90000)
+                    with page.expect_download() as ev:page.click('#native-export-refined')
+                    refined=json.loads(Path(ev.value.path()).read_text())
+                    assert refined['comparison']['scope']['leadPairs']==6
+                    page.click('#native-use-refined')
+                    assert page.locator('#native-own-lead-1').input_value()==str(refined['comparison']['top']['lead'][0])
+                    assert page.locator('#native-own-lead-2').input_value()==str(refined['comparison']['top']['lead'][1])
+                    # Restore the M16 recommendation for the existing journal
+                    # attribution test; the refined selection is experimental.
+                    page.select_option('#native-bring-row','0')
+                    page.dispatch_event('#native-bring-row','change')
                     page.click('#native-save-preview')
                     expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
                     expect(page.locator('#native-prior-evidence')).to_contain_text('0 feedback anteriores')
@@ -113,5 +125,5 @@ def main():
                     assert not errors,errors
                 finally:browser.close()
         finally:server.shutdown();thread.join()
-    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'reserveComparison':True,'quartetComparison':True,'conditionalT2':True,'openingChallenge':True,'cancel':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'reserveComparison':True,'quartetComparison':True,'conditionalT2':True,'openingChallenge':True,'leadRefinement':True,'cancel':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

@@ -31,6 +31,10 @@ self.onmessage=event=>{
    if(!session)throw Error('No preview session');
    const result=session.challengeOpening(payload.reveal,payload.selection);
    self.postMessage({kind:'opening-challenge',requestId,result,elapsedMs:performance.now()-started});
+  }else if(kind==='refine-quartet'){
+   if(!session)throw Error('No preview session');
+   const result=session.refineQuartet(payload.bring,progress=>self.postMessage({kind:'refine-progress',requestId,progress}));
+   self.postMessage({kind:'refined-quartet',requestId,result,elapsedMs:performance.now()-started});
   }else throw Error('Unknown worker operation');
  }catch(e){self.postMessage({kind:'error',requestId,error:e.message||String(e)});}
 };
