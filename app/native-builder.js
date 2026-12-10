@@ -1,6 +1,6 @@
 'use strict';
 // Separate workspace. No upstream execution, no session/ranking mutation.
-let nativeKnowledge=null,nativeSlots=[],nativeLists=null;
+let nativeKnowledge=null,nativeSlots=[],nativeLists=null,nativeCatalogPayload=null;
 const nativeStats=['HP','Atk','Def','SpA','SpD','Spe'];
 const nativeEmpty=()=>({name:'',item:'',ability:'',nature:'Hardy',megaForm:'',megaAbility:'',points:Object.fromEntries(nativeStats.map(k=>[k,0])),moves:['','','','']});
 function nativeSelect(parent,label,id,values,selected=''){
@@ -76,7 +76,8 @@ async function initNativeBuilder(){
  try{
   const [data,module,legacyTeams]=await Promise.all([api('native/catalog'),import('/src/knowledge/native-catalog.mjs'),api('native/teams')]);
   if(legacyTeams.length){options($('native-legacy-team'),legacyTeams.map(t=>({value:t.key,label:t.name})));$('native-clone-panel').hidden=false;}
-  nativeKnowledge=module.createNativeCatalog(data.catalog);nativeLists=nativeKnowledge.lists();
+  nativeKnowledge=module.createNativeCatalog(data.catalog);nativeLists=nativeKnowledge.lists();nativeCatalogPayload=data;
+  initNativeDecisionUI();
   $('native-provenance').textContent='Fuente secundaria M-D · '+nativeKnowledge.revision.slice(0,12)+' · '+nativeLists.species.length+' identidades seleccionables · SHA-256 '+data.sha256;
   const match=$('native-matchup');nativeSelect(match,'Atacante','native-attacker',[]);nativeSelect(match,'Defensor','native-defender',[]);nativeSelect(match,'Move','native-move',[]);
   for(const [id,label] of [['native-atk-mega','Atacante Mega'],['native-def-mega','Defensor Mega']]){const wrap=element('label',label),input=element('input');input.type='checkbox';input.id=id;wrap.append(input);match.append(wrap);}
@@ -114,6 +115,7 @@ $('native-prepare').onclick=()=>{
 };
 
 function invalidateNativeResults(){
+ if(typeof invalidateNativeDecision==='function')invalidateNativeDecision();
  $('native-result').replaceChildren();$('native-profile-result').replaceChildren();$('native-profile-result').hidden=true;
  $('native-damage-status').textContent='';
 }

@@ -16,7 +16,7 @@ const abilityFor=(xs,variant)=>{
 };
 function stressProfile(facts,variant,mega=null){
  const base=facts.species,s=mega?.form??base;
- const moves=facts.moves.map(moveCapability).filter(m=>m.supported);
+ const allMoves=facts.moves.map(moveCapability),moves=allMoves.filter(m=>m.supported);
  const physical=s.baseStats.Atk>=s.baseStats.SpA;
  const offense=physical?'Atk':'SpA';
  const points=Object.fromEntries(keys.map(k=>[k,0]));
@@ -40,7 +40,7 @@ function stressProfile(facts,variant,mega=null){
   mega:mega?{id:s.id,name:s.name,stats:activeStats,types:s.types,ability:activeAbility}:null,
   assumption:{kind:'stress-hypothesis',variant:variant===0?'fast-offense':'bulk-control',nature,points,
    item:mega?'stone-hypothesis':'unknown-not-applied',ability:baseAbility,activeAbility,
-   movePool:'selected source possibilities; not validated joint set',moves:chosen.map(m=>m.id)}};
+   movePool:'selected source possibilities; not validated joint set',moves:chosen.map(m=>m.id),omittedSourceMoves:allMoves.filter(m=>!m.supported).length,abilityCoverage:abilityCoverage(activeAbility)}};
  return row;
 }
 function pairId(pair){return pair.map(x=>x.slot).sort((a,b)=>a-b).join(':');}

@@ -1,0 +1,20 @@
+import {createNativeCatalog} from '/src/knowledge/native-catalog.mjs';
+import {createNativeDecision} from '/src/engine/native-decision.mjs';
+let session=null;
+self.onmessage=event=>{
+ const {kind,requestId,payload}=event.data;
+ try{
+  const started=performance.now();
+  if(kind==='analyze'){
+   session=null;
+   const knowledge=createNativeCatalog(payload.catalog);
+   session=createNativeDecision(knowledge,payload.draft,payload.rivals,{rivalDraft:payload.rivalDraft,settings:payload.settings});
+   const result=session.analyze(progress=>self.postMessage({kind:'progress',requestId,progress}));
+   self.postMessage({kind:'analysis',requestId,result,elapsedMs:performance.now()-started});
+  }else if(kind==='adapt'){
+   if(!session)throw Error('No preview session');
+   const result=session.adapt(payload.reveal,payload.selection);
+   self.postMessage({kind:'live',requestId,result,elapsedMs:performance.now()-started});
+  }else throw Error('Unknown worker operation');
+ }catch(e){self.postMessage({kind:'error',requestId,error:e.message||String(e)});}
+};

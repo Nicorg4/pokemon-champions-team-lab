@@ -16,7 +16,7 @@ from team_builder import Drafts, CATALOG, DETAILS, AUDIT, query, validate_reques
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'app'
-DOMAIN_ASSETS = frozenset(('/src/knowledge/native-catalog.mjs','/src/domain/team-type-profile.mjs','/src/domain/speed-benchmark.mjs','/src/domain/resolved-damage.mjs','/src/domain/damage-benchmarks.mjs','/src/domain/types.mjs','/src/domain/stats.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-projection.mjs','/src/engine/entry-state.mjs'))
+DOMAIN_ASSETS = frozenset(('/src/knowledge/native-catalog.mjs','/src/engine/native-capabilities.mjs','/src/engine/native-opponent.mjs','/src/engine/native-turn.mjs','/src/engine/native-decision.mjs','/src/domain/team-type-profile.mjs','/src/domain/speed-benchmark.mjs','/src/domain/resolved-damage.mjs','/src/domain/damage-benchmarks.mjs','/src/domain/types.mjs','/src/domain/stats.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-projection.mjs','/src/engine/entry-state.mjs'))
 
 
 class Application:
@@ -173,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
         raw=json.dumps(data,ensure_ascii=False,allow_nan=False).encode() if isinstance(data,(dict,list)) else data.encode()
         self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(raw)))
         self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         self.end_headers();self.wfile.write(raw)
     def authorized(self,post=False):
         if self.headers.get('Host')!=self.server.authority:return False
@@ -184,7 +184,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
     def do_GET(self):
         if not self.authorized():return self.send(403,{'error':'Forbidden'})
-        assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/builder.js':('builder.js','text/javascript; charset=utf-8'),'/product-data.js':('product-data.js','text/javascript; charset=utf-8'),'/damage-tool.js':('damage-tool.js','text/javascript; charset=utf-8'),'/native-builder.js':('native-builder.js','text/javascript; charset=utf-8'),'/speed-tool.js':('speed-tool.js','text/javascript; charset=utf-8')}
+        assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/builder.js':('builder.js','text/javascript; charset=utf-8'),'/product-data.js':('product-data.js','text/javascript; charset=utf-8'),'/damage-tool.js':('damage-tool.js','text/javascript; charset=utf-8'),'/native-builder.js':('native-builder.js','text/javascript; charset=utf-8'),'/speed-tool.js':('speed-tool.js','text/javascript; charset=utf-8'),'/native-decision.js':('native-decision.js','text/javascript; charset=utf-8'),'/native-decision-worker.mjs':('native-decision-worker.mjs','text/javascript; charset=utf-8')}
         try:
             if self.path in assets:
                 name,kind=assets[self.path];data=(ASSETS/name).read_text(encoding='utf-8')
