@@ -35,7 +35,7 @@ test('pivot damage then replacement, protected and immune targets prevent switch
 test('Parting Shot applies drops and switches only after successful effect',()=>{
  const o=roster(),r=roster();o[0].moves=[{...o[0].moves[0],id:'partingshot',category:'Status',name:'Parting Shot'}];
  let b=init(o,r),oracle=createDamageOracle(),x=simulateTurn(b,[move('o1','partingshot','r1','o3')],oracle);
- assert.equal(get(x,'r1').stages.Atk,-1);assert.equal(get(x,'r1').stages.SpA,-1);assert.ok(get(x,'o3'));
+ assert.equal(get(x,'r1').stages.Atk,-1);assert.equal(get(x,'r1').stages.SpA,-1);assert.ok(get(x,'o3'));assert.equal(get(x,'o3').first,true);
  r[0].ability='clearbody';x=simulateTurn(init(o,r),[move('o1','partingshot','r1','o3')],oracle);
  assert.ok(get(x,'o1'));assert.equal(get(x,'r1').stages.Atk,0);
 });
@@ -55,4 +55,13 @@ test('Commander host and passenger cannot switch; reserve mode does not enable o
  assert.ok(!actionCandidates(b,get(b,'o1')).some(a=>a.kind==='switch'));
  assert.ok(!actionCandidates(b,get(b,'o2')).some(a=>a.kind==='switch'));
  assert.ok(!actionCandidates(initializeBoard(o.slice(0,2),r.slice(0,2)),get(b,'o1')).some(a=>a.kind==='switch'));
+});
+
+test('freshly switched actor retains Fake Out for its next move opportunity; helping hand follows ally slot',()=>{
+ const o=roster(),r=roster();o[1].moves=[{...o[1].moves[0],id:'helpinghand',category:'Status',priority:5,target:'adjacentAlly'}];
+ const b=init(o,r),oracle=createDamageOracle();
+ const x=simulateTurn(b,[sw('o1','o3'),move('o2','helpinghand','o1')],oracle);
+ assert.ok(actionCandidates(x,get(x,'o3')).some(a=>a.move==='fakeout'));
+ const y=simulateTurn(x,[move('o3','fakeout','r1'),move('r1','tailwind')],oracle);
+ assert.equal(y.field.rival.tailwind,0);assert.equal(get(y,'o3').first,false);
 });

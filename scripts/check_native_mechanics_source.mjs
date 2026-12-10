@@ -120,3 +120,46 @@ for(const guard of ['quickguard','wideguard']){
   fixture(g.id,1,{ability:'innerfocus',move:guard}),fixture('blastoise',2,{ability:'torrent'})],[3,3,null,null]);
 }
 console.log(JSON.stringify({status:'PASS',deterministicTurnCases:turns.length,turns,officialGameVerified:false}));
+
+const reserveCases=[];
+function compareReserve(name,own,rival,ownBench,rivalBench,actions,choices,pivot=false){
+ const native=initializeBoard(own.map(x=>x.member),rival.map(x=>x.member),null,null,{ownReserve:ownBench.map(x=>x.member),rivalReserve:rivalBench.map(x=>x.member)});
+ const b=new Battle({formatid:FORMAT,seed:'1,2,3,4',strictChoices:true,
+  p1:{name:'A',team:[...own,...ownBench].map(x=>x.set)},p2:{name:'B',team:[...rival,...rivalBench].map(x=>x.set)}});
+ try{
+  if(b.requestState==='teampreview')b.makeChoices('team 1234','team 1234');
+  b.randomChance=(n,d)=>n>=d;b.randomizer=damage=>Math.floor(damage*92/100);
+  const actual=simulateTurn(native,actions,createDamageOracle(),{rollMode:'mid'});
+  b.makeChoices(...choices);
+  if(pivot){assert.equal(b.requestState,'switch',name+' pivot request');b.makeChoices('switch 3','');}
+  for(const [side,ps] of [['ours',b.p1],['rival',b.p2]]){
+   for(const p of ps.active){
+    const a=actual.actors.find(x=>x.side===side&&x.name===p.name);assert.ok(a,name+' actor '+p.name);
+    assert.equal(a.hp,p.hp,name+' HP '+p.name);
+    for(const k of keys.slice(1))assert.equal(a.stages[k],p.boosts[k.toLowerCase()],name+' '+k+' '+p.name);
+   }
+   for(const p of ps.pokemon.filter(p=>!p.isActive)){
+    const a=actual.reserves.find(x=>x.side===side&&x.name===p.name);assert.ok(a,name+' reserve '+p.name);
+    assert.equal(a.hp,p.hp,name+' reserve HP '+p.name);
+   }
+  }
+  reserveCases.push({name,active:actual.actors.map(a=>a.name),hp:actual.actors.map(a=>a.hp)});
+ }finally{b.destroy();}
+}
+const ownBench=[fixture('rillaboom',3,{ability:'grassysurge',item:'Grassy Seed',move:'fakeout'}),fixture('lucario',4,{ability:'innerfocus'})];
+const rivalBench=[fixture('arbok',3,{ability:'intimidate'}),fixture('pidgeot',4,{ability:'keeneye'})];
+const protect=(actor)=>({actor,move:'protect',kind:'protect',target:null});
+const attack=(actor,move,target,replacement)=>({actor,move,kind:'damage',target,replacement});
+const rival=[fixture('blastoise',1,{ability:'torrent',move:'waterpulse'}),fixture('charizard',2,{ability:'blaze'})];
+const fast=fixture('dragapult',1,{ability:'clearbody',move:'uturn'}),partner=fixture('venusaur',2,{ability:'overgrow'});
+compareReserve('hard switch redirects attack into new slot',[fast,partner],rival,ownBench,rivalBench,
+ [{actor:'o1',kind:'switch',replacement:'o3'},protect('o2'),attack('r1','waterpulse','o1'),protect('r2')],
+ ['switch 3, move protect','move waterpulse 1, move protect']);
+compareReserve('U-turn replaces before slower attack',[fast,partner],rival,ownBench,rivalBench,
+ [attack('o1','uturn','r1','o3'),protect('o2'),attack('r1','waterpulse','o1'),protect('r2')],
+ ['move uturn 1, move protect','move waterpulse 1, move protect'],true);
+const slow=fixture('incineroar',1,{ability:'intimidate',move:'partingshot'});
+compareReserve('Parting Shot changes stages and exits',[slow,partner],rival,ownBench,rivalBench,
+ [attack('o1','partingshot','r1','o3'),protect('o2'),attack('r1','waterpulse','o1'),protect('r2')],
+ ['move partingshot 1, move protect','move waterpulse 1, move protect'],true);
+console.log(JSON.stringify({status:'PASS',reserveTurnCases:reserveCases.length,reserveCases,officialGameVerified:false}));

@@ -182,7 +182,7 @@ function replaceActor(b,a,replacement,{forced=false,pivot=false}={}){
  if(!incoming||(!forced&&(pivot?(!live(a)||a.commanded):!switchAllowed(b,a)))||(forced&&a.hp>0))return false;
  if(a.hp>0&&ability(a,'regenerator'))heal(b,a,a.stats.HP/3);
  if(a.hp>0&&ability(a,'naturalcure'))a.status=null;
- const out=resetVolatiles(a),next={...resetVolatiles(incoming),slot:a.slot};
+ const out=resetVolatiles(a),next={...resetVolatiles(incoming),slot:a.slot,enteredThisTurn:!forced};
  b.reserves=b.reserves.filter(x=>x.id!==incoming.id);b.reserves.push(out);
  b.actors=b.actors.map(x=>x.id===a.id?next:x);
  event(b,forced?'replacement':pivot?'pivot':'switch',{actor:a.id,incoming:next.id,slot:next.slot});
@@ -259,7 +259,7 @@ function targetList(b,a,m,target){
  if(d?.swallowedBy)d=find(b,d.swallowedBy);
  if(!d||!live(d)||d.side===a.side)d=foe[0];
  if(!d)return [];
- if(m.kind==='damage'||m.kind==='taunt'||m.kind==='status'){
+ if(m.kind==='damage'||m.kind==='taunt'||m.kind==='status'||m.kind==='parting'){
   const redirect=foe.find(x=>x.redirect&&(x.redirect!=='powder'||(!a.types.includes('Grass')&&!ability(a,'overcoat')&&!item(a,'safetygoggles'))));
   if(redirect)d=redirect;
   if(m.kind==='damage'&&['Electric','Water'].includes(m.type)){
@@ -328,7 +328,7 @@ function execute(b,action,oracle,rollMode){
  case 'terrain':terrain(b,m.value);return;
  case 'boost':adjust(b,a,m.boosts,a);return;
  case 'heal':heal(b,a,a.stats.HP/2);return;
- case 'help':{const d=find(b,action.target);if(d&&live(d)&&d.side===a.side)d.help=true;return;}
+ case 'help':{const pos=b.targetSlots?.[action.target],d=pos?b.actors.find(x=>x.side===pos.side&&x.slot===pos.slot):find(b,action.target);if(d&&live(d)&&d.side===a.side)d.help=true;return;}
  case 'parting':{
   const d=targetList(b,a,m,action.target)[0];
   if(!d||d.protect||priorityDenied(b,a,d,m)||ability(d,'soundproof','magicbounce','mirrorarmor','contrary'))return;
@@ -384,7 +384,7 @@ function endTurn(b){
   if(item(a,'leftovers')||item(a,'blacksludge')&&a.types.includes('Poison'))heal(b,a,a.stats.HP/16);
   if(item(a,'blacksludge')&&!a.types.includes('Poison'))hurt(b,a,Math.max(1,Math.floor(a.stats.HP/8)));
  }
- for(const a of b.actors){a.first=false;a.priorProtect=a.protect;a.protect=false;a.flinch=false;a.blocked=false;a.redirect=null;a.help=false;a.slowStartTurns=Math.max(0,a.slowStartTurns-1);}
+ for(const a of b.actors){a.first=!!a.enteredThisTurn;delete a.enteredThisTurn;a.priorProtect=a.protect;a.protect=false;a.flinch=false;a.blocked=false;a.redirect=null;a.help=false;a.slowStartTurns=Math.max(0,a.slowStartTurns-1);}
  for(const side of ['ours','rival']){
   for(const k of ['tailwind','physical','special'])b.field[side][k]=Math.max(0,b.field[side][k]-1);
   b.field[side].quickguard=false;b.field[side].wideguard=false;
