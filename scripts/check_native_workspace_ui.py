@@ -39,6 +39,10 @@ def main():
                     page.select_option('#native-0-megaAbility','Mega')
                     page.click('#native-audit')
                     expect(page.locator('#native-result')).to_contain_text('Atk 192')
+                    page.click('#native-profile')
+                    expect(page.locator('#native-profile-result')).to_contain_text('Speed sin campo')
+                    page.select_option('#native-profile-mode','1')
+                    expect(page.locator('#native-profile-result')).to_contain_text('Unit 0 Mega')
                     with page.expect_download() as ev:page.click('#native-export')
                     exported=json.loads(Path(ev.value.path()).read_text())
                     assert exported['members'][0]['megaForm']=='Unit 0 Mega'

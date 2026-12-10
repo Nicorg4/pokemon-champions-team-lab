@@ -2,6 +2,7 @@
 // an upstream TeamValidator result, official legality, or effect support.
 import {battleNatures,calculateBattleStat} from '../domain/stats.mjs';
 import {battleTypes} from '../domain/types.mjs';
+import {teamTypeProfiles} from '../domain/team-type-profile.mjs';
 import {damageInput,calculateResolvedDamage} from '../domain/resolved-damage.mjs';
 export const SOURCE_REVISION='dd7a835cdc34cc02cbbfbc5c2e5dd6e21179ed24';
 export const SOURCE_FORMAT='gen9championsvgc2026regmd';
@@ -102,6 +103,25 @@ export function createNativeCatalog(raw){
   return clone({revision:SOURCE_REVISION,projectionCheck:errors.length?'fail':unknown.length?'unknown':'pass',
    officialLegality:'unknown',upstreamTeamValidator:'not-run',simulationCoverage:'unknown',errors,unknown,rows});
  }
+ function profileTeam(draft){
+  const audit=auditTeam(draft);
+  if(audit.projectionCheck!=='pass')throw Error('El equipo debe pasar la auditoría proyectada');
+  const omitted=[];
+  const roster=audit.rows.map(({slot,build:b})=>{
+   const attacks=b.moves.flatMap(id=>{
+    const m=moves.get(id);
+    if(m?.damagePrefill?.eligible===true&&available(m)&&['Physical','Special'].includes(m.category)&&battleTypes.includes(m.type))
+     return [{name:m.name,type:m.type}];
+    if(m?.category!=='Status')omitted.push({slot,move:m?.name??id,reason:'outside-ordinary-base-power-scope'});
+    return [];
+   });
+   return {slot,name:b.name,types:b.types,speed:b.stats.Spe,attacks,
+    mega:b.mega?{name:species.get(b.mega.id).name,types:b.mega.types,speed:b.mega.stats.Spe}:null};
+  });
+  return {scope:'type-only-ordinary-move-coverage',officialLegality:'unknown',profiles:teamTypeProfiles(roster),omitted,
+   warnings:['No incluye inmunidades por habilidad, items, cambios de tipo, daño, prioridad, clima, terreno ni roles.',
+    'Cobertura ofensiva contra monotipo; solo movimientos de alcance ordinario. Mega: cero o una activa por modo. Speed: stat sin campo.']};
+ }
  function prepareDamage({attacker,defender,move,attackerMega=false,defenderMega=false}){
   if(typeof attackerMega!=='boolean'||typeof defenderMega!=='boolean')throw Error('Mega debe ser explícita');
   const a=auditMember(attacker),d=auditMember(defender,2);
@@ -124,5 +144,5 @@ export function createNativeCatalog(raw){
  }
  return Object.freeze({revision:SOURCE_REVISION,
   lists:()=>clone({species:species.all.filter(s=>available(s)&&!s.battleOnly.length),moves:moves.all.filter(available),items:items.all.filter(available),natures:battleNatures}),
-  getOptions,auditTeam,prepareDamage});
+  getOptions,auditTeam,prepareDamage,profileTeam});
 }
