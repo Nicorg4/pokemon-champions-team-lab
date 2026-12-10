@@ -18,6 +18,8 @@ class DraftStoreTests(unittest.TestCase):
             try:
                 self.assertEqual(len(s.list()),2);self.assertFalse(s.get({'id':a['id']})['catalogMatches'])
                 self.assertEqual(s.get({'id':a['id']})['draft'],fixture())
+                self.assertEqual(len(s.export_revisions()),2)
+                with self.assertRaisesRegex(ValueError,'byte limit'):s.export_revisions(max_bytes=1)
                 self.assertTrue(s.save({'draft':d})['catalogMatches'])
             finally:s.close()
     def test_reject_invalid_points_and_wrong_store(self):

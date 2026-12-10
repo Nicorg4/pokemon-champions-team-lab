@@ -120,6 +120,14 @@ class NativeJournalTests(unittest.TestCase):
         self.assertEqual(r['plans']['primary']['yes'],1)
         self.assertIsNone(r['plans']['primary']['workedInterval95'])
         self.assertFalse(r['rankingActive'])
+    def test_export_includes_all_sessions_and_checks_byte_bound(self):
+        ids=[self.j.preview(fixture())['session'] for _ in range(52)]
+        self.j.reveal(revealed(ids[0]));self.j.feedback(feedback(ids[0]))
+        rows=self.j.export_sessions()
+        self.assertEqual(len(rows),52)
+        self.assertEqual({r['events']['preview']['session'] for r in rows},set(ids))
+        self.assertEqual(next(r for r in rows if r['events']['preview']['session']==ids[0]),self.j.detail({'id':ids[0]}))
+        with self.assertRaisesRegex(ValueError,'byte limit'):self.j.export_sessions(max_bytes=1)
     def test_reopen_preserves_events_and_separate_store(self):
         sid=self.j.preview(fixture())['session']
         other=NativeJournal(self.path,SHA)

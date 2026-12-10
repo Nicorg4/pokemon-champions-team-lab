@@ -58,3 +58,14 @@ class DraftStore:
         for (key,) in rows:
             r=self.get({'id':key});d=r.pop('draft');out.append({**r,'name':d['name']})
         return out
+
+    def export_revisions(self,max_bytes=16*1024*1024):
+        with self.db:
+            self.db.execute('BEGIN')
+            rows=self.db.execute('SELECT id FROM drafts ORDER BY created,id').fetchall()
+            out=[];size=0
+            for (key,) in rows:
+                item=self.get({'id':key});size+=len(encode(item))
+                if size>max_bytes:raise ValueError('Draft export exceeds byte limit')
+                out.append(item)
+            return out

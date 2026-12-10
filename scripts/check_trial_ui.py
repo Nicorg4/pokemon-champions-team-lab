@@ -95,8 +95,16 @@ def main():
                         page.close()
                     finally:stop(proc)
             finally:browser.close()
+        pack=p/'evidence.json'
+        summary=json.loads(subprocess.check_output([*prefix,'export',str(pack.relative_to(ROOT))],cwd=ROOT,timeout=15))
+        assert summary['sessions']==1 and summary['draftRevisions']==1
+        exported=json.loads(pack.read_bytes())
+        assert exported['sessions'][0]==r
+        assert exported['draftRevisions'][0]['draft']['name']=='Synthetic backup'
+        assert exported['sourceBackup']['engine']==51 and 'logs' not in exported
+        assert subprocess.run([*prefix,'export',str(pack.relative_to(ROOT))],cwd=ROOT,capture_output=True,timeout=10).returncode!=0
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

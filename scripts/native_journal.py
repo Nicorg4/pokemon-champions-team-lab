@@ -248,3 +248,17 @@ class NativeJournal:
             return {'scope':'exact-prior-live-context-and-actions','cutoff':context['availableAt'],'revision':p['revision'],
                     'matchedSessions':matched,'plans':counts,'rankingActive':False,'clientReported':True,
                     'intervalScope':'descriptive binary worked labels only; not win probability or calibrated confidence'}
+
+    def export_sessions(self,max_bytes=128*1024*1024):
+        """Snapshot of all complete/incomplete sessions, not just recent 50.
+        Validate each hash chain; never truncate a pack silently.
+        """
+        with self.lock,self.db:
+            self.db.execute('BEGIN')
+            ids=self.db.execute('SELECT DISTINCT session FROM native_events ORDER BY session').fetchall()
+            sessions=[];size=0
+            for (sid,) in ids:
+                item=self.detail({'id':sid});size+=len(encode(item))
+                if size>max_bytes:raise ValueError('Journal export exceeds byte limit')
+                sessions.append(item)
+            return sessions

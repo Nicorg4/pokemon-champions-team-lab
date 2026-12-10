@@ -11,7 +11,7 @@ import webbrowser
 from pathlib import Path
 from backup_archive import manifest, MAX_BYTES
 from native_catalog import load_catalog
-from native_journal import NativeJournal
+from native_journal import NativeJournal,encode,now
 from native_drafts import DraftStore
 from data_workspace import DataWorkspace
 from local_app import Server
@@ -62,6 +62,32 @@ def create_config(root,path,catalog,sha,backup,journal,port):
     with os.fdopen(fd,'w',encoding='utf-8') as f:json.dump(c,f,indent=2);f.write('\n')
     return c
 
+def export_trial(root,output,catalog,journal_path,meta):
+    target=private_path(root,output,'.json')
+    if target.exists():raise FileExistsError('Export requires a new file')
+    if not journal_path.is_file():raise ValueError('No native journal to export')
+    draft_path=journal_path.with_name(journal_path.stem+'-drafts.sqlite3')
+    journal=NativeJournal(journal_path,catalog['sha256'])
+    try:sessions=journal.export_sessions()
+    finally:journal.close()
+    revisions=[]
+    if draft_path.is_file():
+        drafts=DraftStore(draft_path,catalog['sha256'])
+        try:revisions=drafts.export_revisions()
+        finally:drafts.close()
+    # Deliberately omit source backup bytes, legacy logs and local paths.
+    pack={'format':'team-lab-trial-evidence-v1','exportedAt':now(),'currentCatalogSha256':catalog['sha256'],
+          'sourceBackup':meta,'sessions':sessions,'draftRevisions':revisions,'learningActive':False}
+    raw=encode(pack)+b'\n'
+    if len(raw)>128*1024*1024:raise ValueError('Evidence pack exceeds byte limit')
+    target.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    fd=os.open(target,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    try:
+        with os.fdopen(fd,'wb') as f:f.write(raw)
+    except BaseException:
+        target.unlink(missing_ok=True);raise
+    return {'status':'PASS','sessions':len(sessions),'draftRevisions':len(revisions),'bytes':len(raw)}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config',type=Path,default=CONFIG)
@@ -69,6 +95,7 @@ def main():
     init=sub.add_parser('init');init.add_argument('--catalog',default='private/catalog/showdown-md.json');init.add_argument('--sha256',required=True)
     init.add_argument('--backup');init.add_argument('--journal',default='private/native.sqlite3');init.add_argument('--port',type=int,default=8765)
     sub.add_parser('check')
+    exp=sub.add_parser('export');exp.add_argument('output')
     run=sub.add_parser('run');run.add_argument('--no-browser',action='store_true')
     a=p.parse_args()
     if a.command=='init':
@@ -79,6 +106,8 @@ def main():
         print(json.dumps({'status':'PASS','catalogSha256':catalog['sha256'],'backup':meta,'journalExists':path.is_file(),'officialLegality':'unknown','learningActive':False}))
         return
     if os.name=='nt':raise RuntimeError('Native trial currently requires POSIX private file permissions; use Linux/macOS or WSL inside its Linux filesystem')
+    if a.command=='export':
+        print(json.dumps(export_trial(ROOT,a.output,catalog,path,meta)));return
     def stop(*_):raise KeyboardInterrupt
     signal.signal(signal.SIGINT,stop);signal.signal(signal.SIGTERM,stop)
     journal=NativeJournal(path,catalog['sha256'])
