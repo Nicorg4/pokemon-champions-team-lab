@@ -64,8 +64,8 @@ def feedback_body(value,reveal):
     fields={'id','selection','lead','turn','plan','adherence','result'}
     if not isinstance(value,dict) or set(value)!=fields:raise ValueError('Expected explicit feedback fields')
     for k in ('selection','lead','turn'):
-        if value[k] not in ('yes','no','unknown'):raise ValueError('Invalid worked label')
-    if value['plan'] not in ('primary','alternative','own','unknown') or value['adherence'] not in ('yes','no','unknown') or value['result'] not in ('win','loss','unknown'):
+        if value[k] not in ('yes','partial','no','unknown'):raise ValueError('Invalid worked label')
+    if value['plan'] not in ('primary','alternative','own','unknown') or value['adherence'] not in ('yes','partial','no','unknown') or value['result'] not in ('win','loss','unknown'):
         raise ValueError('Invalid execution evidence')
     if value['plan'] in ('primary','alternative'):
         plan_key='best' if value['plan']=='primary' else 'alternative'
@@ -167,7 +167,11 @@ class NativeJournal:
             target=self._read(value['id'])
             if not target:raise ValueError('Unknown preview')
             context=target['preview'];i=context['body']['input'];fingerprint=digest(i['draft']['members'])
-            counts={k:{'yes':0,'no':0,'unknown':0,'notAttributed':0} for k in ('selection','lead','turn')}
+            def bucket():return {'yes':0,'partial':0,'no':0,'unknown':0,'notAttributed':0}
+            counts={k:bucket() for k in ('selection','lead','turn')}
+            turn_by_plan={k:bucket() for k in ('primary','alternative')}
+            exact_preview={k:bucket() for k in ('selection','lead')}
+            exact_sample=0
             results={k:0 for k in ('win','loss','unknown')}
             considered=0
             ids=self.db.execute("SELECT session FROM native_events WHERE phase='feedback' AND available_at<?",(context['availableAt'],)).fetchall()
@@ -179,5 +183,13 @@ class NativeJournal:
                           'lead':set(r['bring'])==set(top['bring']) and set(r['lead'])==set(top['lead']) and r.get('mega')==top.get('mega'),
                           'turn':f['plan'] in ('primary','alternative') and f['adherence']=='yes'}
                 for k in counts:counts[k][f[k] if eligible[k] else 'notAttributed']+=1
+                if f['plan'] in turn_by_plan:turn_by_plan[f['plan']][f['turn'] if eligible['turn'] else 'notAttributed']+=1
+                # Strict full-preview subset for inspection, not a trained
+                # decision model. Only the same selected quartet/lead is
+                # comparable to the target preview; no future live plan.
+                if sorted(j['rivals'])==sorted(i['rivals']):
+                    exact_sample+=1;target_top=context['body']['preview']['top']
+                    exact_preview['selection'][f['selection'] if eligible['selection'] and set(r['bring'])==set(target_top['bring']) else 'notAttributed']+=1
+                    exact_preview['lead'][f['lead'] if eligible['lead'] and set(r['bring'])==set(target_top['bring']) and set(r['lead'])==set(target_top['lead']) and r.get('mega')==target_top.get('mega') else 'notAttributed']+=1
             return {'scope':'exact-build-prior-feedback-only','cutoff':context['availableAt'],'sample':considered,
-                    'feedback':counts,'resultSecondary':results,'rankingActive':False,'clientReported':True}
+                    'feedback':counts,'turnByPlan':turn_by_plan,'exactPreview':{'sample':exact_sample,'feedback':exact_preview},'resultSecondary':results,'rankingActive':False,'clientReported':True}

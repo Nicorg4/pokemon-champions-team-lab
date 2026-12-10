@@ -193,11 +193,11 @@ function initNativeJournalUI(){
  nativeDecisionEl('journal-history').hidden=false;
  const fields=nativeDecisionEl('feedback-fields');
  for(const [id,label,choices] of [
-  ['selection','SelectionWorked',[['unknown','Sin evaluar'],['yes','Sí'],['no','No']]],
-  ['lead','LeadWorked',[['unknown','Sin evaluar'],['yes','Sí'],['no','No']]],
-  ['turn','TurnWorked',[['unknown','Sin evaluar'],['yes','Sí'],['no','No']]],
+  ['selection','SelectionWorked',[['unknown','Sin evaluar'],['yes','Sí'],['partial','Parcialmente'],['no','No']]],
+  ['lead','LeadWorked',[['unknown','Sin evaluar'],['yes','Sí'],['partial','Parcialmente'],['no','No']]],
+  ['turn','TurnWorked',[['unknown','Sin evaluar'],['yes','Sí'],['partial','Parcialmente'],['no','No']]],
   ['plan','Plan usado',[['unknown','Sin registrar'],['primary','Principal'],['alternative','Alternativo'],['own','Propio']]],
-  ['adherence','Adherencia al plan',[['unknown','Sin registrar'],['yes','Sí'],['no','No']]],
+  ['adherence','Adherencia al plan',[['unknown','Sin registrar'],['yes','Sí'],['partial','Parcialmente'],['no','No']]],
   ['result','Resultado',[['unknown','Sin registrar'],['win','Victoria'],['loss','Derrota']]]
  ])nativeSelect(fields,label,'native-feedback-'+id,choices.map(([value,label])=>({value,label})),'unknown');
 }
@@ -222,7 +222,10 @@ async function journalAction(fn,root){
 function renderPriorEvidence(report){
  const root=nativeDecisionEl('prior-evidence');root.replaceChildren(element('h3','Evidencia previa · build exacta'));
  root.append(element('p',report.sample+' feedback anteriores al preview guardado; no modifica ranking.'));
- for(const [key,x] of Object.entries(report.feedback))root.append(element('p',key+' · sí '+x.yes+' / no '+x.no+' / sin evaluar '+x.unknown+' / no atribuible '+x.notAttributed));
+ for(const [key,x] of Object.entries(report.feedback))root.append(element('p',key+' · sí '+x.yes+' / parcial '+x.partial+' / no '+x.no+' / sin evaluar '+x.unknown+' / no atribuible '+x.notAttributed));
+ for(const [key,x] of Object.entries(report.turnByPlan??{}))root.append(element('p','Turn · '+key+' · sí '+x.yes+' / parcial '+x.partial+' / no '+x.no+' / no atribuible '+x.notAttributed));
+ if(report.exactPreview){root.append(element('p','Mismo preview completo: '+report.exactPreview.sample+' casos previos.'));
+  for(const [key,x] of Object.entries(report.exactPreview.feedback))root.append(element('p','Mismo preview y decisión · '+key+' · sí '+x.yes+' / parcial '+x.partial+' / no '+x.no+' / no atribuible '+x.notAttributed));}
  root.append(element('p','W/L secundario · '+report.resultSecondary.win+' victorias / '+report.resultSecondary.loss+' derrotas.'));
 }
 nativeDecisionEl('save-preview').onclick=()=>{

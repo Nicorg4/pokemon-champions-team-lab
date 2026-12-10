@@ -50,12 +50,29 @@ class NativeJournalTests(unittest.TestCase):
         self.j.reveal(revealed(late));self.j.feedback(feedback(late))
         report=self.j.evidence({'id':cutoff})
         self.assertEqual(report['sample'],2)
-        self.assertEqual(report['feedback']['selection'],{'yes':1,'no':0,'unknown':0,'notAttributed':1})
+        self.assertEqual(report['feedback']['selection'],{'yes':1,'partial':0,'no':0,'unknown':0,'notAttributed':1})
         self.assertEqual(report['feedback']['lead']['notAttributed'],1)
         self.assertEqual(report['feedback']['turn']['no'],1)
         self.assertEqual(report['feedback']['turn']['notAttributed'],1)
         self.assertEqual(report['resultSecondary']['win'],2)
         self.assertFalse(report['rankingActive'])
+    def test_partial_feedback_and_plan_attribution_exact_preview(self):
+        a=self.j.preview(fixture())['session']
+        self.j.reveal(revealed(a))
+        self.j.feedback(feedback(a,selection='partial',lead='partial',turn='partial',adherence='yes',result='loss'))
+        b=self.j.preview(fixture())['session']
+        self.j.reveal(revealed(b,read={'best':{'actions':[]},'alternative':{'actions':[]}}))
+        self.j.feedback(feedback(b,plan='alternative',turn='partial',adherence='partial'))
+        different=fixture();different['input']['rivals']=['a','b','c','d','e','g']
+        c=self.j.preview(different)['session'];self.j.reveal(revealed(c));self.j.feedback(feedback(c))
+        target=self.j.preview(fixture())['session'];r=self.j.evidence({'id':target})
+        self.assertEqual(r['sample'],3);self.assertEqual(r['feedback']['selection']['partial'],1)
+        self.assertEqual(r['feedback']['lead']['partial'],1);self.assertEqual(r['feedback']['turn']['partial'],1)
+        self.assertEqual(r['turnByPlan']['primary']['partial'],1)
+        self.assertEqual(r['turnByPlan']['alternative']['notAttributed'],1)
+        self.assertEqual(r['exactPreview']['sample'],2)
+        self.assertEqual(r['exactPreview']['feedback']['selection']['partial'],1)
+        self.assertFalse(r['rankingActive'])
     def test_reject_invalid_catalog_selection_and_plan(self):
         p=fixture();p['input']['catalogSha256']='b'*64
         with self.assertRaises(ValueError):self.j.preview(p)
