@@ -85,3 +85,8 @@ console.log(JSON.stringify({status:'PASS',openingChallenge:true,hypotheses:chall
  candidates:challenge.scope.ownCandidates,responsePlans:challenge.scope.responsePlans,responseUniverse:challenge.scope.responseUniverse,
  baseline:challenge.baseline.actions,candidate:challenge.candidate.actions,delta:challenge.delta,
  branches:challenge.metrics.branches,elapsedMs:Math.round(challengeMs),semanticParityVerified:false}));
+
+assert.equal(challenge.holdout.selectionUsed,false);
+assert.ok(challenge.holdout.sampled>0);
+console.log(JSON.stringify({status:'PASS',openingResponseHoldout:true,sampled:challenge.holdout.sampled,available:challenge.holdout.available,
+ hypotheses:challenge.holdout.hypotheses,delta:challenge.holdout.delta,branches:challenge.holdout.branches,selectionUsed:false,independentGameEvidence:false}));

@@ -81,7 +81,7 @@ function coveragePool(b,side,oracle,cap){
   if(!best)break;add(best);
  }
  for(const x of ordered)add(x);
- return {plans:[...chosen.values()],total:ordered.length,actions:new Set([...a,...d].map(key)).size,covered:seen.size};
+ return {plans:[...chosen.values()],omitted:ordered.filter(x=>!chosen.has(x.k)).map(x=>x.p),total:ordered.length,actions:new Set([...a,...d].map(key)).size,covered:seen.size};
 }
 function challengeScore(p,contexts,oracle,metrics){
  const values=[];let worstCase=null;
@@ -92,8 +92,9 @@ function challengeScore(p,contexts,oracle,metrics){
  }
  return values.length?{key:planKey(p),plan:p,actions:planLabel(p,contexts[0].board),worst:worstCase.value.score,mean:mean(values),branches:values.length,worstCase}:null;
 }
-export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baselinePlans=8,baselineGroupPlans=12,baselineRivalPlans=6}={}){
+export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baselinePlans=8,baselineGroupPlans=12,baselineRivalPlans=6,holdoutLimit=16}={}){
  for(const n of [ownPlans,rivalPlans,baselinePlans,baselineGroupPlans,baselineRivalPlans])if(!limit(n,2,48))throw Error('Invalid challenge search bound');
+ if(!limit(holdoutLimit,0,48))throw Error('Invalid holdout bound');
  if(!Array.isArray(boards)||!boards.length||boards.length>96)throw Error('Expected bounded resolved hypotheses');
  const oracle=createDamageOracle(),metrics={branches:0},excluded=[],contexts=[];
  for(const {id,board} of boards){
@@ -103,9 +104,13 @@ export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baseli
   if(!base.plans.length||!baseRival.plans.length||!own.plans.length||!responses.plans.length){excluded.push({id,reason:'no-supported-plan'});continue;}
   // The broadened response set must include the narrow baseline responses.
   const union=new Map([...baseRival.plans,...responses.plans].map(p=>[planKey(p),p]));
-  contexts.push({id,board,base,baseRival,own,responses:{...responses,plans:[...union.values()]}});
+  const omitted=responses.omitted.filter(p=>!union.has(planKey(p)));
+  // Evenly sample the omitted threat-ordered list, without using any
+  // simulated score or final candidate identity to construct the sample.
+  const n=Math.min(holdoutLimit,omitted.length),holdout=Array.from({length:n},(_,i)=>omitted[Math.floor(i*omitted.length/n)]);
+  contexts.push({id,board,base,baseRival,own,responses:{...responses,plans:[...union.values()]},holdout,omitted:omitted.length});
  }
- const scope={hypotheses:boards.length,covered:contexts.length,excluded,ownPlans,rivalPlans,baselinePlans,baselineGroupPlans,baselineRivalPlans,probabilities:null};
+ const scope={hypotheses:boards.length,covered:contexts.length,excluded,ownPlans,rivalPlans,baselinePlans,baselineGroupPlans,baselineRivalPlans,holdoutLimit,probabilities:null};
  if(!contexts.length)return {status:'no-supported-plan',scope,baseline:null,candidate:null,metrics};
  const baselinePool=new Map(),expanded=new Map();
  for(let i=0;i<baselinePlans;i++)for(const c of contexts){const p=c.base.plans[i];if(p&&baselinePool.size<baselineGroupPlans)baselinePool.set(planKey(p),p);}
@@ -119,10 +124,20 @@ export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baseli
  // an independently observed battle. Same plan across hidden hypotheses.
  const ranked=[...expanded.values()].map(p=>challengeScore(p,contexts,oracle,metrics)).filter(Boolean).sort(comparePlans);
  const baseline=ranked.find(p=>p.key===narrowRanks[0]?.key)??null,candidate=ranked[0]??null;
+ const withheld=contexts.filter(c=>c.holdout.length).map(c=>({...c,responses:{plans:c.holdout}}));
+ const heldMetrics={branches:0};
+ const oldHeld=baseline&&withheld.length?challengeScore(baseline.plan,withheld,oracle,heldMetrics):null;
+ const newHeld=candidate&&withheld.length?(candidate.key===baseline?.key?oldHeld:challengeScore(candidate.plan,withheld,oracle,heldMetrics)):null;
+ const holdout={status:withheld.length?'withheld-responses':'no-withheld-responses',hypotheses:withheld.length,
+  available:sum(contexts.map(c=>c.omitted)),sampled:sum(contexts.map(c=>c.holdout.length)),
+  baselineWorst:oldHeld?.worst??null,candidateWorst:newHeld?.worst??null,
+  delta:oldHeld&&newHeld?newHeld.worst-oldHeld.worst:null,
+  baselineWitness:oldHeld?.worstCase??null,candidateWitness:newHeld?.worstCase??null,branches:heldMetrics.branches,
+  selectionUsed:false,independentGameEvidence:false};
  return {status:excluded.length?'partial-coverage':'conditional-comparison',scope:{...scope,ownCandidates:ranked.length,
   responsePlans:sum(contexts.map(c=>c.responses.plans.length)),responseUniverse:sum(contexts.map(c=>c.responses.total)),
   perHypothesis:contexts.map(c=>({id:c.id,ownActions:c.own.actions,ownActionsCovered:c.own.covered,rivalActions:c.responses.actions,rivalActionsCovered:c.responses.covered}))},
-  baseline,candidate,alternative:ranked[1]??null,delta:baseline&&candidate?candidate.worst-baseline.worst:null,
+  baseline,candidate,alternative:ranked[1]??null,holdout,delta:baseline&&candidate?candidate.worst-baseline.worst:null,
   metrics:{...metrics,damage:oracle.metrics()}};
 }
 
@@ -440,7 +455,7 @@ export function createNativeDecision(knowledge,draft,names,{rivalDraft=null,sett
   const boards=h.scenarios.map(s=>({id:s.id,board:initializeBoard(own,s.pair,mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve})}));
   const comparison=compareResolvedOpenings(boards);
   return {revision:'native-opening-challenge-v1',bring:[...selected],lead:[...lead],mega,reveal:[...revealedLead],...comparison,
-   warnings:['Comparación de búsqueda sobre las mismas hipótesis y respuestas rivales ampliadas; no es un holdout independiente.',
+   warnings:['Comparación de búsqueda sobre las mismas hipótesis y respuestas rivales ampliadas. El holdout interno no selecciona el plan ni es evidencia de juego independiente.',
     'La apertura M19 se reevalúa contra el mismo conjunto de respuestas. Los planes candidatos son comunes a todas las hipótesis ocultas.',
     'No altera preview, journal ni Learning. Daño adverso condicionado a impactos, cobertura parcial de mecánicas.']};
  }

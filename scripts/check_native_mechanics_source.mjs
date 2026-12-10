@@ -185,3 +185,16 @@ compareTurn('Draco Meteor miss prevents damage and self drop',[
  fixture('dragapult',1,{ability:'clearbody',move:'dracometeor'}),fixture('lucario',2,{ability:'innerfocus',move:'swordsdance'})],[
  fixture('blastoise',1,{ability:'torrent',move:'waterpulse'}),fixture('charizard',2,{ability:'blaze'})],[2,null,0,null],['o1|single']);
 console.log(JSON.stringify({status:'PASS',accuracyMissCases:turns.length-beforeMissCases,officialGameVerified:false}));
+
+const guardBefore=turns.length;
+const guardUser=catalog.species.find(s=>!s.nonstandard&&!s.sourceBanned&&s.learnset.includes('wideguard')&&s.abilities.includes('innerfocus'));
+assert.ok(guardUser);
+compareTurn('Wide Guard denies Earthquake without Feint',[
+ fixture(guardUser.id,1,{ability:'innerfocus',move:'wideguard'}),fixture('blastoise',2,{ability:'torrent',move:'protect'})],[
+ fixture('garchomp',1,{ability:'roughskin',move:'earthquake'}),fixture('charizard',2,{ability:'blaze'})],[null,null,null,null]);
+const quickUser=catalog.species.find(s=>!s.nonstandard&&!s.sourceBanned&&s.learnset.includes('quickguard')&&s.abilities.includes('innerfocus'));
+assert.ok(quickUser);
+compareTurn('Quick Guard denies opposing Fake Out',[
+ fixture(quickUser.id,1,{ability:'innerfocus',move:'quickguard',nature:'Jolly'}),fixture('pidgeot',2,{ability:'keeneye',move:'tailwind'})],[
+ fixture('blastoise',1,{ability:'torrent',move:'fakeout',sp:{HP:32,Atk:32,Def:2,SpA:0,SpD:0,Spe:0}}),fixture('charizard',2,{ability:'blaze'})],[null,null,1,null]);
+console.log(JSON.stringify({status:'PASS',guardControls:turns.length-guardBefore,officialGameVerified:false}));

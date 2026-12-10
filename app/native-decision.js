@@ -335,6 +335,7 @@ function renderOpeningChallenge(r,ms){
  if(!r.candidate){root.append(element('p','Sin plan evaluable.'));return;}
  root.append(element('p','Candidatos '+r.scope.ownCandidates+' · respuestas rivales '+r.scope.responsePlans+'/'+r.scope.responseUniverse+' · diferencia en peor rama '+number(r.delta)));
  root.append(element('p',r.status==='partial-coverage'?'Cobertura parcial: no interpretar como mejora general.':r.baseline.key===r.candidate.key?'M19 conserva el mismo plan.':'La búsqueda ampliada seleccionó otro plan bajo este modelo.'));
+ if(r.holdout?.sampled)root.append(element('p','Respuestas omitidas evaluadas después de seleccionar: '+r.holdout.sampled+'/'+r.holdout.available+' · diferencia peor rama '+number(r.holdout.delta)+' · no altera el plan.'));
  renderPlan(root,'M19 · reevaluado',r.baseline);renderPlan(root,'M22 · candidato',r.candidate);
  for(const w of r.warnings)root.append(element('p',w));
 }
