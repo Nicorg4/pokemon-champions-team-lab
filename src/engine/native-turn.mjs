@@ -396,7 +396,12 @@ export function simulateTurn(initial,actions,oracle,{rollMode='stress',tie='riva
  const b=clone(initial),pending=[...actions];
  if(b.reserves){b.targetSlots=Object.fromEntries(b.actors.map(a=>[a.id,{side:a.side,slot:a.slot}]));}
  if(new Set(pending.map(a=>a.actor)).size!==pending.length)throw Error('Duplicate action actor');
- if(b.reserves){const destinations=pending.filter(a=>a.replacement).map(a=>a.replacement);if(new Set(destinations).size!==destinations.length)throw Error('Duplicate reserved replacement');}
+ if(b.reserves){
+  const destinations=pending.filter(a=>a.replacement).map(a=>a.replacement);if(new Set(destinations).size!==destinations.length)throw Error('Duplicate reserved replacement');
+  for(const action of pending){const actor=find(b,action.actor);if(!actor)throw Error('Action actor must occupy a field slot');
+   if(action.replacement&&!reserveOptions(b,actor).some(r=>r.id===action.replacement))throw Error('Invalid planned replacement');
+  }
+ }
  while(pending.length){
   // Dynamic speed and priority after each resolved action.
   pending.sort((x,y)=>{

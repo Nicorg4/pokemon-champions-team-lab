@@ -65,3 +65,9 @@ test('freshly switched actor retains Fake Out for its next move opportunity; hel
  const y=simulateTurn(x,[move('o3','fakeout','r1'),move('r1','tailwind')],oracle);
  assert.equal(y.field.rival.tailwind,0);assert.equal(get(y,'o3').first,false);
 });
+
+test('explicit plans cannot select an opposing bench member or issue a bench action',()=>{
+ const b=init(roster(),roster());
+ assert.throws(()=>simulateTurn(b,[sw('o1','r3')],createDamageOracle()),/Invalid planned replacement/);
+ assert.throws(()=>simulateTurn(b,[move('o3','hit','r1')],createDamageOracle()),/field slot/);
+});

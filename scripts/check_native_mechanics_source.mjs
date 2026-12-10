@@ -162,4 +162,20 @@ const slow=fixture('incineroar',1,{ability:'intimidate',move:'partingshot'});
 compareReserve('Parting Shot changes stages and exits',[slow,partner],rival,ownBench,rivalBench,
  [attack('o1','partingshot','r1','o3'),protect('o2'),attack('r1','waterpulse','o1'),protect('r2')],
  ['move partingshot 1, move protect','move waterpulse 1, move protect'],true);
+const electric=fixture('regieleki',1,{ability:'transistor',move:'voltswitch'});
+compareReserve('Volt Switch replaces before slower attack',[electric,partner],rival,ownBench,rivalBench,
+ [attack('o1','voltswitch','r1','o3'),protect('o2'),attack('r1','waterpulse','o1'),protect('r2')],
+ ['move voltswitch 1, move protect','move waterpulse 1, move protect'],true);
+const ground=[fixture('garchomp',1,{ability:'roughskin',move:'swordsdance'}),fixture('charizard',2,{ability:'blaze'})];
+compareReserve('Volt Switch immunity prevents exit',[electric,partner],ground,ownBench,rivalBench,
+ [attack('o1','voltswitch','r1','o3'),protect('o2'),attack('r1','swordsdance'),protect('r2')],
+ ['move voltswitch 1, move protect','move swordsdance, move protect']);
+const water=fixture('blastoise',1,{ability:'torrent',move:'flipturn',nature:'Jolly'});
+compareReserve('Flip Turn resolves replacement',[water,partner],rival,ownBench,rivalBench,
+ [attack('o1','flipturn','r1','o3'),protect('o2'),attack('r1','waterpulse','o1'),protect('r2')],
+ ['move flipturn 1, move protect','move waterpulse 1, move protect'],true);
+const blocked=[fixture('dragapult',1,{ability:'clearbody',move:'shadowball'}),fixture('charizard',2,{ability:'blaze'})];
+compareReserve('Parting Shot blocked by Clear Body',[slow,partner],blocked,ownBench,rivalBench,
+ [attack('o1','partingshot','r1','o3'),protect('o2'),attack('r1','shadowball','o1'),protect('r2')],
+ ['move partingshot 1, move protect','move shadowball 1, move protect']);
 console.log(JSON.stringify({status:'PASS',reserveTurnCases:reserveCases.length,reserveCases,officialGameVerified:false}));
