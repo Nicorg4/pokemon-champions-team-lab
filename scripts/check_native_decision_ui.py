@@ -70,6 +70,14 @@ def main():
                     t2=json.loads(Path(ev.value.path()).read_text())
                     assert t2['comparison']['read']['best']['continuation']
                     assert t2['comparison']['read']['best']['key']==comparison['comparison']['read']['best']['key']
+                    page.locator('details').filter(has=page.get_by_text('Auditoría de apertura M22',exact=True)).locator('summary').click()
+                    page.click('#native-challenge')
+                    expect(page.locator('#native-challenge-result')).to_contain_text('M22 · candidato',timeout=30000)
+                    with page.expect_download() as ev:page.click('#native-export-challenge')
+                    challenge=json.loads(Path(ev.value.path()).read_text())
+                    assert challenge['comparison']['baseline']['key']==comparison['comparison']['read']['best']['key']
+                    assert challenge['comparison']['delta']>=0
+                    assert challenge['comparison']['bring']==comparison['comparison']['bring']
                     page.click('#native-save-reveal')
                     expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
                     expect(page.locator('#native-adapt')).to_be_disabled()
@@ -105,5 +113,5 @@ def main():
                     assert not errors,errors
                 finally:browser.close()
         finally:server.shutdown();thread.join()
-    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'reserveComparison':True,'quartetComparison':True,'conditionalT2':True,'cancel':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','nativeAnalyze':True,'nativeLiveT1':True,'worker':True,'previewSnapshot':True,'journalFeedback':True,'reserveComparison':True,'quartetComparison':True,'conditionalT2':True,'openingChallenge':True,'cancel':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

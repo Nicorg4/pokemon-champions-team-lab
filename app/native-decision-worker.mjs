@@ -27,6 +27,10 @@ self.onmessage=event=>{
    if(!session)throw Error('No preview session');
    const result=session.adaptTwoTurn(payload.reveal,payload.selection);
    self.postMessage({kind:'two-turn',requestId,result,elapsedMs:performance.now()-started});
+  }else if(kind==='challenge-opening'){
+   if(!session)throw Error('No preview session');
+   const result=session.challengeOpening(payload.reveal,payload.selection);
+   self.postMessage({kind:'opening-challenge',requestId,result,elapsedMs:performance.now()-started});
   }else throw Error('Unknown worker operation');
  }catch(e){self.postMessage({kind:'error',requestId,error:e.message||String(e)});}
 };

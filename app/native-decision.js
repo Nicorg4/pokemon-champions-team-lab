@@ -2,7 +2,7 @@
 // Worker-owned operation. Input edits invalidate the entire preview;
  // reveal is a separate, explicitly locked request.
 let nativeDecisionWorker=null,nativeDecisionSerial=0,nativeAnalysis=null,nativeLive=null,nativeRivalDraft=null,nativeDecisionReady=false,nativeDecisionBusy=false,nativeDecisionInput=null;
-let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null;
+let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null,nativeChallenge=null;
 let nativeJournalEnabled=false,nativeRecordedId=null,nativeRevealStarted=false,nativeRevealRecorded=false,nativeFeedbackRecorded=false,nativeSaving=false;
 const nativeDecisionEl=id=>$('native-'+id);
 function initNativeDecisionUI({journal=false}={}){
@@ -136,6 +136,7 @@ nativeDecisionEl('analyze').onclick=()=>{
    if(m.kind==='analysis'){nativeAnalysis=m.result;renderNativeAnalysis(m.result,m.elapsedMs);}
    if(m.kind==='quartet-progress')nativeDecisionEl('quartet-result').textContent='Cuartetos '+m.progress.completed+'/'+m.progress.total+' · '+m.progress.branches+' ramas…';
    if(m.kind==='quartet-comparison'){nativeQuartetComparison=m.result;renderNativeQuartets(m.result,m.elapsedMs);nativeBusy(false);}
+   if(m.kind==='opening-challenge'){nativeChallenge=m.result;renderOpeningChallenge(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='two-turn'){nativeT2=m.result;renderNativeT2(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='reserve-live'){
     nativeReserveLive=m.result;const root=nativeDecisionEl('reserve-result');root.replaceChildren(element('p',m.result.scope.scenarioCount+' hipótesis con reservas · '+m.result.metrics.branches+' ramas · '+(m.elapsedMs/1000).toFixed(2)+' s'));
@@ -188,6 +189,8 @@ function syncNativeControls(){
  nativeDecisionEl('export-quartets').disabled=nativeSaving||nativeDecisionBusy||!nativeQuartetComparison;
  nativeDecisionEl('compare-t2').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best;
  nativeDecisionEl('export-t2').disabled=nativeSaving||nativeDecisionBusy||!nativeT2;
+ nativeDecisionEl('challenge').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best;
+ nativeDecisionEl('export-challenge').disabled=nativeSaving||nativeDecisionBusy||!nativeChallenge;
 }
 function initNativeJournalUI(){
  nativeDecisionEl('journal-history').hidden=false;
@@ -263,7 +266,7 @@ nativeDecisionEl('export-session').onclick=async()=>{
 };
 
 function clearNativeReserveResult(){
- nativeReserveLive=null;nativeT2=null;nativeDecisionEl('reserve-result').replaceChildren();nativeDecisionEl('t2-result').replaceChildren();
+ nativeReserveLive=null;nativeT2=null;nativeChallenge=null;nativeDecisionEl('challenge-result').replaceChildren();nativeDecisionEl('reserve-result').replaceChildren();nativeDecisionEl('t2-result').replaceChildren();
 }
 nativeDecisionEl('compare-reserves').onclick=()=>{
  if(nativeSaving||nativeDecisionBusy||!nativeDecisionWorker||!nativeLive?.read?.best)return;
@@ -325,4 +328,22 @@ nativeDecisionEl('compare-t2').onclick=()=>{
 };
 nativeDecisionEl('export-t2').onclick=()=>{
  if(nativeT2)downloadLocalJson({format:'team-lab-native-two-turn-comparison-v1',input:nativeDecisionInput,comparison:nativeT2},'team-lab-two-turn-comparison.json');
+};
+
+function renderOpeningChallenge(r,ms){
+ const root=nativeDecisionEl('challenge-result');root.replaceChildren(element('p','Auditoría M22 · '+r.scope.covered+'/'+r.scope.hypotheses+' hipótesis · '+r.metrics.branches+' ramas · '+(ms/1000).toFixed(2)+' s.'));
+ if(!r.candidate){root.append(element('p','Sin plan evaluable.'));return;}
+ root.append(element('p','Candidatos '+r.scope.ownCandidates+' · respuestas rivales '+r.scope.responsePlans+'/'+r.scope.responseUniverse+' · diferencia en peor rama '+number(r.delta)));
+ root.append(element('p',r.status==='partial-coverage'?'Cobertura parcial: no interpretar como mejora general.':r.baseline.key===r.candidate.key?'M19 conserva el mismo plan.':'La búsqueda ampliada seleccionó otro plan bajo este modelo.'));
+ renderPlan(root,'M19 · reevaluado',r.baseline);renderPlan(root,'M22 · candidato',r.candidate);
+ for(const w of r.warnings)root.append(element('p',w));
+}
+nativeDecisionEl('challenge').onclick=()=>{
+ if(nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best)return;
+ nativeChallenge=null;nativeBusy(true);nativeDecisionEl('challenge-result').textContent='Auditando apertura contra más respuestas…';
+ const {reveal,bring,lead,mega}=nativeLive;
+ nativeDecisionWorker.postMessage({kind:'challenge-opening',requestId:++nativeDecisionSerial,payload:{reveal,selection:{bring,lead,mega}}});
+};
+nativeDecisionEl('export-challenge').onclick=()=>{
+ if(nativeChallenge)downloadLocalJson({format:'team-lab-native-opening-challenge-v1',input:nativeDecisionInput,comparison:nativeChallenge},'team-lab-opening-challenge.json');
 };
