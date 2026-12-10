@@ -101,7 +101,10 @@ export function projectCatalog(source){
    battleOnly:list(s.battleOnly).map(id),mega:!!s.isMega,changesFrom:s.changesFrom?id(s.changesFrom):null,
    requiredItems:list(s.requiredItems).map(id),learnset,learnsetSources,learnsetStatus};
  }));
- const moves=order(dex.moves.all().filter(m=>m.exists&&m.num>0).map(m=>({id:m.id,name:m.name,
+ // Upstream can return typed aliases with the same canonical ID (e.g. Hidden Power).
+ // Project the canonical lookup once; do not silently choose a variant by array order.
+ const moveIds=[...new Set(dex.moves.all().filter(m=>m.exists&&m.num>0).map(m=>m.id))];
+ const moves=order(moveIds.map(k=>dex.moves.get(k)).map(m=>({id:m.id,name:m.name,
   type:m.type,category:m.category,power:m.basePower,accuracy:m.accuracy,priority:m.priority,target:m.target,
   flags:Object.keys(m.flags||{}).filter(k=>m.flags[k]).sort(),
   variablePower:!!m.basePowerCallback,fixedDamage:!!m.damageCallback||m.damage!==undefined,multihit:!!m.multihit,damagePrefill:damagePrefill(m),

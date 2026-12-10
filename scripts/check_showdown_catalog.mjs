@@ -10,6 +10,8 @@ assert.ok(catalog.counts.sourceWithMovePool>=200);
 const indexed=new Map(catalog.species.map(s=>[s.id,s]));
 const moves=new Map(catalog.moves.map(m=>[m.id,m]));
 assert.equal(indexed.size,catalog.species.length);
+assert.equal(moves.size,catalog.moves.length);
+for(const m of catalog.moves)assert.equal(m.name,source.dex.moves.get(m.id).name);
 assert.ok(indexed.get('tatsugiri')?.num===978);
 assert.ok(indexed.get('regieleki')?.learnset?.includes('thunderbolt'));
 assert.equal(indexed.get('rotomwash')?.num,indexed.get('rotomheat')?.num);
