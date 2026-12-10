@@ -20,7 +20,7 @@ const item=(a,id)=>!a.consumed&&a.item===id;
 const flags=(m,k)=>m.flags?.includes(k);
 const grounded=a=>!a.types.includes('Flying')&&!ability(a,'levitate')&&!item(a,'airballoon');
 const copyActor=a=>({...a,stages:{...a.stages}});
-const clone=b=>({actors:b.actors.map(copyActor),field:{...b.field,ours:{...b.field.ours},rival:{...b.field.rival}},trace:[]});
+const clone=b=>({actors:b.actors.map(copyActor),...(b.reserves?{reserves:b.reserves.map(copyActor),turn:b.turn}:{}),field:{...b.field,ours:{...b.field.ours},rival:{...b.field.rival}},trace:[]});
 const event=(b,type,detail)=>b.trace.push({type,...detail});
 const statusImmune=(b,a,s)=>(s==='brn'&&a.types.includes('Fire'))||(s==='par'&&a.types.includes('Electric'))||
  (['psn','tox'].includes(s)&&a.types.some(t=>['Poison','Steel'].includes(t)))||(b.field.terrain==='misty'&&grounded(a));
@@ -35,6 +35,7 @@ function adjust(b,a,delta,source){
   if(a.stages[k]<before)fell=true;
  }
  if(fell&&foe&&ability(a,'defiant','competitive')){const k=a.ability==='defiant'?'Atk':'SpA';a.stages[k]=clamp(a.stages[k]+2,-6,6);}
+ return fell;
 }
 function terrain(b,value){b.field.terrain=value;
  for(const a of aliveAll(b)){
@@ -71,9 +72,9 @@ function abilityEntry(b,a){
   adjust(b,d,{Atk:-1},a);
  }
 }
-function makeActor(m,side,slot){
+function makeActor(m,side,slot,reserveMode=false){
  return {id:(side==='ours'?'o':'r')+m.slot,rosterSlot:m.slot,side,slot,formId:m.id,num:m.num,name:m.name,
-  stats:m.stats,types:m.types,ability:m.ability,item:m.item,moves:m.moves.map(moveCapability),mega:m.mega,
+  stats:m.stats,types:m.types,ability:m.ability,item:m.item,moves:m.moves.map(x=>moveCapability(x,{reserveMode})),mega:m.mega,
   hp:m.stats.HP,stages:blank(),status:null,consumed:false,swallowedBy:null,blocked:false,slowStartTurns:0,
   first:true,protect:false,priorProtect:false,flinch:false,taunt:false,redirect:null,help:false,choiceLock:null,
   flashFire:false,revealedMega:false};
@@ -95,10 +96,17 @@ function order(b,a,ma,d,md,tie){
  const s=speed(b,d)-speed(b,a);if(s)return b.field.trickRoom?-s:s;
  return (tie==='rival-first'?-1:1)*(a.side===d.side?0:a.side==='ours'?-1:1)||a.id.localeCompare(d.id,'en');
 }
-export function initializeBoard(own,rivals,ownMega=null,rivalMega=null){
+export function initializeBoard(own,rivals,ownMega=null,rivalMega=null,{ownReserve=null,rivalReserve=null}={}){
  if(own.length!==2||rivals.length!==2)throw Error('Two lead actors per side required');
- const b={actors:[...own.map((m,i)=>makeActor(m,'ours',i)),...rivals.map((m,i)=>makeActor(m,'rival',i))],
+ const reserveMode=ownReserve!==null||rivalReserve!==null;
+ if(reserveMode){
+  for(const [lead,reserve] of [[own,ownReserve],[rivals,rivalReserve]]){
+   if(!Array.isArray(reserve)||reserve.length!==2||new Set([...lead,...reserve].map(m=>m.slot)).size!==4)throw Error('Explicit distinct Bring 4 required on both sides');
+  }
+ }
+ const b={actors:[...own.map((m,i)=>makeActor(m,'ours',i,reserveMode)),...rivals.map((m,i)=>makeActor(m,'rival',i,reserveMode))],
   field:{weather:'neutral',terrain:null,trickRoom:0,ours:{tailwind:0,physical:0,special:0,wideguard:false,quickguard:false},rival:{tailwind:0,physical:0,special:0,wideguard:false,quickguard:false}},trace:[]};
+ if(reserveMode){b.turn=1;b.reserves=[...ownReserve.map(m=>makeActor(m,'ours',-1,true)),...rivalReserve.map(m=>makeActor(m,'rival',-1,true))];}
  // Reuse the M12 resolved entry-state contract; custom field and Intimidate
  // effects are applied in the same explicit speed-ordered activation sequence.
  let eb=createEntryBoard(b.actors.map(a=>({id:a.id,side:a.side,slot:a.slot,speciesNumber:a.num,formId:a.formId,ability:a.ability})));
@@ -106,7 +114,7 @@ export function initializeBoard(own,rivals,ownMega=null,rivalMega=null){
   for(const a of b.actors){
    const e=eb.actors.find(x=>x.id===a.id);
    a.stages=Object.fromEntries(Object.keys(blank()).map(k=>[k,e.stages[k]]));
-   a.swallowedBy=e.swallowedBy;a.blocked=e.actionBlockedTurn===eb.turn;a.slowStartTurns=e.slowStartTurns;
+   a.swallowedBy=e.swallowedBy;a.blocked=e.actionBlockedTurn===eb.turn;a.slowStartTurns=e.slowStartTurns;a.commanded=e.commanded;
   }
  }
  function captureStages(){
@@ -134,6 +142,57 @@ export function initializeBoard(own,rivals,ownMega=null,rivalMega=null){
   if(a.ability!==old)activation(a,true);
   eb.actors.find(x=>x.id===a.id).formId=a.formId;
  }
+ return b;
+}
+// Reserve mode only: model persistent identity separately from field slot.
+// All replacements are explicit inputs, never inferred from future evidence.
+const reserveOptions=(b,a)=>b.reserves?.filter(x=>x.side===a.side&&x.hp>0)??[];
+function switchAllowed(b,a){return !!b.reserves&&live(a)&&!a.commanded&&!active(b,other(a.side)).some(d=>
+ d.ability==='shadowtag'&&!ability(a,'shadowtag')&&!a.types.includes('Ghost')||
+ d.ability==='arenatrap'&&grounded(a)&&!a.types.includes('Ghost')||
+ d.ability==='magnetpull'&&a.types.includes('Steel')&&!a.types.includes('Ghost'));}
+function resetVolatiles(a){
+ return {...a,stages:blank(),slot:-1,swallowedBy:null,commanded:false,blocked:false,flinch:false,
+  first:true,protect:false,priorProtect:false,taunt:false,redirect:null,help:false,choiceLock:null,flashFire:false,slowStartTurns:0};
+}
+function activateReplacement(b,a){
+ let eb=createEntryBoard(b.actors.map(x=>({id:x.id,side:x.side,slot:x.slot,speciesNumber:x.num,formId:x.formId,ability:x.ability,stages:x.stages})));
+ eb.turn=b.turn;
+ for(const e of eb.actors){
+  const x=find(b,e.id);e.fainted=x.hp<=0;e.activated=x.id!==a.id;e.swallowedBy=x.swallowedBy;e.commanded=!!x.commanded;
+  e.actionBlockedTurn=x.blocked?b.turn:null;e.slowStartTurns=x.slowStartTurns;
+ }
+ if(a.ability!==null){
+  const defenses=Object.fromEntries(active(b,other(a.side)).map(d=>[d.id,{Def:fixedStat(d.stats.Def,d.stages.Def),SpD:fixedStat(d.stats.SpD,d.stages.SpD)}]));
+  eb=applyEntryEvent(eb,{type:'activate',id:a.id,defenses});
+ }
+ for(const e of eb.actors){const x=find(b,e.id);x.stages=Object.fromEntries(Object.keys(blank()).map(k=>[k,e.stages[k]]));x.slowStartTurns=e.slowStartTurns;}
+ abilityEntry(b,a);
+ // Seeds also trigger for a new grounded or airborne holder when the
+ // matching terrain already exists; consumption persists on the bench.
+ if(b.field.terrain&&item(a,b.field.terrain+'seed')){
+  a.consumed=true;adjust(b,a,{[b.field.terrain==='grassy'||b.field.terrain==='electric'?'Def':'SpD']:1},a);
+ }
+ for(const e of eb.actors){const x=find(b,e.id);Object.assign(e.stages,x.stages);}
+ eb=applyEntryEvent(eb,{type:'commander-check'});
+ for(const e of eb.actors){const x=find(b,e.id);x.stages=Object.fromEntries(Object.keys(blank()).map(k=>[k,e.stages[k]]));x.swallowedBy=e.swallowedBy;x.commanded=e.commanded;x.blocked=e.actionBlockedTurn===b.turn;}
+}
+function replaceActor(b,a,replacement,{forced=false,pivot=false}={}){
+ const incoming=reserveOptions(b,a).find(x=>x.id===replacement);
+ if(!incoming||(!forced&&(pivot?(!live(a)||a.commanded):!switchAllowed(b,a)))||(forced&&a.hp>0))return false;
+ if(a.hp>0&&ability(a,'regenerator'))heal(b,a,a.stats.HP/3);
+ if(a.hp>0&&ability(a,'naturalcure'))a.status=null;
+ const out=resetVolatiles(a),next={...resetVolatiles(incoming),slot:a.slot};
+ b.reserves=b.reserves.filter(x=>x.id!==incoming.id);b.reserves.push(out);
+ b.actors=b.actors.map(x=>x.id===a.id?next:x);
+ event(b,forced?'replacement':pivot?'pivot':'switch',{actor:a.id,incoming:next.id,slot:next.slot});
+ activateReplacement(b,next);return true;
+}
+export function replaceFainted(initial,replacements){
+ if(!initial.reserves)throw Error('Reserve mode required');
+ const b=clone(initial);
+ if(!Array.isArray(replacements)||new Set(replacements.map(x=>x.actor)).size!==replacements.length||new Set(replacements.map(x=>x.replacement)).size!==replacements.length)throw Error('Invalid replacements');
+ for(const row of replacements){const a=find(b,row.actor);if(!a||!replaceActor(b,a,row.replacement,{forced:true}))throw Error('Invalid fainted replacement');}
  return b;
 }
 function immune(a,d,m){
@@ -196,6 +255,7 @@ function targetList(b,a,m,target){
  if(m.target==='allAdjacent')return aliveAll(b).filter(d=>d.id!==a.id);
  const foe=active(b,other(a.side));
  let d=find(b,target);
+ if(b.targetSlots?.[target]){const pos=b.targetSlots[target];d=b.actors.find(x=>x.side===pos.side&&x.slot===pos.slot);}
  if(d?.swallowedBy)d=find(b,d.swallowedBy);
  if(!d||!live(d)||d.side===a.side)d=foe[0];
  if(!d)return [];
@@ -236,16 +296,21 @@ export function actionCandidates(b,a,{turn=1}={}){
   if(!isLegal(b,a,m,{selection:true}))continue;
   const add=(target=null)=>rows.push({actor:a.id,kind:m.kind,move:m.id,target});
   if(m.kind==='help'){for(const d of active(b,a.side).filter(x=>x.id!==a.id))add(d.id);}
-  else if(m.kind==='taunt'||m.kind==='status'||m.kind==='damage'&&!['allAdjacentFoes','allAdjacent'].includes(m.target)){
-   for(const d of active(b,other(a.side)))add(d.id);
+  else if(m.kind==='taunt'||m.kind==='status'||m.kind==='parting'||m.kind==='damage'&&!['allAdjacentFoes','allAdjacent'].includes(m.target)){
+   for(const d of active(b,other(a.side))){if(m.pivot&&reserveOptions(b,a).length){for(const r of reserveOptions(b,a))rows.push({actor:a.id,kind:m.kind,move:m.id,target:d.id,replacement:r.id});}else add(d.id);}
   }else add();
  }
+ if(switchAllowed(b,a))for(const r of reserveOptions(b,a))rows.push({actor:a.id,kind:'switch',move:null,target:null,replacement:r.id});
  return rows;
 }
 function actionMove(a,action){return a.moves.find(m=>m.id===action.move);}
 function execute(b,action,oracle,rollMode){
  const a=find(b,action.actor);
  if(!a||!able(a)){event(b,'cancel',{actor:action.actor,move:action.move,reason:'unavailable-or-flinch'});return;}
+ if(action.kind==='switch'){
+  if(!replaceActor(b,a,action.replacement))event(b,'cancel',{actor:a.id,reason:'switch-unavailable'});
+  return;
+ }
  const m=actionMove(a,action);
  if(!m||!isLegal(b,a,m)){event(b,'cancel',{actor:a.id,move:action.move,reason:'action-no-longer-legal'});return;}
  event(b,'act',{actor:a.id,move:m.id,target:action.target});
@@ -264,6 +329,12 @@ function execute(b,action,oracle,rollMode){
  case 'boost':adjust(b,a,m.boosts,a);return;
  case 'heal':heal(b,a,a.stats.HP/2);return;
  case 'help':{const d=find(b,action.target);if(d&&live(d)&&d.side===a.side)d.help=true;return;}
+ case 'parting':{
+  const d=targetList(b,a,m,action.target)[0];
+  if(!d||d.protect||priorityDenied(b,a,d,m)||ability(d,'soundproof','magicbounce','mirrorarmor','contrary'))return;
+  if(adjust(b,d,{Atk:-1,SpA:-1},a)&&action.replacement)replaceActor(b,a,action.replacement,{pivot:true});
+  return;
+ }
  case 'taunt':case 'status':{
   const d=targetList(b,a,m,action.target)[0];
   if(!d||d.protect||priorityDenied(b,a,d,m))return;
@@ -300,6 +371,7 @@ function execute(b,action,oracle,rollMode){
   if(m.recoil&&total>0&&!ability(a,'rockhead'))hurt(b,a,Math.max(1,Math.floor(total*m.recoil[0]/m.recoil[1])));
   if(item(a,'lifeorb')&&total>0)hurt(b,a,Math.max(1,Math.floor(a.stats.HP/10)));
   if(m.clearTerrain)b.field.terrain=null;
+  if(m.pivot&&action.replacement)replaceActor(b,a,action.replacement,{pivot:true});
  }
 }
 function endTurn(b){
@@ -322,17 +394,23 @@ function endTurn(b){
 export function simulateTurn(initial,actions,oracle,{rollMode='stress',tie='rival-first'}={}){
  if(!['stress','mid'].includes(rollMode)||!['rival-first','ours-first'].includes(tie))throw Error('Unknown resolved branch');
  const b=clone(initial),pending=[...actions];
+ if(b.reserves){b.targetSlots=Object.fromEntries(b.actors.map(a=>[a.id,{side:a.side,slot:a.slot}]));}
  if(new Set(pending.map(a=>a.actor)).size!==pending.length)throw Error('Duplicate action actor');
+ if(b.reserves){const destinations=pending.filter(a=>a.replacement).map(a=>a.replacement);if(new Set(destinations).size!==destinations.length)throw Error('Duplicate reserved replacement');}
  while(pending.length){
   // Dynamic speed and priority after each resolved action.
   pending.sort((x,y)=>{
    const a=find(b,x.actor),d=find(b,y.actor),ma=a&&actionMove(a,x),md=d&&actionMove(d,y);
+   if(x.kind==='switch'||y.kind==='switch'){
+    if(x.kind!==y.kind)return x.kind==='switch'?-1:1;
+    return speed(b,d)-speed(b,a)||a.id.localeCompare(d.id,'en');
+   }
    if(!ma||!md)return (ma?0:1)-(md?0:1);
    return order(b,a,ma,d,md,tie);
   });
   const a=pending.shift();if(a.kind!=='unavailable')execute(b,a,oracle,rollMode);
  }
- endTurn(b);return b;
+ endTurn(b);if(b.reserves){delete b.targetSlots;b.turn++;}return b;
 }
 export function actorSpeed(b,a){return speed(b,a);}
 export function actorPriority(b,a,m){return priority(b,a,m);}
@@ -347,7 +425,7 @@ export function actionThreat(b,action,oracle){
 export function boardValue(b,oracle){
  // Material in HP/occupancy units; next-turn pressure is a discounted
  // option-value estimate, not a full search or calibrated win probability.
- const material=side=>b.actors.filter(a=>a.side===side).reduce((s,a)=>s+a.hp/a.stats.HP+(a.hp>0?1:0),0);
+ const material=side=>[...b.actors,...(b.reserves??[])].filter(a=>a.side===side).reduce((s,a)=>s+a.hp/a.stats.HP+(a.hp>0?1:0),0);
  const pressure=side=>active(b,side).reduce((s,a)=>{
   let best=0;
   for(const action of actionCandidates(b,a,{turn:2})){

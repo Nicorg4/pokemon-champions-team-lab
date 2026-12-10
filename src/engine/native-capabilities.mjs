@@ -46,22 +46,24 @@ const ITEMS=new Set([...Object.keys(CHOICE_ITEMS),...Object.keys(TYPE_ITEMS),'li
  'blacksludge','rockyhelmet','expertbelt','muscleband','wiseglasses']);
 export function abilityCoverage(id){return id==null?'unknown':ABILITIES.has(id)?'partial':'unmodeled';}
 export function itemCoverage(id,megaStone=false){return id==null?'none':megaStone||ITEMS.has(id)?'partial':'unmodeled';}
-export function moveCapability(m){
+export function moveCapability(m,{reserveMode=false}={}){
  if(!m||typeof m.id!=='string')throw Error('Expected projected move');
+ if(reserveMode&&m.id==='partingshot')return {...m,kind:'parting',pivot:true,supported:true};
  const ctrl=CONTROL[m.id];
  if(ctrl)return {...m,...ctrl,supported:ctrl.kind!=='unsupported'};
  if(m.category==='Status')return {...m,kind:'unsupported',supported:false,reason:'status-effect-not-modeled'};
  const e=m.nativeEffect,special=SPECIAL[m.id];
+ const pivot=reserveMode&&e?.pivot&&['uturn','voltswitch','flipturn'].includes(m.id);
  if(!e)return {...m,kind:'unsupported',supported:false,reason:'missing-native-effect-metadata'};
  const allowedHooks=special?e.hooks.every(k=>['onDisableMove','onTry','onTryHit','onModifyPriority','onAfterHit','onHit'].includes(k)):e.hooks.length===0;
  if(!['Physical','Special'].includes(m.category)||!Number.isInteger(m.power)||m.power<=0||m.variablePower||m.fixedDamage||m.multihit||
     !['normal','adjacentFoe','any','allAdjacentFoes','allAdjacent'].includes(m.target)||
-    (!special&&m.damagePrefill?.eligible!==true)||!allowedHooks||e.unsupported||e.forceSwitch||e.selfdestruct||e.pivot||
+    (!special&&m.damagePrefill?.eligible!==true)||!allowedHooks||e.unsupported||e.forceSwitch||e.selfdestruct||(e.pivot&&!pivot)||
     !simpleBoosts(e.boosts)||!simpleBoosts(e.self?.boosts)||!simpleBoosts(e.selfBoost?.boosts)||e.self?.unsupported||e.selfBoost?.unsupported||
     e.status||e.volatile||e.heal||e.secondaries.some(s=>s.chance===100&&(s.unsupported||s.self?.unsupported||!simpleBoosts(s.boosts)||!simpleBoosts(s.self?.boosts)||
      (s.status&&!['brn','par','psn','tox'].includes(s.status))||(s.volatile&&s.volatile!=='flinch'))))
   return {...m,kind:'unsupported',supported:false,reason:e.pivot?'pivot-replacement-not-modeled':'special-damage-or-effect-not-modeled'};
- return {...m,kind:'damage',supported:true,...special,breaksProtect:!!(special?.breaksProtect||e.breaksProtect),selfBoosts:{...convert(e.self?.boosts),...convert(e.selfBoost?.boosts)},
+ return {...m,kind:'damage',supported:true,...(pivot?{pivot:true}:{}),...special,breaksProtect:!!(special?.breaksProtect||e.breaksProtect),selfBoosts:{...convert(e.self?.boosts),...convert(e.selfBoost?.boosts)},
   targetBoosts:convert(e.boosts),secondary:e.secondaries.filter(s=>s.chance===100).map(s=>({boosts:convert(s.boosts),selfBoosts:convert(s.self?.boosts),status:s.status,flinch:s.volatile==='flinch'})),
   randomSecondary:e.secondaries.some(s=>s.chance!==100),drain:e.drain,recoil:e.recoil,critical:e.willCrit};
 }
