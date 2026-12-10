@@ -5,6 +5,7 @@ import hashlib
 import json
 import time
 from pathlib import Path
+from decision_snapshot import capture_input, complete_record, verify_record
 
 ALLOWED = {'dfc25687e2f6c7a7206571da565bd594f74b2496efdac4a8e515f1a089455e0d', 'acf4e8d9fe65df6379781d433e89a3c2e2b824f7e54911fb6d4bfa1f39b4774e'}
 
@@ -74,7 +75,7 @@ REVEAL = r'''names=>{
 }'''
 
 
-def run(html, data, team, rivals, season, reveal=None, chromium='/usr/bin/chromium', modular=True):
+def run(html, data, team, rivals, season, reveal=None, chromium='/usr/bin/chromium', modular=True, generated_mechanics=False):
     from playwright.sync_api import sync_playwright
     raw = Path(html).read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
@@ -87,7 +88,15 @@ def run(html, data, team, rivals, season, reveal=None, chromium='/usr/bin/chromi
     if reveal is not None and (len(reveal) != 2 or any(not isinstance(n, str) or not n.strip() for n in reveal)):
         raise ValueError('Two nonempty revealed names required')
     sanitized = json.dumps(isolated_backup(data, team), ensure_ascii=False, allow_nan=False)
+    if generated_mechanics and not modular:
+        raise ValueError('Generated mechanics requires hybrid orchestration')
     source = load_modules() if modular else ''
+    mechanics = None
+    if generated_mechanics:
+        from runtime_mechanics import prepare, INSTALL
+        mechanics = prepare(raw)
+    provenance = {'referenceSha256': digest, 'coordinatorsSha256': hashlib.sha256(source.encode()).hexdigest(), 'mechanicsSha256': hashlib.sha256(mechanics['source'].encode()).hexdigest() if mechanics else None, 'runnerSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'snapshotSha256': hashlib.sha256((ROOT / 'scripts/decision_snapshot.py').read_bytes()).hexdigest(), 'adapterSha256': hashlib.sha256(INSTALL.encode()).hexdigest() if mechanics else None, 'modular': modular, 'generatedMechanics': generated_mechanics}
+
     errors, console, dialogs = [], [], []
     with sync_playwright() as w:
         browser = w.chromium.launch(executable_path=chromium, headless=True, args=['--no-sandbox', '--disable-dev-shm-usage'])
@@ -100,7 +109,11 @@ def run(html, data, team, rivals, season, reveal=None, chromium='/usr/bin/chromi
             page.set_content(raw.decode('utf-8'), wait_until='domcontentloaded', timeout=30000)
             page.wait_for_function("document.documentElement.dataset.teamLabReady==='true'", timeout=30000)
             page.evaluate("async raw=>{await importData(new File([raw],'isolated.json',{type:'application/json'}))}", sanitized)
+            if mechanics:
+                page.evaluate(INSTALL, mechanics)
             metadata = page.evaluate(SETUP, dict(team=team, rivals=rivals, season=season.strip(), modular=modular, source=source))
+            effective = page.evaluate("()=>({team:teams[state.team],weights:state.weights,advanced:state.advanced,algorithm:state.algorithm,rivals:state.rivals,season:rr25CurrentSeason(),speedSimulation:state.speedSimulation,historyCount:state.logs.length})")
+            captured = capture_input('preview', {'provenance': provenance, 'projectedBackup': json.loads(sanitized), 'effective': effective, 'metadata': metadata})
             start = time.monotonic()
             for _ in range(80):
                 if page.evaluate('()=>window.runtimeGenerator.next().done'):
@@ -109,10 +122,21 @@ def run(html, data, team, rivals, season, reveal=None, chromium='/usr/bin/chromi
                 raise RuntimeError('Incomplete generator')
             seconds = time.monotonic() - start
             preview = page.evaluate(PREVIEW)
-            live = page.evaluate(REVEAL, reveal) if reveal is not None else None
+            preview_record = complete_record(captured, preview)
+            live = None
+            reveal_record = None
+            if reveal is not None:
+                reveal_input = capture_input('reveal', {'requestedLead': reveal}, preview_record['sha256'])
+                live = page.evaluate(REVEAL, reveal)
+                reveal_record = complete_record(reveal_input, live)
+            if not verify_record(preview_record, preview) or (reveal_record and not verify_record(reveal_record, live, preview_record['sha256'])):
+                raise RuntimeError('Decision record integrity check failed')
+            counts = page.evaluate('()=>window.runtimeMechanicsCounts||null')
+            if generated_mechanics and (not counts or any(counts.get(k, 0) <= 0 for k in ('forward', 'risk', 'joint'))):
+                raise RuntimeError('Generated mechanics not exercised')
             if errors or console or dialogs:
                 raise RuntimeError('Unexpected page/console/dialog error: '+str((errors,console,dialogs)))
-            return {'referenceSha256': digest, 'mode': 'hybrid-browser-bridge' if modular else 'legacy-browser-bridge', 'scope': 'isolated-build-config-no-history; catalog identity, not legality or historical replay', 'metadata': metadata, 'analyzeSeconds': seconds, 'preview': preview, 'live': live}
+            return {'referenceSha256': digest, 'mode': 'hybrid-browser-bridge' if modular else 'legacy-browser-bridge', 'scope': 'isolated-build-config-no-history; catalog identity, not legality or historical replay', 'metadata': metadata, 'analyzeSeconds': seconds, 'preview': preview, 'live': live, 'generatedMechanics': counts, 'decisionRecords': {'preview': preview_record, 'reveal': reveal_record}}
         finally:
             context.close(); browser.close()
 
@@ -132,11 +156,11 @@ def main():
     p.add_argument('html', type=Path); p.add_argument('backup', type=Path)
     p.add_argument('--team', required=True); p.add_argument('--season', required=True)
     p.add_argument('--rivals', nargs=6, required=True); p.add_argument('--reveal', nargs=2)
-    p.add_argument('--legacy', action='store_true'); p.add_argument('--out', type=Path, required=True); p.add_argument('--chromium', default='/usr/bin/chromium')
+    p.add_argument('--legacy', action='store_true'); p.add_argument('--generated-mechanics', action='store_true'); p.add_argument('--out', type=Path, required=True); p.add_argument('--chromium', default='/usr/bin/chromium')
     a = p.parse_args()
     if 'private' not in a.out.resolve().parts or a.out.suffix != '.json' or a.out.exists():
         raise ValueError('Provide a new JSON output path under private/')
-    result = run(a.html, json.loads(a.backup.read_text(encoding='utf-8')), a.team, a.rivals, a.season, a.reveal, a.chromium, not a.legacy)
+    result = run(a.html, json.loads(a.backup.read_text(encoding='utf-8')), a.team, a.rivals, a.season, a.reveal, a.chromium, not a.legacy, a.generated_mechanics)
     write_private(a.out, result)
     print(json.dumps({'status': 'PASS', 'mode': result['mode'], 'rows': len(result['preview']['rows']), 'modes': result['preview']['modes'], 'forward': result['preview']['forward'], 'live': result['live'] is not None, 'seconds': round(result['analyzeSeconds'], 3)}, allow_nan=False), flush=True)
 
