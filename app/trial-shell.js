@@ -277,9 +277,9 @@ function initTrialShell(state){
  while(recommendation.firstChild)brief.append(recommendation.firstChild);
  const register=shellNode('div','trial-register-view');register.hidden=true;
  const registerStatus=shellNode('p','trial-register-journal-status',null,'muted');
- const feedbackStatus=$('native-feedback-status');
+ const feedbackStatus=brief.querySelector('#native-feedback-status');
  new MutationObserver(()=>{registerStatus.textContent=feedbackStatus.textContent;}).observe(feedbackStatus,{childList:true,characterData:true,subtree:true});
- register.append(shellNode('div','trial-register-context'),registerStatus,$('native-feedback-panel'));
+ register.append(shellNode('div','trial-register-context'),registerStatus,brief.querySelector('#native-feedback-panel'));
  const subnav=shellNode('nav','trial-battle-subviews',null,'trial-subnav');subnav.setAttribute('aria-label','Recommendation workspace');
  subnav.append(shellButton('trial-subview-briefing','Battle briefing',()=>trialSetBattleSubview('briefing')),shellButton('trial-subview-register','Quick T1 / Register',()=>trialSetBattleSubview('register')));
  recommendation.append(subnav,brief,register,shellButton('trial-back-preview','← Opponent preview',()=>showTrialStep(1)),
