@@ -15,6 +15,7 @@ from native_journal import NativeJournal,encode,now
 from native_drafts import DraftStore
 from data_workspace import DataWorkspace
 from local_app import Server
+from trial_version import TRIAL_VERSION
 
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=ROOT/'private'/'trial.json'
@@ -103,7 +104,7 @@ def main():
         print('Config creada. Ejecutá python scripts/trial.py');return
     c,catalog,path,raw,meta=load_trial(ROOT,a.config)
     if a.command=='check':
-        print(json.dumps({'status':'PASS','catalogSha256':catalog['sha256'],'backup':meta,'journalExists':path.is_file(),'officialLegality':'unknown','learningActive':False}))
+        print(json.dumps({'status':'PASS','trialVersion':TRIAL_VERSION,'catalogSha256':catalog['sha256'],'backup':meta,'journalExists':path.is_file(),'officialLegality':'unknown','learningActive':False}))
         return
     if os.name=='nt':raise RuntimeError('Native trial currently requires POSIX private file permissions; use Linux/macOS or WSL inside its Linux filesystem')
     if a.command=='export':
@@ -122,7 +123,7 @@ def main():
         if drafts:drafts.close()
         raise
     with server:
-        print('M23 experimental · datos locales · '+server.origin,flush=True)
+        print('Competitive Trial '+TRIAL_VERSION+' · M23 experimental · datos locales · '+server.origin,flush=True)
         if not getattr(a,'no_browser',False):
             try:webbrowser.open(server.origin)
             except Exception:pass

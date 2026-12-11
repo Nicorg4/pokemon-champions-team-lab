@@ -42,12 +42,13 @@ def main():
                         # Readiness is bounded by the CI job timeout; the
                         # subprocess emits one local URL before serving.
                         line=proc.stdout.readline().strip()
-                        assert line.startswith('M23 experimental'),line
+                        assert line.startswith('Competitive Trial 0.1.0-rc.1'),line
                         page=browser.new_page(accept_downloads=True)
                         page.on('pageerror',lambda e:errors.append(str(e)))
                         page.goto(line.split()[-1],wait_until='domcontentloaded',timeout=15000)
                         expect(page.locator('#status')).to_contain_text('Listo.')
                         assert page.evaluate('()=>window.nativeTrialReady===true')
+                        expect(page.locator('#product-version')).to_contain_text('0.1.0-rc.1')
                         assert page.locator('#native-engine-revision').input_value()=='native-decision-m23-v1'
                         assert page.locator('#native-workers').input_value()==('2' if page.evaluate('()=>navigator.hardwareConcurrency>=2') else '0')
                         if phase==1:

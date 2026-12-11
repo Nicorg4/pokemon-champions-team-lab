@@ -9,6 +9,7 @@ from product_data import history_page,history_detail,backup_export
 from native_catalog import load_catalog
 from native_legacy_bridge import legacy_team_choices,legacy_draft
 from native_journal import NativeJournal
+from trial_version import TRIAL_VERSION
 
 class DataWorkspace:
     def __init__(self,raw,catalog=None,journal=None,*,trial=False,drafts=None):
@@ -44,7 +45,7 @@ class DataWorkspace:
         finally:
             if self.drafts:self.drafts.close()
     def state(self):
-        return {'dataOnly':True,'nativeTrial':self.trial,'nativeDraftStore':self.drafts is not None,'nativeCatalog':self.native is not None,'nativeJournal':self.journal is not None,'backup':self.meta,'teams':[],'history':[],'current':None,'expired':False}
+        return {'dataOnly':True,'nativeTrial':self.trial,'trialVersion':TRIAL_VERSION if self.trial else None,'nativeDraftStore':self.drafts is not None,'nativeCatalog':self.native is not None,'nativeJournal':self.journal is not None,'backup':self.meta,'teams':[],'history':[],'current':None,'expired':False}
     def legacy_history(self,value):
         if self.data is None:raise ValueError('No backup loaded')
         return history_page(self.data,value)
