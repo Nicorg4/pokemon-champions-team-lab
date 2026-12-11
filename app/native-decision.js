@@ -182,11 +182,16 @@ nativeDecisionEl('analyze').onclick=()=>{
    if(m.kind==='live'){
     nativeLive=m.result;const root=nativeDecisionEl('live-result');root.replaceChildren(element('p','Reveal · '+m.result.reveal.map(s=>nativeAnalysis.rivals[s-1]).join(' + ')+' · '+(m.elapsedMs/1000).toFixed(2)+' s'));
     renderPlan(root,'T1 principal adaptado',m.result.read.best);renderPlan(root,'Alternativa adaptada',m.result.read.alternative);
-    if(m.result.comparison){const c=m.result.comparison;root.append(element('p','M23 · diferencia frente a M19 reevaluado '+number(c.delta)+' · cobertura '+(100*m.result.read.coverage).toFixed(1)+'%'));
-     if(c.holdout?.sampled){root.append(element('p','Respuestas omitidas: '+c.holdout.sampled+' · diferencia '+number(c.holdout.delta)+' · no usadas para elegir.'));
-      if(c.holdout.delta<0)root.append(element('p','Advertencia: el plan candidato fue menos robusto que M19 en respuestas omitidas. Revisá ambos planes; no es evidencia de una derrota real.'));}
+    if(m.result.comparison){const c=m.result.comparison;
+     root.append(element('p','M23 · diferencia frente a M19 reevaluado '+number(c.delta)+' · cobertura '+(100*m.result.read.coverage).toFixed(1)+'%'));
+     if(c.holdout?.sampled&&c.holdout.delta<0){const warning=element('p','Advertencia: el plan candidato fue menos robusto que M19 en respuestas omitidas. Revisá ambos planes; no es evidencia de una derrota real.');warning.className='native-risk-warning';root.append(warning);}
+     if(c.diagnostics?.accuracy?.preferredKey&&c.diagnostics.accuracy.preferredKey!==m.result.read.best?.key){const warning=element('p','Advertencia: la precisión base favorece la alternativa. Ranking all-hit sin modificar.');warning.className='native-risk-warning';root.append(warning);}
+     const audit=element('details');audit.append(element('summary','Comparación y respuestas no usadas para elegir'));
+     if(c.holdout?.sampled)audit.append(element('p','Respuestas omitidas: '+c.holdout.sampled+' · diferencia '+number(c.holdout.delta)+' · no usadas para elegir.'));
+     root.append(audit);
      if(c.diagnostics)renderUnifiedDiagnostics(root,c.diagnostics,m.result.read);}
-    for(const w of m.result.warnings??[])root.append(element('p',w));nativeBusy(false);
+    if(m.result.warnings?.length){const warnings=element('details');warnings.append(element('summary','Alcance y limitaciones del plan'));for(const w of m.result.warnings)warnings.append(element('p',w));root.append(warnings);}
+    nativeBusy(false);
    }
   };
   worker.onerror=e=>{if(worker!==nativeDecisionWorker)return;nativeDecisionEl('analysis-status').textContent='Error del worker: '+e.message;nativeBusy(false);};
@@ -226,6 +231,7 @@ function syncNativeControls(){
  nativeDecisionEl('next-match').disabled=nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('adapt').disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top||(nativeTrialEnabled&&nativeUnified()&&!nativeRecordedId);
  for(const e of nativeDecisionEl('live-inputs').querySelectorAll('select'))e.disabled=nativeRevealRecorded||nativeDecisionBusy||nativeSaving;
+ if(nativeTrialEnabled&&nativeUnified()&&!nativeRecordedId)for(const id of ['reveal-1','reveal-2'])nativeDecisionEl(id).disabled=true;
  nativeDecisionEl('cancel').disabled=!nativeDecisionBusy;
  nativeDecisionEl('reserve-panel').hidden=nativeUnified()||!nativeLive?.read?.best;
  nativeDecisionEl('compare-reserves').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best;
@@ -242,6 +248,7 @@ function syncNativeControls(){
  nativeDecisionEl('refine-lead').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted||!nativeQuartetComparison?.top;
  nativeDecisionEl('use-refined').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted||!nativeRefined?.top;
  nativeDecisionEl('export-refined').disabled=nativeSaving||nativeDecisionBusy||!nativeRefined;
+ if(typeof syncTrialReveal==='function')syncTrialReveal();
 }
 function initNativeJournalUI(){
  nativeDecisionEl('journal-history').hidden=false;

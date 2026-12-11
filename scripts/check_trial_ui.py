@@ -116,6 +116,7 @@ def main():
                             expect(page.locator('#trial-stage-0')).to_be_hidden()
                             expect(page.locator('#trial-stage-1')).to_be_hidden()
                             expect(page.locator('#native-adapt')).to_be_disabled()
+                            expect(page.locator('#trial-reveal-1')).to_be_disabled()
                             page.click('#trial-nav-damage')
                             page.click('#trial-nav-battle')
                             expect(page.locator('#trial-stage-2')).to_be_visible()
@@ -127,7 +128,18 @@ def main():
                             expect(page.locator('#trial-bring-cards > article')).to_have_count(4)
                             page.click('#native-save-preview')
                             expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
-                            page.select_option('#native-reveal-1','1');page.select_option('#native-reveal-2','2')
+                            page.click('#trial-reveal-1');page.click('#trial-reveal-2')
+                            expect(page.locator('#trial-reveal-1')).to_have_attribute('aria-pressed','true')
+                            expect(page.locator('#trial-reveal-count')).to_contain_text('2/2')
+                            page.click('#trial-reveal-3')
+                            assert page.locator('#native-reveal-1').input_value()=='1'
+                            assert page.locator('#native-reveal-2').input_value()=='2'
+                            page.click('#trial-reveal-1');page.click('#trial-reveal-1')
+                            assert page.locator('#native-reveal-1').input_value()=='2'
+                            assert page.locator('#native-reveal-2').input_value()=='1'
+                            page.click('#trial-reveal-2');page.click('#trial-reveal-2')
+                            assert page.locator('#native-reveal-1').input_value()=='1'
+                            assert page.locator('#native-reveal-2').input_value()=='2'
                             page.click('#native-adapt')
                             expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
                             shot(page,'08-live')

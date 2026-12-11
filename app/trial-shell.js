@@ -40,6 +40,8 @@ function trialAnalysisInvalidated(){
  if(!trialShell)return;
  if(trialShell.step===2)trialShell.step=1;
  $('trial-bring-cards')?.replaceChildren();
+ $('trial-reveal-cards')?.replaceChildren();
+ if($('trial-reveal-panel'))$('trial-reveal-panel').hidden=true;
  syncTrialSteps();
 }
 function refreshTrialCards(){
@@ -102,6 +104,18 @@ function initTrialShell(state){
  const resultMirror=shellNode('p','trial-recommendation-status',null,'muted');recommendation.prepend(resultMirror);
  new MutationObserver(()=>{resultMirror.textContent=resultStatus.textContent;}).observe(resultStatus,{childList:true,characterData:true,subtree:true});
  steps[0].append(own);steps[1].append(rival);steps[2].append(recommendation);
+ // Keep detailed selection and evidence available, but outside the
+ // immediate tactical reading path.
+ for(const [id,label] of [['native-selection','Decision details · coverage and control'],['native-prior-evidence','Prior evidence · exact build'],['native-live-evidence','Prior evidence · exact plans']]){
+  const node=$(id),details=shellNode('details','trial-detail-'+id);
+  details.append(element('summary',label));node.replaceWith(details);details.append(node);
+ }
+ const liveInputs=$('native-live-inputs');
+ const revealPanel=shellNode('div','trial-reveal-panel',null,'trial-reveal-panel');
+ revealPanel.hidden=true;revealPanel.append(element('h3','Select the revealed rival lead'),shellNode('p','trial-reveal-count',null,'muted'),shellNode('div','trial-reveal-cards',null,'trial-reveal-cards'));
+ liveInputs.before(revealPanel);
+ const manual=shellNode('details','trial-manual-reveal');manual.append(element('summary','Manual rival lead selection'),$('native-reveal-1').closest('label'),$('native-reveal-2').closest('label'));liveInputs.append(manual);
+
  own.querySelector('h2').textContent='1. Choose your team';
  rival.querySelector('h2').textContent='2. Opponent preview';
  const heading=shellNode('div','trial-team-heading',null,'trial-team-heading');
@@ -284,6 +298,7 @@ function renderTrialRecommendation(p){
   if(p.top.mega===slot)card.append(shellNode('span',null,'Mega inicial','trial-mega'));
   root.append(card);
  }
+ renderTrialReveal(p);
 }
 
 function restoreTrialEditor(commit){
@@ -319,4 +334,41 @@ function installTrialSearch(select,index){
  search.oninput=render;
  search.onkeydown=e=>{if(e.key==='Escape'){search.value='';render();}if(e.key==='Enter'){e.preventDefault();const rows=matches();if(rows.length===1)choose(rows[0]);}};
  select.addEventListener('change',()=>{search.value='';results.hidden=true;});
+}
+
+function renderTrialReveal(p){
+ const root=$('trial-reveal-cards'),panel=$('trial-reveal-panel');
+ root.replaceChildren();panel.hidden=!p?.top;if(!p?.top)return;
+ for(const [i,name] of p.rivals.entries()){
+  const slot=i+1,button=shellButton('trial-reveal-'+slot,'',()=>chooseTrialReveal(slot),'secondary trial-reveal-card');
+  button.append(element('strong',name));
+  const types=shellNode('span',null,null,'trial-rival-type');
+  for(const t of nativeKnowledge.getOptions(name)?.species.types??[]){
+   const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();types.append(badge);
+  }
+  button.append(types);root.append(button);
+ }
+ syncTrialReveal();
+}
+function chooseTrialReveal(slot){
+ const a=$('native-reveal-1'),b=$('native-reveal-2');
+ if(a.disabled||b.disabled)return;
+ const picked=[Number(a.value),Number(b.value)].filter(Boolean);
+ const index=picked.indexOf(slot);
+ if(index>=0)picked.splice(index,1);
+ else if(picked.length<2)picked.push(slot);
+ else{$('trial-reveal-count').textContent='Dos rivales elegidos. Quitá uno para seleccionar otro.';return;}
+ a.value=String(picked[0]??'');b.value=String(picked[1]??'');
+ a.dispatchEvent(new Event('change',{bubbles:true}));
+}
+function syncTrialReveal(){
+ if(!trialShell||!$('trial-reveal-cards'))return;
+ const a=$('native-reveal-1'),b=$('native-reveal-2'),picked=[Number(a.value),Number(b.value)].filter(Boolean);
+ const count=$('trial-reveal-count');
+ if(nativeTrialEnabled&&nativeUnified()&&!nativeRecordedId)count.textContent='Guardá el preview original para habilitar el reveal.';
+ else count.textContent=picked.length+'/2 elegidos'+(nativeRevealRecorded?' · selección registrada':' · seleccioná los dos rivales reales');
+ for(let i=1;i<=6;i++){
+  const button=$('trial-reveal-'+i);if(!button)continue;
+  button.disabled=a.disabled||b.disabled;button.setAttribute('aria-pressed',String(picked.includes(i)));
+ }
 }
