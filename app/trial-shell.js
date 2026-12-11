@@ -68,7 +68,7 @@ function refreshTrialCards(){
  $('trial-build-check').textContent=valid+'/6 builds con datos básicos · no certifica legalidad';
 }
 function openTrialEditor(i){
- const s=trialShell;if(!s||s.dialog.open)return;
+ const s=trialShell;if(!s||s.dialog.open||nativeDecisionBusy||nativeSaving)return;
  const panel=$('native-members').children[i];if(!panel)return;
  s.edited=panel;s.dialogBody.append(panel);panel.open=true;
  $('trial-editor-title').textContent='Edit · '+(nativeSlots[i].name.value||'Slot '+(i+1));
@@ -122,7 +122,7 @@ function initTrialShell(state){
  });
  // Import/save/clone retain their existing validation. Technical audit
  // and matchup setup stay accessible without taking over the main view.
- const technical=shellNode('details','trial-team-tools');technical.append(element('summary','Build check · cobertura y herramientas'),$('native-audit'),$('native-profile'),$('native-profile-result'),own.querySelector('details'));
+ const technical=shellNode('details','trial-team-tools');technical.append(element('summary','Build check · cobertura y herramientas'),$('native-audit'),$('native-profile'),$('native-profile-result'),own.querySelector(':scope > details'));
  own.insertBefore(technical,$('native-result'));
  const next=shellButton('trial-continue','Continue to opponent →',()=>showTrialStep(1),'trial-primary');
  own.append(next);

@@ -60,6 +60,8 @@ def main():
                             page.locator('#trial-team-library [data-source=legacy]').click()
                             expect(page.locator('#native-result')).to_contain_text('Copia de builds')
                             expect(page.locator('#trial-roster .trial-mon')).to_have_count(6)
+                            expect(page.locator('#native-members > details')).to_have_count(6)
+                            assert page.evaluate("()=>Array.from(document.querySelectorAll('[id]')).every(n=>document.querySelectorAll('#'+CSS.escape(n.id)).length===1)")
                             shot(page,'01-your-team')
                             expect(page.locator('#trial-stage-1')).to_be_hidden()
                             expect(page.locator('#damage-tool')).to_be_hidden()
@@ -69,6 +71,11 @@ def main():
                             assert page.locator('#native-0-name').input_value()==fixture['draft']['members'][0]['name']
                             page.click('#trial-editor-close')
                             expect(page.locator('#trial-editor')).to_be_hidden()
+                            expect(page.locator('#native-members > details')).to_have_count(6)
+                            page.click('#trial-edit-5')
+                            expect(page.locator('#trial-editor')).to_be_visible()
+                            assert page.locator('#native-5-name').input_value()==fixture['draft']['members'][5]['name']
+                            page.click('#trial-editor-close')
                             expect(page.locator('#native-members > details')).to_have_count(6)
                             page.click('#trial-nav-damage')
                             expect(page.locator('#damage-tool')).to_be_visible()
