@@ -115,6 +115,9 @@ test('prior evidence prioritizes repeated exact observations, never other-season
  assert.throws(()=>mixedThreatHypotheses(k,names,[3,4],defenders,{prior:{...prior,cutoff:'later'},priorContext:context}),/locked preview/);
  const supplied=mixedThreatHypotheses(k,names,[3,4],defenders,{prior,priorContext:context,rivalDraft:draft});
  assert.equal(supplied.added.length,0);assert.equal(supplied.prior.used,false);
+ const empty={...prior,rows:prior.rows.map(r=>({...r,sameSeason:{...r.sameSeason,moves:{labels:[]}}}))};
+ const without=mixedThreatHypotheses(k,names,[3,4],defenders,{prior:empty,priorContext:context});
+ assert.deepEqual(without.added,base.added);assert.equal(without.prior.used,false);
 });
 
 test('preview challenger compares common 15 pair universes and never selects on withheld variants',()=>{

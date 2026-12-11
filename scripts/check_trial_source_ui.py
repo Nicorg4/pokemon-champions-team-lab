@@ -133,19 +133,31 @@ def main():
                         layout(page,'04-real-catalog-recommendation',['#trial-bring-cards','#trial-option-0','#native-read-picker'])
                         page.click('#native-save-preview')
                         expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
+                        page.locator('#native-preview-challenge-panel > summary').click()
+                        started=time.perf_counter();page.click('#native-preview-challenge')
+                        expect(page.locator('#native-preview-challenge-result')).to_contain_text('Comparación pre-reveal',timeout=90000)
+                        challenge_ms=round((time.perf_counter()-started)*1000)
+                        with page.expect_download() as ev:page.click('#native-preview-challenge-export')
+                        preview_challenge=json.loads(Path(ev.value.path()).read_text())
+                        report_challenge=preview_challenge['diagnostic']
+                        assert report_challenge['automaticPromotion'] is False and len(report_challenge['partition'])==15
+                        assert report_challenge['selectionUsedHoldout'] is False
+                        page.locator('#native-preview-challenge-panel > summary').click()
                         page.click('#trial-reveal-1');page.click('#trial-reveal-2')
+                        expect(page.locator('#native-preview-challenge')).to_be_disabled()
                         expect(page.locator('#trial-reveal-count')).to_contain_text('2/2')
                         t=time.perf_counter();page.click('#native-adapt')
                         expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
+                        live_ms=round((time.perf_counter()-t)*1000)
                         expect(page.locator('#native-threat-coverage')).to_contain_text('Cobertura de amenazas')
                         page.locator('#native-threat-audit-panel > summary').click()
-                        page.click('#native-threat-shadow')
+                        started=time.perf_counter();page.click('#native-threat-shadow')
                         expect(page.locator('#native-threat-shadow-result')).to_contain_text('Candidato experimental',timeout=90000)
+                        shadow_ms=round((time.perf_counter()-started)*1000)
                         with page.expect_download() as ev:page.click('#native-threat-shadow-export')
                         shadow_ui=json.loads(Path(ev.value.path()).read_text())
                         assert shadow_ui['diagnostic']['automaticPromotion'] is False and shadow_ui['diagnostic']['variantMode']=='mixed' and shadow_ui['diagnostic']['status']=='conditional-comparison'
                         page.locator('#native-threat-audit-panel > summary').click()
-                        live_ms=round((time.perf_counter()-t)*1000)
                         shot(page,'05-real-catalog-live')
                         page.click('#native-save-reveal')
                         expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
@@ -214,6 +226,7 @@ def main():
     events=record['events'];pre=events['preview'];live=events['reveal'];fb=events['feedback']
     assert pre['body']['input']['rivalDraft'] is None and pre['body']['input']['rivals']==rivals
     assert pre['body']['preview']['revision']==live['body']['revision']=='native-decision-m23-v1'
+    assert preview_challenge['preview']==pre['body']['preview']
     assert pre['body']['input']['execution']['workers']==2
     assert live['body']['reveal']==[1,2] and live['body']['read']['best'] and live['body']['read']['alternative']
     assert pre['availableAt']<live['availableAt']<fb['availableAt']
@@ -232,8 +245,9 @@ def main():
         assert threat['status']=='PASS' and threat['rankingActive'] is False
         print(json.dumps(threat))
     assert not failures,failures
+    print(json.dumps({'status':'PASS','scope':report_challenge['scope'],'selectedRank':report_challenge['selectedRank'],'comparison':report_challenge['status'],'verdict':report_challenge.get('verdict'),'searchBranches':report_challenge['searchBranches'],'rows':[{k:x[k] for k in ('rank','bring','lead','mega','complete','worst','meanPairWorst')} for x in report_challenge['rows']],'held':{k:v for k,v in (report_challenge.get('held') or {}).items() if k!='rows'},'rankingActive':False,'automaticPromotion':False}))
     print(json.dumps({'status':'PASS','actualCatalog':True,'sourceOnlyPackage':True,'responsiveRealCatalog':True,'legacyAnalytics':True,'registerRestart':True,'unknownRivalDraft':True,
-      'trialVersion':report['trialVersion'],'catalogSha256':sha,'ownMegaCandidates':2,'previewMs':preview_ms,'liveMs':live_ms,
+      'trialVersion':report['trialVersion'],'catalogSha256':sha,'ownMegaCandidates':2,'previewMs':preview_ms,'liveMs':live_ms,'previewChallengeMs':challenge_ms,'shadowMs':shadow_ms,
       'previewBranches':pre['body']['preview']['metrics']['branches'],'coverage':pre['body']['preview']['top']['coverage'],
       'liveCoverage':live['body']['read']['coverage'],'replay':True,'realRestart':True,'feedback':True,'sourceBytesPreserved':True,
       'pageConsoleHttpErrors':len(failures),'officialLegality':'unknown','actualAegisVerified':False,'historicalReplayVerified':False}))

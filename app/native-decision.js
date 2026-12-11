@@ -3,7 +3,7 @@
  // reveal is a separate, explicitly locked request.
 let nativeDecisionWorker=null,nativeDecisionSerial=0,nativeAnalysis=null,nativeLive=null,nativeRivalDraft=null,nativeDecisionReady=false,nativeDecisionBusy=false,nativeDecisionInput=null;
 let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null,nativeChallenge=null,nativeRefined=null,nativeThreatAudit=null,nativeThreatShadow=null;
-let nativePriorOpponent=null,nativePriorReceipt=null,nativePreviewChallenge=null;
+let nativePriorOpponent=null,nativePriorReceipt=null,nativePreviewChallenge=null,nativePreviewChallengeClosed=false;
 let nativeJournalEnabled=false,nativeTrialEnabled=false,nativeRecordedId=null,nativeRevealStarted=false,nativeRevealRecorded=false,nativeFeedbackRecorded=false,nativeSaving=false;
 const nativeDecisionEl=id=>$('native-'+id);
 const nativeUnified=()=>nativeDecisionInput?.engineRevision==='native-decision-m23-v1';
@@ -21,6 +21,7 @@ function initNativeDecisionUI({journal=false,trial=false}={}){
  nativeDecisionEl('own-lead-2').onchange=updateNativeMega;
  live.addEventListener('change',()=>{
   if(nativeRevealRecorded)return;
+  if(['reveal-1','reveal-2'].some(id=>Number(nativeDecisionEl(id).value)))nativePreviewChallengeClosed=true;
   nativeLive=null;clearNativeReserveResult();
   nativeDecisionEl('live-result').textContent='Selección o reveal modificado. Volvé a adaptar antes de registrar.';
   syncNativeControls();
@@ -37,7 +38,7 @@ function invalidateNativeDecision(){
  const had=nativeAnalysis||nativeDecisionWorker;
  if(nativeDecisionWorker)nativeDecisionWorker.terminate();
  nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeQuartetComparison=null;clearNativeRefinement();nativeDecisionEl('quartet-result').replaceChildren();nativeDecisionInput=null;nativeDecisionSerial++;
- nativeRecordedId=null;nativePriorOpponent=null;nativePriorReceipt=null;nativePreviewChallenge=null;nativeDecisionEl('preview-challenge-result').replaceChildren();nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
+ nativeRecordedId=null;nativePriorOpponent=null;nativePriorReceipt=null;nativePreviewChallenge=null;nativePreviewChallengeClosed=false;nativeDecisionEl('preview-challenge-result').replaceChildren();nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
  if(typeof registerUnmount==='function')registerUnmount($('native-register-live'));
  if(typeof registerUnbindFeedback==='function')registerUnbindFeedback($('native-feedback-panel'));
  if(nativeJournalEnabled){for(const id of ['selection','lead','turn','plan','adherence','result'])nativeDecisionEl('feedback-'+id).value='unknown';nativeDecisionEl('feedback-notes').value='';}
@@ -313,7 +314,7 @@ function syncNativeControls(){
  nativeDecisionEl('threat-shadow').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best?.plan;
  nativeDecisionEl('threat-mode').disabled=nativeSaving||nativeDecisionBusy;
  nativeDecisionEl('preview-challenge-panel').hidden=!nativeUnified()||!nativeAnalysis?.top;
- nativeDecisionEl('preview-challenge').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted||!nativeAnalysis?.top||nativeAnalysis.ranking.length<2;
+ nativeDecisionEl('preview-challenge').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted||nativePreviewChallengeClosed||!nativeAnalysis?.top||nativeAnalysis.ranking.length<2;
  nativeDecisionEl('preview-challenge-export').disabled=nativeSaving||nativeDecisionBusy||!nativePreviewChallenge;
  nativeDecisionEl('threat-shadow-export').disabled=nativeSaving||nativeDecisionBusy||!nativeThreatShadow;
  nativeDecisionEl('refine-panel').hidden=!nativeQuartetComparison?.top;
@@ -525,7 +526,7 @@ function renderPreviewChallenge(r,ms){
  root.append(element('small','La selección experimental no usa el lead real ni las familias reservadas. M23 permanece activo.'));
 }
 nativeDecisionEl('preview-challenge').onclick=()=>{
- if(!nativeUnified()||!nativeDecisionWorker||nativeRevealStarted||nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top)return;
+ if(!nativeUnified()||!nativeDecisionWorker||nativeRevealStarted||nativePreviewChallengeClosed||nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top)return;
  nativePreviewChallenge=null;nativeBusy(true);nativeDecisionEl('preview-challenge-result').textContent='Comparando finalistas…';
  nativeDecisionWorker.postMessage({kind:'preview-challenge',requestId:++nativeDecisionSerial,payload:{prior:nativePriorOpponent,priorReceipt:nativePriorReceipt}});
 };

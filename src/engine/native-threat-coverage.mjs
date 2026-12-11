@@ -193,7 +193,7 @@ export function mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDra
  // Interleave factor classes and both slots. One independent change from
  // a named baseline; no cross product, no invented joint usage set.
  // Rotate axes across slots so a tight budget is not consumed by slot 1.
- const ordered=(admitted?evidenceAxes:mixedAxes).flatMap((axis,i)=>{const lane=pools.filter(p=>p.axis===axis);return i%2?lane.reverse():lane;});
+ const ordered=[...pools.filter(p=>p.axis==='observed'),...mixedAxes.flatMap((axis,i)=>{const lane=pools.filter(p=>p.axis===axis);return i%2?lane.reverse():lane;})];
  const addedFactors=new Set();
  const factorKey=c=>(c.move?'move':c.ability?'ability':'item')+':'+c.key;
  let progress=true;

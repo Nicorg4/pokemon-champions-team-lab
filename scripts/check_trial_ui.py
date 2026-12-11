@@ -219,6 +219,10 @@ def main():
                             with page.expect_download() as ev:page.click('#native-export-analysis')
                             resumed=json.loads(Path(ev.value.path()).read_text())
                             assert resumed['preview']==original_preview['preview'] and resumed['input']==original_preview['input']
+                            page.click('#trial-reveal-1')
+                            expect(page.locator('#native-preview-challenge')).to_be_disabled()
+                            page.click('#trial-reveal-1')
+                            expect(page.locator('#native-preview-challenge')).to_be_disabled()
                             page.click('#trial-reveal-1');page.click('#trial-reveal-2')
                             expect(page.locator('#trial-reveal-1')).to_have_attribute('aria-pressed','true')
                             expect(page.locator('#trial-reveal-count')).to_contain_text('2/2')
