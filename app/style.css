@@ -254,3 +254,16 @@
 .register-timeline-actors{align-items:start}
 .register-timeline-actors .register-actor{padding:7px}
 @media(max-width:600px){.trial-register-plans{grid-template-columns:1fr}.register-actor-art{width:30px;height:30px}}
+
+/* M30.8 desktop Quick T1 density: preserve all fields and the viewport gate. */
+@media(min-width:1101px){
+ #trial-register-view .register-selection p{margin:2px 0;font-size:.78rem}
+ #trial-register-view .register-selection{padding:5px;margin:3px 0}
+ #trial-register-view .register-turn-bar{margin:4px 0}
+ #trial-register-view .register-timeline-actors .register-actor label{margin:3px 0}
+ #trial-register-view .register-timeline-actors .register-actor select{padding:5px 7px}
+ #trial-register-view .register-timeline-actors .register-actor details{margin:4px 0}
+ #trial-register-view .register-timeline-actors .register-actor{padding:5px}
+ #trial-register-view .native-register>p{margin:3px 0}
+ #trial-register-view .trial-register-plan{padding:6px}
+}
