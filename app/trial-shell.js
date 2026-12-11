@@ -50,17 +50,42 @@ function trialSprite(name,cls='trial-art'){
  const info=nativeKnowledge.getOptions(name);
  const node=shellNode('span',null,null,cls);
  node.classList.add('trial-sprite');node.setAttribute('aria-hidden','true');
- if(info?.species.id)node.dataset.sprite=info.species.id;
+ if(info?.species.id){node.dataset.sprite=info.species.id;node.dataset.spriteUrls=JSON.stringify(trialSpriteUrls(info.species));}
  const fallback=shellNode('span',null,info?.species.num>0?'#'+String(info.species.num).padStart(3,'0'):'—','trial-sprite-fallback');node.append(fallback);
  attachTrialSprite(node);return node;
 }
 function attachTrialSprite(node){
- const id=node.dataset.sprite;
- if(!id||!trialShell?.spriteIds.has(id)||node.querySelector('img')||node.dataset.failed)return;
- const image=element('img');image.alt='';image.decoding='async';image.loading='lazy';
- image.onload=()=>{node.classList.add('has-sprite');};
- image.onerror=()=>{node.dataset.failed='1';node.classList.remove('has-sprite');image.remove();};
- node.append(image);image.src='/trial-sprite/'+encodeURIComponent(id)+'.png';
+ const id=node.dataset.sprite,s=trialShell;
+ if(!id||!s?.spriteManifestReady||node.querySelector('img')||node.dataset.failed)return;
+ const urls=[];
+ if(s.spriteIds.has(id))urls.push('/trial-sprite/'+encodeURIComponent(id)+'.png');
+ if(s.remoteSprites)urls.push(...JSON.parse(node.dataset.spriteUrls||'[]'));
+ if(!urls.length)return;
+ const image=element('img');image.alt='';image.decoding='async';image.loading='lazy';image.referrerPolicy='no-referrer';
+ image.onload=()=>{if(node.contains(image))node.classList.add('has-sprite');};
+ function next(){
+  if(!node.contains(image))return;
+  node.classList.remove('has-sprite');
+  const url=urls.shift();
+  if(url){image.src=url;return;}
+  node.dataset.failed='1';image.remove();
+ }
+ image.onerror=next;node.append(image);next();
+}
+function trialRemoteSpritePreference(){
+ try{return localStorage.getItem('team-lab-remote-sprites')!=='off';}catch{return true;}
+}
+function setTrialRemoteSprites(enabled){
+ const s=trialShell;if(!s)return;s.remoteSprites=enabled;
+ try{localStorage.setItem('team-lab-remote-sprites',enabled?'on':'off');}catch{}
+ for(const node of document.querySelectorAll('[data-sprite]')){
+  node.querySelector('img')?.remove();delete node.dataset.failed;node.classList.remove('has-sprite');attachTrialSprite(node);
+ }
+ updateTrialSpriteStatus();
+}
+function updateTrialSpriteStatus(){
+ const s=trialShell;if(!s)return;
+ $('trial-sprite-status').textContent=s.spriteIds.size+' PNGs locales · '+(s.remoteSprites?'Showdown + excepciones I5b activados':'solo imágenes locales')+(s.spriteManifestReady?'':' · consultando archivos locales…');
 }
 function refreshTrialCards(){
  if(!trialShell||!nativeKnowledge||nativeSlots.length!==6)return;
@@ -76,7 +101,8 @@ function refreshTrialCards(){
   const layout=shellNode('div',null,null,'trial-mon-layout'),rail=shellNode('div',null,null,'trial-mon-identity'),copy=shellNode('div',null,null,'trial-mon-copy');
   rail.setAttribute('aria-hidden','true');
   if(info?.species.types[0])rail.dataset.type=info.species.types[0].toLowerCase();
-  rail.append(element('small','SLOT '+String(i+1).padStart(2,'0')),trialSprite(m.name,'trial-roster-art'),element('span',info?.species.types.join(' / ')||'Sin especie'));
+  const megaArt=info?.megas.some(x=>x.form.name===m.megaForm&&x.item.name===m.item)?m.megaForm:m.name;
+  rail.append(element('small','SLOT '+String(i+1).padStart(2,'0')),trialSprite(megaArt,'trial-roster-art'),element('span',info?.species.types.join(' / ')||'Sin especie'));
   layout.append(rail,copy);card.append(layout);copy.append(head);
   const fields=shellNode('div',null,null,'trial-mon-meta');
   const value=(label,value)=>{const p=shellNode('div',null,null,'trial-field');p.append(element('small',label),element('strong',value||'—'));return p;};
@@ -202,7 +228,7 @@ function initTrialShell(state){
  const oldClear=$('native-rival-clear').onclick;$('native-rival-clear').onclick=()=>{oldClear();refreshTrialRivalCards();};
  rivalFields.addEventListener('change',refreshTrialRivalCards);
  for(let i=0;i<6;i++)installTrialSearch($('native-rival-'+i),i);
- const oldPaste=$('native-apply-preview').onclick;$('native-apply-preview').onclick=()=>{oldPaste();refreshTrialRivalCards();if($('native-paste-status').textContent==='Seis rivales cargados')$('native-apply-preview').closest('details').open=false;};
+ const oldPaste=$('native-apply-preview').onclick;$('native-apply-preview').onclick=()=>{oldPaste();refreshTrialRivalCards();if($('native-paste-status').textContent==='Seis rivales cargados.')$('native-apply-preview').closest('details').open=false;};
  const oldDraft=$('native-rival-draft').onchange;$('native-rival-draft').onchange=async()=>{await oldDraft();refreshTrialRivalCards();};
  const oldNext=$('native-next-match').onclick;$('native-next-match').onclick=()=>{oldNext();refreshTrialRivalCards();};
  const rivalFooter=shellNode('div','trial-opponent-footer',null,'trial-stage-footer');
@@ -225,11 +251,14 @@ function initTrialShell(state){
  for(const id of ['native-season','native-regulation','native-engine-revision','native-workers']){
   const control=$(id);settings.append(control.closest('label'));
  }
- settings.append($('native-engine-description'),$('native-provenance'),document.querySelector('.notice'),element('p','Learning permanece inactivo. Cambiar configuración invalida el análisis actual.'),element('h3','Imágenes locales (opcional)'),element('p','Colocá PNGs autorizados en private/sprites con el ID exacto de la especie y reiniciá Trial. No se descargan imágenes de internet.'),shellNode('p','trial-sprite-status','Consultando imágenes locales…','muted'));
+ settings.append($('native-engine-description'),$('native-provenance'),document.querySelector('.notice'),element('p','Learning permanece inactivo. Cambiar configuración invalida el análisis actual.'),element('h3','Sprites · estilo I5b'),element('p','Primero PNGs locales en private/sprites. Si faltan, se solicitan imágenes a Pokémon Showdown y las excepciones de I5b (GameWith y PokeAPI/GitHub). Esas fuentes reciben tu IP y el nombre/ID de la imagen, no el backup ni datos de builds; no se envía referrer.'),shellNode('p','trial-sprite-status','Consultando imágenes…','muted'));
+ const spriteLabel=element('label','Cargar sprites desde internet'),spriteToggle=shellNode('input','trial-remote-sprites');
+ spriteToggle.type='checkbox';spriteToggle.checked=trialRemoteSpritePreference();spriteToggle.onchange=()=>setTrialRemoteSprites(spriteToggle.checked);
+ spriteLabel.prepend(spriteToggle);spriteLabel.classList.add('trial-sprite-toggle');settings.append(spriteLabel);
  views.settings.append(settings,$('data-export'));
  views.damage.append($('damage-tool'),$('speed-tool'));
  main.append(main.querySelector('footer'));
- trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),cleanSource:null,spriteIds:new Set()};
+ trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),cleanSource:null,spriteIds:new Set(),spriteManifestReady:false,remoteSprites:spriteToggle.checked};
  $('native-members').addEventListener('change',refreshTrialCards);
  $('native-name').addEventListener('input',()=>setTrialSource(null,null));
  // The modal owns a temporary edit until Save changes. No battle input
@@ -243,7 +272,9 @@ function initTrialShell(state){
  refreshTrialCards();refreshTrialRivalCards();refreshTrialLibrary();showTrialView('battle');
  new MutationObserver(refreshTrialLibrary).observe($('native-saved-choice'),{childList:true});
  api('trial/teams').then(rows=>{trialShell.teamOverview=rows;refreshTrialLibrary();}).catch(e=>{$('trial-build-check').textContent+=' · historial de equipos no disponible';});
- api('trial/sprites').then(ids=>{trialShell.spriteIds=new Set(ids);for(const n of document.querySelectorAll('[data-sprite]'))attachTrialSprite(n);$('trial-sprite-status').textContent=ids.length+' imágenes locales disponibles; archivos no incluidos en el paquete.';}).catch(()=>{$('trial-sprite-status').textContent='Sin imágenes locales disponibles.';});
+ api('trial/sprites').then(ids=>{trialShell.spriteIds=new Set(ids);}).catch(()=>{}).finally(()=>{
+  trialShell.spriteManifestReady=true;for(const n of document.querySelectorAll('[data-sprite]'))attachTrialSprite(n);updateTrialSpriteStatus();
+ });
 }
 const trialLabels={preview:'Preview',reveal:'Reveal sin feedback',feedback:'Feedback registrado',win:'Victoria',loss:'Derrota',unknown:'Sin evaluar',pending:'Sin feedback',yes:'Sí',partial:'Parcial',no:'No',primary:'Principal',alternative:'Alternativa',own:'Propio'};
 function initTrialHistoryFilters(view){
@@ -505,7 +536,7 @@ function renderTrialRecommendation(p){
  for(const slot of [...p.top.lead,...p.top.bring.filter(s=>!p.top.lead.includes(s))]){
   const m=p.roster.find(x=>x.slot===slot),card=shellNode('article',null,null,'trial-mon');
   card.dataset.position=p.top.lead.includes(slot)?'lead':'back';
-  card.append(element('small',card.dataset.position==='lead'?'LEAD':'BACK'),trialSprite(m?.name||'','trial-bring-art'),element('h3',m?.name??String(slot)));
+  card.append(element('small',card.dataset.position==='lead'?'LEAD':'BACK'),trialSprite((p.top.mega===slot&&m?.mega)||m?.name||'','trial-bring-art'),element('h3',m?.name??String(slot)));
   const types=shellNode('div',null,null,'trial-rival-type');
   for(const t of nativeKnowledge.getOptions(m?.name||'')?.species.types??[]){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();types.append(badge);}
   card.append(types);
@@ -526,7 +557,12 @@ function renderTrialAlternatives(p){
   button.dataset.row=String(i);
   const names=slots=>slots.map(s=>p.roster.find(m=>m.slot===s)?.name??String(s)).join(' + ');
   button.append(element('strong',i===0?'#1 · Principal':'#'+(i+1)+' · Alternativa'),element('span','Lead · '+names(row.lead)),element('small','Back · '+names(row.bring.filter(s=>!row.lead.includes(s)))),element('small','Cobertura '+(100*row.coverage).toFixed(1)+'% · score '+number(row.score)));
-  cards.append(button);
+  const art=shellNode('span',null,null,'trial-option-art');
+  for(const slot of [...row.lead,...row.bring.filter(s=>!row.lead.includes(s))]){
+   const m=p.roster.find(x=>x.slot===slot);
+   art.append(trialSprite((row.mega===slot&&m?.mega)||m?.name||'','trial-option-sprite'));
+  }
+  button.append(art);cards.append(button);
  }
  syncTrialSelection();
 }

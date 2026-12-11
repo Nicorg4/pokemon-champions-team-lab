@@ -50,6 +50,7 @@ def main():
                         line=proc.stdout.readline().strip()
                         assert line.startswith('Competitive Trial 0.1.0-rc.1'),line
                         page=browser.new_page(accept_downloads=True,viewport={'width':1440,'height':900})
+                        page.add_init_script("localStorage.setItem('team-lab-remote-sprites','off')")
                         page.on('pageerror',lambda e:errors.append(str(e)))
                         page.goto(line.split()[-1],wait_until='domcontentloaded',timeout=15000)
                         expect(page.locator('#status')).to_contain_text('Listo.')

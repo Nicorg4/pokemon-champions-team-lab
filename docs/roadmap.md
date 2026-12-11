@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M29.9 / Trial 0.1.0-rc.1, 2026-12-11)
+## Current checkpoint (M29.10 / Trial 0.1.0-rc.1, 2026-12-11)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -116,3 +116,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M29.9: screenshot-driven desktop viewport density and action placement; source gate asserts roster and Analyze controls within desktop viewport. No ranking changes.
 
 - Verified M29.9 code baseline: `5e76a628ac53fd8bb4f39df2684580e01ab10811` (public tests/browser + clean source package PASS; viewport inspected). See restoration report for timings and remaining private gates.
+
+- M29.10: I5b automatic external sprites with local precedence, exact-form resolver, opt-out and deterministic browser checks. No engine changes; external service uptime is not a CI guarantee.

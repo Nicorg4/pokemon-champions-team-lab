@@ -217,3 +217,10 @@
  .trial-shell #trial-rival-read{padding:8px;margin:5px 0}.trial-rival-threats{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:4px}.trial-threat-card{padding:5px}
  .trial-shell #native-decision details{margin:5px 0}
 }
+
+/* I5b-style automatic art; keep fixed art bounds so images do not shift the battle viewport. */
+.trial-option-art{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.trial-option-sprite{width:32px;height:32px}
+.trial-sprite-toggle{display:flex;align-items:center;gap:8px;flex-direction:row!important}
+.trial-sprite-toggle input{width:auto!important}
+.trial-sprite img{image-rendering:auto}

@@ -87,3 +87,6 @@ inputs only, not historically reconstructed battle sets.
 ### Optional local Pokémon art (M29.6)
 
 If you have authorized PNGs, place them in `private/sprites/` named by exact projected catalog species ID, including form suffixes when applicable (not display-name guesses). Maximum 512 KiB and 1024×1024 pixels per PNG. Restart Trial; Settings reports how many IDs have valid local headers. Missing or undecodable images use the identity fallback. No remote downloads, no asset distribution, no effect on the engine or journal. The source-only package deliberately excludes all local sprites.
+
+### Automatic I5b sprites (M29.10)
+Sprites now load automatically from the same Showdown Gen5 URL family and fixed I5b exceptions when local PNGs are missing. Settings → Sprites → Cargar sprites desde internet can disable network art (preference local to browser origin). Remote sources see the image identifier and normal request metadata including IP; no referrer, backup or build payload is sent. Local-only fallback is still supported. Missing art leaves the catalog identity visible; source package contains no third-party images. Native shiny preference is not implemented.

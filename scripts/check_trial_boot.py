@@ -35,6 +35,12 @@ def main():
                 try:
                     page=browser.new_page()
                     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                    remote=[]
+                    pixel=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Wl1sAAAAASUVORK5CYII=')
+                    def sprite_route(route):
+                        remote.append((route.request.url,route.request.headers.get('referer')))
+                        route.fulfill(status=200,content_type='image/png',body=pixel)
+                    page.route('https://play.pokemonshowdown.com/sprites/**',sprite_route)
                     # Deliberately delay a later deferred script while the
                     # first script and the loopback API remain available.
                     def slow(route):
@@ -55,6 +61,24 @@ def main():
                     expect(page.locator('#trial-roster .trial-sprite.has-sprite')).to_have_count(1)
                     assert page.locator('#trial-roster .trial-sprite img').evaluate('(img)=>img.naturalWidth===1')
                     assert page.request.get(server.origin+'/trial-sprite/unknown.png').status==404
+                    assert not remote,remote
+                    other=catalog['species'][1]
+                    page.click('#trial-edit-1')
+                    page.select_option('#native-1-name',other['name'])
+                    page.click('#trial-editor-close')
+                    expect(page.locator('#trial-roster .trial-sprite.has-sprite')).to_have_count(2)
+                    assert remote and all(ref is None for _,ref in remote),remote
+                    assert page.locator('#trial-roster img').nth(1).get_attribute('src').startswith('https://play.pokemonshowdown.com/sprites/gen5/')
+                    page.click('#trial-nav-settings')
+                    page.uncheck('#trial-remote-sprites')
+                    page.click('#trial-nav-battle')
+                    expect(page.locator('#trial-roster .trial-sprite.has-sprite')).to_have_count(1)
+                    assert page.locator('#trial-roster img').count()==1
+                    assert page.evaluate("localStorage.getItem('team-lab-remote-sprites')")=='off'
+                    page.click('#trial-nav-settings')
+                    page.check('#trial-remote-sprites')
+                    page.click('#trial-nav-battle')
+                    expect(page.locator('#trial-roster .trial-sprite.has-sprite')).to_have_count(2)
                     page.set_viewport_size({'width':390,'height':844})
                     assert page.evaluate('()=>document.documentElement.scrollWidth<=window.innerWidth'), page.evaluate("()=>Array.from(document.querySelectorAll('body *')).filter(x=>x.getClientRects().length&&x.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(x=>[x.tagName,x.id,x.className,x.getBoundingClientRect().right])")
                     assert not errors,errors
@@ -80,5 +104,5 @@ def main():
                     page.close()
                 finally:browser.close()
         finally:server.shutdown();thread.join(timeout=10);server.server_close()
-    print(json.dumps({'status':'PASS','slowDeferredModule':True,'noBackup':True,'localSprite':True,'missingModuleFailsClosed':True,'invalidCatalogFailsClosed':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','slowDeferredModule':True,'noBackup':True,'localSprite':True,'remoteSpriteRouted':True,'remoteOptOut':True,'noSpriteReferrer':True,'missingModuleFailsClosed':True,'invalidCatalogFailsClosed':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

@@ -88,6 +88,8 @@ def main():
                 proc=start()
                 try:
                     url=ready(proc);page=browser.new_page(accept_downloads=True,viewport={'width':1600,'height':900})
+                    # The clean package gate is deterministic and does not depend on CDN availability.
+                    page.add_init_script("localStorage.setItem('team-lab-remote-sprites','off')")
                     page.on('pageerror',lambda e:failures.append('page: '+str(e)))
                     page.on('console',lambda m:failures.append('console: '+m.text+' · '+str(m.location)) if m.type=='error' else None)
                     page.on('response',lambda r:failures.append('http: '+str(r.status)+' '+r.url) if r.status>=400 else None)
