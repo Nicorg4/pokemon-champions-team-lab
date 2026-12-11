@@ -60,7 +60,7 @@ async function registerMount(root,id){
   registerMounts.set(root,s);registerRender(root,s);
  }catch(e){if(root.dataset.registerToken===token&&root.isConnected)root.textContent=e.message;}
 }
-function registerUnmount(root){if(!root)return;root.dataset.registerToken=String(Number(root.dataset.registerToken||0)+1);registerMounts.delete(root);root.replaceChildren();}
+function registerUnmount(root){if(!root)return;delete root.dataset.registerMode;root.dataset.registerToken=String(Number(root.dataset.registerToken||0)+1);registerMounts.delete(root);root.replaceChildren();}
 function registerRenderAll(s){
  registerSyncFeedback(s);
  for(const [root,state] of registerMounts){if(!root.isConnected){registerMounts.delete(root);continue;}if(state===s)registerRender(root,s);}
@@ -185,8 +185,112 @@ function registerRivalObservations(root,s){
  }
  details.append(grid);root.append(details);
 }
+// I5b quick logger is a separate, compact projection of the SAME draft.
+function registerOpenMode(root,s,mode){
+ root.dataset.registerMode=mode;registerRender(root,s);
+}
+function registerQuickSlots(s,side){
+ const d=s.draft,live=s.record.events.reveal.body,t=d.turns[0],rows=t?.[side]??[];
+ const defaults=side==='our'?(d.actualLead.filter(Boolean).length===2?d.actualLead:live.lead):live.reveal;
+ return [...new Set([...rows.filter(a=>a?.slot).map(a=>a.slot),...defaults])].slice(0,2);
+}
+function registerQuickEnsure(s,side,slot){
+ if(!s.draft.turns.length)s.draft.turns.push({turn:1,our:[],opp:[],field:registerField(),comment:''});
+ const rows=s.draft.turns[0][side];let a=rows.find(a=>a?.slot===slot);
+ if(!a){a=registerActor(slot);rows.push(a);}
+ return a;
+}
+function registerQuickAction(s,side,slot,kind){
+ const a=registerQuickEnsure(s,side,slot);a.actionType=kind;
+ if(kind!=='move'){a.move='';a.target='';a.targetRef=null;}
+ if(kind!=='switch')a.switchTo=null;
+ if(kind!=='none')a.noActionReason='unknown';
+ return a;
+}
+function registerQuickTargetChoices(s,side){
+ const t=s.draft.turns[0],choices=[{value:'',label:'Objetivo opcional'}];
+ for(const [which,prefix,label] of [['opp','r','Rival'],['our','o','Propio']]){
+  for(const slot of registerQuickSlots(s,which))choices.push({value:prefix+slot,label:label+' · '+registerNames(s,which)[slot-1]});
+ }
+ return choices;
+}
+function registerQuickActor(s,side,slot,root){
+ const own=side==='our',t=s.draft.turns[0],a=t?.[side]?.find(x=>x?.slot===slot)??registerActor(slot);
+ const name=registerNames(s,side)[slot-1],row=registerNode('article','register-quick-actor');
+ row.dataset.side=side;row.dataset.slot=String(slot);
+ if(typeof trialSprite==='function')row.append(trialSprite(a.mega===true&&a.megaForm?a.megaForm:name,'register-quick-art'));
+ else row.append(element('span',''));
+ const identity=registerNode('div','register-quick-identity');identity.append(element('strong',name));row.append(identity);
+ const controls=registerNode('div','register-quick-controls');row.append(controls);
+ const kind=registerSelect(controls,'Acción observada',[{value:'unknown',label:'Sin registrar'},{value:'move',label:'Move'},{value:'switch',label:'Switch'},{value:'none',label:'No actuó'}],a.actionType,v=>{registerQuickAction(s,side,slot,v);registerChange(s,true);});
+ kind.setAttribute('aria-label','Acción observada');
+ const snapshot=s.record.events.preview.body.input;
+ const ownMoves=snapshot.draft.members[slot-1]?.moves??[];
+ const info=nativeCatalogPayload?.sha256===snapshot.catalogSha256?nativeKnowledge?.getOptions(name):null;
+ const moveOptions=info?.moves??[];
+ if(a.actionType==='switch'){
+  const allowed=(own&&s.draft.actualBring.filter(Boolean).length===4?s.draft.actualBring:own?snapshot.draft.members.map((_,i)=>i+1):[1,2,3,4,5,6]).filter(x=>!registerQuickSlots(s,side).includes(x));
+  registerSelect(controls,'Entró',registerChoices(s,side,allowed),a.switchTo,v=>{registerQuickEnsure(s,side,slot).switchTo=v?Number(v):null;registerChange(s);});
+ }else if(a.actionType==='none'){
+  registerSelect(controls,'Motivo',[{value:'unknown',label:'Motivo opcional'},...['ko','flinch','sleep','paralysis','freeze','other'].map(v=>({value:v,label:v}))],a.noActionReason,v=>{registerQuickEnsure(s,side,slot).noActionReason=v;registerChange(s);});
+ }else if(own){
+  const names=[...new Set([...ownMoves,...(a.move?[a.move]:[])])].filter(Boolean);
+  registerSelect(controls,'Movimiento ejecutado',[{value:'',label:'Move usado…'},...names.map(v=>({value:v,label:v}))],a.move,v=>{const x=registerQuickAction(s,side,slot,v?'move':'unknown');x.move=v;x.targetRef=null;x.target='';registerChange(s,true);});
+ }else{
+  const input=registerText(controls,'Movimiento ejecutado',a.move,v=>{const x=registerQuickAction(s,side,slot,v?'move':'unknown');x.move=v;registerChange(s);},{list:moveOptions.map(m=>m.name)});
+  input.placeholder='Move rival…';input.onchange=()=>registerChange(s,true);
+ }
+ const fixed={self:'Self',allAdjacentFoes:'Ambos rivales',allAdjacent:'Spread',all:'Campo',allySide:'Campo propio',foeSide:'Campo rival',allyTeam:'Equipo propio'};
+ const target=moveOptions.find(m=>m.name===a.move)?.target;
+ if(a.actionType==='switch'||a.actionType==='none')controls.append(registerNode('span','register-quick-target-static','—'));
+ else if(fixed[target]&&!a.targetRef)controls.append(registerNode('span','register-quick-target-static',fixed[target]));
+ else {
+  const choices=registerQuickTargetChoices(s,side);
+  if(a.targetRef&&!choices.some(x=>x.value===a.targetRef))choices.push({value:a.targetRef,label:a.targetRef+' · guardado'});
+  const select=registerSelect(controls,'Objetivo por lado / slot',choices,a.targetRef,v=>{registerQuickEnsure(s,side,slot).targetRef=v||null;registerChange(s);});
+  select.disabled=a.actionType!=='move';
+ }
+ root.append(row);
+}
+function registerQuick(root,s){
+ const d=s.draft,live=s.record.events.reveal.body;
+ root.replaceChildren();root.className='native-register register-quick';root.dataset.registerMode='quick';
+ const header=registerNode('div','register-quick-head');
+ const title=registerNode('div','register-quick-title');title.append(element('h3','Quick T1 · registro de acciones'),element('small','Solo tus acciones son necesarias; rival opcional.'));
+ const status=registerNode('p','register-status');status.setAttribute('role','status');header.append(title,status);root.append(header);
+ const selection=registerNode('div','register-quick-selection');
+ const confirmed=d.actualBring.filter(Boolean).length===4&&d.actualLead.filter(Boolean).length===2;
+ const matches=confirmed&&[...d.actualBring].sort().join()===[...live.bring].sort().join()&&[...d.actualLead].sort().join()===[...live.lead].sort().join();
+ selection.append(element('small',confirmed?(matches?'Bring y Lead confirmados':'Selección real distinta de Live'):'Lead sugerido desde Live · sin confirmar'));
+ if(!confirmed)selection.append(registerButton('Confirmar Bring y Lead usados',()=>{
+  if(d.turns[0]?.our.some(a=>a?.slot&&!live.lead.includes(a.slot))){registerStatus(s,'El T1 registrado difiere de Live. Corregí en Full logger.');return;}
+  d.actualBring=[...live.bring];d.actualLead=[...live.lead];registerChange(s,true);
+ }));
+ selection.append(registerButton('Editar selección',()=>registerOpenMode(root,s,'full')));
+ root.append(selection);
+ const grid=registerNode('div','register-quick-grid');
+ for(const side of ['our','opp']){
+  const block=registerNode('section','register-quick-side');
+  block.dataset.side=side;block.append(registerNode('h4','register-quick-side-title',side==='our'?'Tus acciones':'Rival · opcional'));
+  for(const slot of registerQuickSlots(s,side))registerQuickActor(s,side,slot,block);
+  grid.append(block);
+ }
+ root.append(grid);
+ const actions=registerNode('div','register-quick-actions');
+ const progress=element('small');const complete=(d.turns[0]?.our??[]).filter(a=>a?.move||a?.switchTo||a?.actionType==='none').length;
+ progress.textContent=complete+'/2 acciones propias registradas';
+ const buttons=registerNode('div','register-quick-buttons');
+ buttons.append(registerButton('Full logger',()=>registerOpenMode(root,s,'full')),registerButton('Save Turn 1',()=>registerSave(s)),registerButton('Log match →',async()=>{
+  if(await registerSave(s)){showTrialView('log');const select=$('native-history');if(!Array.from(select.options).some(o=>o.value===s.id))select.append(new Option(s.record.events.preview.body.input.draft.name,s.id));select.value=s.id;$('native-review-session').click();}
+ },'trial-primary'));
+ actions.append(progress,buttons);root.append(actions);registerStatus(s);
+ if(s.busy||s.finalized)for(const n of root.querySelectorAll('input,select,button'))if(n.textContent!=='Full logger')n.disabled=true;
+}
 function registerRender(root,s){
+ if(root.id==='native-register-live'&&root.dataset.registerMode!=='full'&&!s.finalized){registerQuick(root,s);return;}
+ root.dataset.registerMode='full';
  const d=s.draft,open=new Set([...root.querySelectorAll('details[open][data-register-disclosure]')].map(n=>n.dataset.registerDisclosure));root.replaceChildren();root.className='native-register';
+ if(root.id==='native-register-live'&&!s.finalized)root.append(registerButton('← Quick T1',()=>registerOpenMode(root,s,'quick')));
  root.append(element('h3','Register · '+s.record.events.preview.body.input.draft.name),element('p','Quick T1 / Battle Timeline · registrá solo lo observado. El rival es opcional; los campos vacíos son desconocidos. Nunca se copian movimientos desde la recomendación.'));
  const status=registerNode('p','register-status');status.setAttribute('role','status');root.append(status);
  registerSelection(s,root);

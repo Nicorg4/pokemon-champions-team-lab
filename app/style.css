@@ -267,3 +267,31 @@
  #trial-register-view .native-register>p{margin:3px 0}
  #trial-register-view .trial-register-plan{padding:6px}
 }
+
+/* M30 UX correction — I5b quick-t1-shell/side/actor/controls distribution.
+   Quick logger is intentionally not the full battle timeline. */
+#native-feedback-panel:has(>#native-register-live[data-register-mode=quick])>:not(#native-register-live){display:none!important}
+#trial-register-view .register-quick{padding:12px;border-color:#29596d;background:linear-gradient(135deg,#102532,#0b1422 70%)}
+.register-quick-head,.register-quick-selection,.register-quick-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.register-quick-head h3{margin:0;color:#cffafe;font-size:1rem}
+.register-quick-head small,.register-quick-selection small,.register-quick-actions small{font-size:.75rem;color:var(--muted)}
+.register-quick-head .register-status{margin:0;font-size:.75rem}
+.register-quick-selection{justify-content:flex-start;margin:6px 0 10px}
+.register-quick-selection button,.register-quick-buttons button{padding:6px 9px;font-size:.77rem;margin:0}
+.register-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.register-quick .register-quick-side{display:grid;grid-template-rows:auto 1fr 1fr;gap:6px;min-width:0;margin:0;padding:8px;background:#0c1727;border:1px solid #30465b}
+.register-quick .register-quick-side[data-side=our]{border-color:#286578}
+.register-quick .register-quick-side-title{font-size:.71rem;text-transform:uppercase;letter-spacing:.07em;color:#9cc9d8;margin:0}
+.register-quick-actor{display:grid;grid-template-columns:44px minmax(68px,.7fr) minmax(0,2fr);align-items:center;gap:8px;padding:7px;background:#111c2e;border:1px solid #34445e;border-radius:8px;min-width:0}
+.register-quick-art{width:44px;height:44px}
+.register-quick-identity{min-width:0;font-size:.83rem;overflow-wrap:anywhere}
+.register-quick-controls{display:grid;grid-template-columns:minmax(68px,.8fr) minmax(0,1.3fr) minmax(0,1.2fr);align-items:center;gap:5px;min-width:0}
+.register-quick-controls label{display:block;min-width:0;font-size:0;margin:0}
+.register-quick-controls select,.register-quick-controls input,.register-quick-target-static{width:100%;min-width:0;font-size:.75rem;padding:6px;min-height:32px;margin:0}
+.register-quick-target-static{display:flex;align-items:center;color:var(--muted);border:1px solid #34445e;border-radius:6px}
+.register-quick-actions{margin-top:10px}
+.register-quick-buttons{display:flex;gap:6px;flex-wrap:wrap}
+@media(max-width:1150px){.register-quick-actor{grid-template-columns:44px minmax(0,1fr)}.register-quick-controls{grid-column:1/-1}}
+@media(max-width:750px){.register-quick-grid{grid-template-columns:1fr}.register-quick-actions{align-items:stretch}.register-quick-buttons{justify-content:flex-end}}
+
+.trial-register-plan-action{display:inline-flex;align-items:center;gap:5px}.trial-register-plan-action .trial-reveal-art{width:29px;height:29px;margin:0}

@@ -143,12 +143,12 @@ def main():
                         expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
                         register=page.locator('#native-register-live')
                         expect(register).to_contain_text('Quick T1')
+                        expect(register.locator('.register-quick-side')).to_have_count(2)
                         register.get_by_role('button',name='Confirmar Bring y Lead usados').click()
-                        own=register.locator('.register-timeline-actors .register-actor').first
-                        own.get_by_label('Acción observada').select_option('move')
-                        actual_slot=int(own.get_by_label('Pokémon activo').input_value())
-                        own.get_by_label('Movimiento ejecutado').fill(draft['members'][actual_slot-1]['moves'][0])
-                        register.get_by_role('button',name='Guardar borrador / Turno 1').click()
+                        own=register.locator('.register-quick-side[data-side=our] .register-quick-actor').first
+                        actual_slot=int(own.get_attribute('data-slot'))
+                        own.get_by_label('Movimiento ejecutado').select_option(draft['members'][actual_slot-1]['moves'][0])
+                        register.get_by_role('button',name='Save Turn 1').click()
                         expect(register.locator('.register-status')).to_contain_text('Revisión 1 guardada')
                         page.set_viewport_size({'width':1366,'height':768})
                         page.evaluate('()=>window.scrollTo(0,0)')

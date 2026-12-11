@@ -52,11 +52,11 @@ function trialSetBattleSubview(mode){
 }
 function trialRenderRegisterContext(){
  const root=$('trial-register-context');if(!root||!nativeLive)return;
- root.replaceChildren(element('h3','Live T1 · planes guardados (no observaciones)'));
+ root.replaceChildren(element('h3','Live T1 · plan guardado'));
  const plans=shellNode('div',null,null,'trial-register-plans');
  for(const [label,plan] of [['Principal',nativeLive.read.best],['Alternativa',nativeLive.read.alternative]]){
   const box=shellNode('article',null,null,'trial-register-plan');box.append(element('strong',label));
-  for(const a of plan?.actions??[])box.append(element('span',a.name+' · '+a.moveName+(a.targetName?' → '+a.targetName:'')+(a.replacementName?' → '+a.replacementName:'')));
+  for(const a of plan?.actions??[]){const line=shellNode('span',null,null,'trial-register-plan-action');line.append(trialSprite(a.name,'trial-reveal-art'),element('span',a.moveName+(a.targetName?' → '+a.targetName:'')+(a.replacementName?' → '+a.replacementName:'')));line.title=a.name;box.append(line);}
   if(!plan)box.append(element('span','Sin plan evaluable'));
   plans.append(box);
  }

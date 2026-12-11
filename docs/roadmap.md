@@ -141,3 +141,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M30.7: explicit private native evidence restore to fresh databases, full chain validation, exact roundtrip and refusal of overwrite; no source backup rewrite or history merge. CI pending.
 
 - M30.8: stable side/slot observed target reference, strict T1 action comparison with optional target text; no feedback inference. CI pending.
+
+- User UX feedback after M30.8: distribution/hierarchy does not yet match I5b despite palette and functional PASS. Visual parity is an explicit gate before M31. Quick T1 correction separates compact original-style two-side logger from Full logger and feedback, same draft. See legacy-ui-reference.md; fresh CI and equivalent source/native visual comparison required.
