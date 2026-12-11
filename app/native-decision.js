@@ -41,6 +41,7 @@ function invalidateNativeDecision(){
  for(const id of ['journal-status','prior-evidence','feedback-status','live-evidence'])nativeDecisionEl(id).replaceChildren();
  nativeDecisionEl('analysis-result').hidden=true;nativeDecisionEl('live-result').replaceChildren();nativeBusy(false);
  if(had)nativeDecisionEl('analysis-status').textContent='Entradas modificadas. Ejecutá un nuevo Analyze.';
+ if(typeof trialAnalysisInvalidated==='function')trialAnalysisInvalidated();
 }
 nativeDecisionEl('rivals').addEventListener('change',()=>{
  if(nativeRivalDraft){nativeRivalDraft=null;nativeDecisionEl('rival-status').textContent='Preview editado: se quitó el draft rival anterior.';}
@@ -136,6 +137,7 @@ function renderNativeAnalysis(p,ms){
  for(const c of p.coverage)warnings.append(element('p',c.name+' · movimientos soportados '+c.supported.join(' / ')+' · excluidos '+c.unsupported.map(x=>x.id+' ('+x.reason+')').join(' / ')+' · habilidad '+c.ability+' · item '+c.item));
  nativeDecisionEl('analysis-status').textContent='Analyze nativo: '+p.ranking.length+'/15 cuartetos · '+p.metrics.branches+' ramas · '+(ms/1000).toFixed(2)+' s · experimental.';
  nativeBusy(false);
+ if(typeof trialAnalysisComplete==='function')trialAnalysisComplete(p);
 }
 function updateNativeLiveSelection(){
  const row=nativeAnalysis?.ranking[Number(nativeDecisionEl('bring-row').value)];if(!row)return;

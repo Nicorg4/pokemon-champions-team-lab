@@ -61,6 +61,7 @@ async function bootTeamLab(){
   }
   options($('team'),teams.map(t=>({label:t.name,value:t.key})));builds();render(s.current);
   await refreshHistory();$('open-history').disabled=!!current?.canReveal;
+  if(s.nativeTrial){if(typeof initTrialShell!=='function')throw Error('Falta la navegación de Trial.');initTrialShell(s);}
   window.teamLabReady=true;
   if(s.nativeTrial)window.nativeTrialReady=true;
   status(s.dataOnly?'Listo. Herramientas independientes disponibles.':s.expired?'La sesión anterior venció.':'Listo. Seleccioná el equipo y los rivales.');

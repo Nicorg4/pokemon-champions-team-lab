@@ -46,6 +46,7 @@ function nativeDraw(draft){
   nativeSlots.push(f);$('native-members').append(panel);updateBudget();updateChoices();
  });
  refreshNativeMatchup();invalidateNativeResults();
+ if(typeof refreshTrialCards==='function')refreshTrialCards();
 }
 function nativeDraft(){
  return {name:$('native-name').value.trim(),members:nativeSlots.map(f=>({...Object.fromEntries(['name','item','nature','ability','megaForm','megaAbility'].map(k=>[k,f[k].value])),
@@ -112,7 +113,8 @@ $('native-prepare').onclick=()=>{
   for(const [prefix,types] of [['attacker',r.input.attackerTypes],['defender',r.input.defenderTypes]]){damageNode(prefix+'1').value=types[0];damageNode(prefix+'2').value=types[1]||'';}
   loadBuildDamageContext(r);
   root.textContent=r.move+' · '+r.sourceTarget+' · '+r.warnings.join(' ')+' Revisá nature y presupuesto del benchmark antes de ejecutarlo.';
-  $('damage-tool').scrollIntoView({block:'start'});
+  if(typeof showTrialView==='function'&&document.body.classList.contains('trial-shell'))showTrialView('damage');
+ $('damage-tool').scrollIntoView({block:'start'});
  }catch(e){root.textContent=e.message;}
 };
 
