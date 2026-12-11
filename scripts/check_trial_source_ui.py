@@ -138,6 +138,13 @@ def main():
                         t=time.perf_counter();page.click('#native-adapt')
                         expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
                         expect(page.locator('#native-threat-coverage')).to_contain_text('Cobertura de amenazas')
+                        page.locator('#native-threat-audit-panel > summary').click()
+                        page.click('#native-threat-shadow')
+                        expect(page.locator('#native-threat-shadow-result')).to_contain_text('Candidato experimental',timeout=90000)
+                        with page.expect_download() as ev:page.click('#native-threat-shadow-export')
+                        shadow_ui=json.loads(Path(ev.value.path()).read_text())
+                        assert shadow_ui['diagnostic']['automaticPromotion'] is False and shadow_ui['diagnostic']['status']=='conditional-comparison'
+                        page.locator('#native-threat-audit-panel > summary').click()
                         live_ms=round((time.perf_counter()-t)*1000)
                         shot(page,'05-real-catalog-live')
                         page.click('#native-save-reveal')

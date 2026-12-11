@@ -37,7 +37,8 @@ test('shadow candidate withholds complete variant families before selection',()=
  const selection={bring:[1,2,3,4],lead:[1,2],mega:null},before=JSON.stringify({draft,names,p,selection});
  const r=searchThreatCandidate(k,draft,names,[3,4],selection,p,{maxBoards:36,responseCap:4});
  assert.equal(r.status,'conditional-comparison');
- assert.equal(r.rankingActive,false);assert.equal(r.selectionUsedHoldout,false);
+ assert.equal(r.rankingActive,false);assert.equal(r.selectionUsedHoldout,false);assert.equal(r.automaticPromotion,false);
+ assert.ok(r.verdict);for(const [key,g] of Object.entries(r.groups))assert.equal(r.deltas[key].worst,g.plans[1].worst-g.plans[0].worst);
  assert.ok(r.partition.heldFamilies.length&&r.partition.fitFamilies.length);
  assert.ok(r.partition.heldFamilies.every(x=>!r.partition.fitFamilies.includes(x)));
  assert.equal(r.partition.held.length,6*r.partition.heldFamilies.length);

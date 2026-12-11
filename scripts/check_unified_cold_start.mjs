@@ -7,6 +7,7 @@ import {openSource,projectCatalog,validateDraft} from './showdown-source.mjs';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
 import {moveCapability} from '../src/engine/native-capabilities.mjs';
 import {createNativeDecision} from '../src/engine/native-decision.mjs';
+import {searchThreatCandidate} from '../src/engine/native-threat-coverage.mjs';
 const source=openSource(process.argv[2]),catalog=projectCatalog(source),knowledge=createNativeCatalog(catalog);
 const items=['Sitrus Berry','Leftovers','Choice Scarf','Life Orb','Focus Sash','Rocky Helmet'];
 const rosters=[
@@ -89,7 +90,12 @@ for(const c of cases){
   assert.equal(x.comparison.holdout.selectionUsed,false);
   assert.ok(x.comparison.delta>=0);
   assert.equal(JSON.stringify(p),snapshot);assert.ok(ms<30000);
-  lives.push({reveal:r.leadSlots,ms:Math.round(ms),coverage:x.read.coverage,branches:x.metrics.branches,
+  const shadow=searchThreatCandidate(knowledge,draft,rivals,r.leadSlots,{bring:x.bring,lead:x.lead,mega:x.mega},x.read.best.plan,{rivalDraft,responseCap:8});
+  assert.equal(shadow.automaticPromotion,false);assert.equal(shadow.selectionUsedHoldout,false);
+  if(c.known)assert.equal(shadow.status,'insufficient-variant-families');
+  if(shadow.partition){assert.ok(shadow.partition.heldFamilies.every(f=>!shadow.partition.fitFamilies.includes(f)));assert.equal(shadow.partition.held.length,6*shadow.partition.heldFamilies.length);}
+  assert.equal(JSON.stringify(p),snapshot);
+  lives.push({reveal:r.leadSlots,ms:Math.round(ms),coverage:x.read.coverage,branches:x.metrics.branches,shadow:{status:shadow.status,verdict:shadow.verdict??null,samePlan:shadow.samePlan??null,deltas:shadow.deltas??null,fitFamilies:shadow.partition?.fitFamilies.length??0,heldFamilies:shadow.partition?.heldFamilies.length??0},
    accuracyBranches:x.metrics.accuracyBranches,continuationBranches:x.metrics.continuationBranches,
    changedPlan:x.read.best.key!==x.comparison.baseline.key,holdoutDelta:x.comparison.holdout.delta});
  }
@@ -108,3 +114,7 @@ console.log(JSON.stringify({status:'PASS',unifiedColdStart:true,teams:rows.lengt
 console.log(JSON.stringify({status:'PASS',unifiedParallelColdStart:true,teams:rows.length,reveals:rows.reduce((s,x)=>s+x.lives.length,0),
  comparisons:rows.map(x=>({team:x.team,control:x.previewMs,direct:x.directMs,parallel:x.parallel,branches:x.branches})),
  fullSnapshotParity:true,allTwoWorkerBelow8s:rows.every(x=>x.parallel.find(p=>p.workers===2).ms<8000)}));
+
+const shadows=rows.flatMap(r=>r.lives.map(l=>l.shadow));
+assert.ok(shadows.some(s=>s.status==='conditional-comparison'),'Expected at least one comparable unknown-rival shadow search');
+console.log(JSON.stringify({status:'PASS',threatShadowColdStart:true,cases:shadows.length,comparable:shadows.filter(s=>s.status==='conditional-comparison').length,results:shadows,automaticPromotion:false,independentGameEvidence:false}));

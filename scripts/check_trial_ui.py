@@ -234,6 +234,11 @@ def main():
                             with page.expect_download() as ev:page.click('#native-threat-export')
                             threat=json.loads(Path(ev.value.path()).read_text())
                             assert threat['diagnostic']['rankingActive'] is False and threat['live']==before_audit['live']
+                            page.click('#native-threat-shadow')
+                            expect(page.locator('#native-threat-shadow-result')).to_contain_text('Candidato experimental',timeout=30000)
+                            with page.expect_download() as ev:page.click('#native-threat-shadow-export')
+                            shadow=json.loads(Path(ev.value.path()).read_text())
+                            assert shadow['diagnostic']['automaticPromotion'] is False and shadow['live']==before_audit['live']
                             with page.expect_download() as ev:page.click('#native-export-analysis')
                             assert json.loads(Path(ev.value.path()).read_text())==before_audit
                             page.locator('#native-threat-audit-panel > summary').click()

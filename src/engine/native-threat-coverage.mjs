@@ -162,7 +162,7 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
  const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards});
  validatePlans([original],selection.lead,responseCap);
  const family=s=>s.id.split('|reserve|')[0],families=[...new Set(h.added.map(family))];
- const common={scope:'threat-shadow-candidate-v1',rankingActive:false,probabilities:null,selectionUsedHoldout:false,independentGameEvidence:false};
+ const common={scope:'threat-shadow-candidate-v1',rankingActive:false,probabilities:null,selectionUsedHoldout:false,independentGameEvidence:false,automaticPromotion:false};
  if(families.length<2)return {...common,status:'insufficient-variant-families',families:families.length,candidate:null};
  const heldIds=new Set();
  // Stratify by rival slot where enough families exist. Never split reserve siblings.
@@ -177,7 +177,10 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
  const candidate=search.candidate.plan,oracle=createDamageOracle(),plans=[original,candidate];
  const groups={baseline:evaluateBoards(boards(h.baseline),plans,oracle,responseCap),fit:evaluateBoards(boards(fit),plans,oracle,responseCap),held:evaluateBoards(boards(held),plans,oracle,responseCap)};
  const comparable=Object.values(groups).every(g=>g.covered===g.hypotheses&&g.plans.every(p=>p.unsupported===0&&p.branches>0)&&g.plans[0].branches===g.plans[1].branches);
+ const samePlan=original.map(actionKey).sort().join(';')===candidate.map(actionKey).sort().join(';');
+ const deltas=Object.fromEntries(Object.entries(groups).map(([k,g])=>[k,g.plans.every(p=>p.worst!==null)?{worst:g.plans[1].worst-g.plans[0].worst,mean:g.plans[1].mean-g.plans[0].mean}:null]));
+ const verdict=!comparable?'incomplete-comparison':samePlan?'same-plan':Object.values(deltas).some(d=>d.worst<0||d.mean<0)?'observed-model-regression':deltas.held.worst>0?'conditional-nonregression-held-worst-improved':'no-demonstrated-held-worst-improvement';
  return {...common,status:comparable?'conditional-comparison':'incomplete-comparison',partition,candidate,groups,searchBranches:search.metrics.branches,
-  samePlan:original.map(actionKey).sort().join(';')===candidate.map(actionKey).sort().join(';'),
+  samePlan,deltas,verdict,
   limits:[...h.limits,'Held-out complete move-substitution families, not independent real matches. Fixed original and candidate compared on same response sample. No automatic promotion.']};
 }

@@ -2,7 +2,7 @@
 // Worker-owned operation. Input edits invalidate the entire preview;
  // reveal is a separate, explicitly locked request.
 let nativeDecisionWorker=null,nativeDecisionSerial=0,nativeAnalysis=null,nativeLive=null,nativeRivalDraft=null,nativeDecisionReady=false,nativeDecisionBusy=false,nativeDecisionInput=null;
-let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null,nativeChallenge=null,nativeRefined=null,nativeThreatAudit=null;
+let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null,nativeChallenge=null,nativeRefined=null,nativeThreatAudit=null,nativeThreatShadow=null;
 let nativeJournalEnabled=false,nativeTrialEnabled=false,nativeRecordedId=null,nativeRevealStarted=false,nativeRevealRecorded=false,nativeFeedbackRecorded=false,nativeSaving=false;
 const nativeDecisionEl=id=>$('native-'+id);
 const nativeUnified=()=>nativeDecisionInput?.engineRevision==='native-decision-m23-v1';
@@ -204,6 +204,8 @@ function startNativeDecisionWorker(input,resume=null){
    if(m.kind==='refined-quartet'){nativeRefined=m.result;renderNativeRefinement(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='threat-audit'){nativeThreatAudit=m.result;renderThreatAudit(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='threat-audit-error'){nativeDecisionEl('threat-result').textContent=m.error;nativeBusy(false);}
+   if(m.kind==='threat-shadow'){nativeThreatShadow=m.result;renderThreatShadow(m.result,m.elapsedMs);nativeBusy(false);}
+   if(m.kind==='threat-shadow-error'){nativeDecisionEl('threat-shadow-result').textContent=m.error;nativeBusy(false);}
    if(m.kind==='opening-challenge'){nativeChallenge=m.result;renderOpeningChallenge(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='two-turn'){nativeT2=m.result;renderNativeT2(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='reserve-live'){
@@ -304,6 +306,8 @@ function syncNativeControls(){
  nativeDecisionEl('threat-audit-panel').hidden=!nativeUnified()||!nativeLive?.read?.best?.plan;
  nativeDecisionEl('threat-audit').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best?.plan;
  nativeDecisionEl('threat-export').disabled=nativeSaving||nativeDecisionBusy||!nativeThreatAudit;
+ nativeDecisionEl('threat-shadow').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best?.plan;
+ nativeDecisionEl('threat-shadow-export').disabled=nativeSaving||nativeDecisionBusy||!nativeThreatShadow;
  nativeDecisionEl('refine-panel').hidden=!nativeQuartetComparison?.top;
  nativeDecisionEl('refine-bring').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted;
  nativeDecisionEl('refine-lead').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted||!nativeQuartetComparison?.top;
@@ -429,7 +433,7 @@ nativeDecisionEl('export-session').onclick=async()=>{
 };
 
 function clearNativeReserveResult(){
- nativeReserveLive=null;nativeT2=null;nativeChallenge=null;nativeThreatAudit=null;nativeDecisionEl('threat-result').replaceChildren();nativeDecisionEl('challenge-result').replaceChildren();nativeDecisionEl('reserve-result').replaceChildren();nativeDecisionEl('t2-result').replaceChildren();
+ nativeReserveLive=null;nativeT2=null;nativeChallenge=null;nativeThreatAudit=null;nativeThreatShadow=null;nativeDecisionEl('threat-shadow-result').replaceChildren();nativeDecisionEl('threat-result').replaceChildren();nativeDecisionEl('challenge-result').replaceChildren();nativeDecisionEl('reserve-result').replaceChildren();nativeDecisionEl('t2-result').replaceChildren();
 }
 nativeDecisionEl('compare-reserves').onclick=()=>{
  if(nativeSaving||nativeDecisionBusy||!nativeDecisionWorker||!nativeLive?.read?.best)return;
@@ -509,7 +513,10 @@ function renderThreatAudit(r,ms){
  for(const row of r.rows)root.append(element('p',row.name+' · faltaban '+row.missing.length+' mecanismos · '+row.remaining.length+' aún sin cubrir'));
  for(const [label,g] of [['Hipótesis originales',r.baseline],['Hipótesis adicionales',r.additional]]){
   root.append(element('h4',label+' · '+g.covered+'/'+g.hypotheses+' tableros'));
-  for(const p of g.plans)root.append(element('p',(p.index===0?'Principal':'Alternativa')+' · peor '+(p.worst===null?'—':number(p.worst))+' · media '+(p.mean===null?'—':number(p.mean))+' · '+p.branches+' ramas · '+p.unsupported+' tableros sin plan legal'));
+  if(g.responseCoverage){const c=g.responseCoverage;root.append(element('small','Respuestas '+c.sampled+'/'+c.available+' · acciones cubiertas '+c.actionsCovered+'/'+c.actionsAvailable+' (sumadas por tablero).'));}
+  for(const p of g.plans){const label=p.index===0?'Principal':'Alternativa';root.append(element('p',label+' · peor '+(p.worst===null?'—':number(p.worst))+' · media '+(p.mean===null?'—':number(p.mean))+' · '+p.branches+' ramas · '+p.unsupported+' tableros sin plan legal'));
+   const modes=Object.entries(p.modes??{});if(modes.length){const d=element('details');d.append(element('summary',label+' · control de campo y setup'));for(const [k,v] of modes)d.append(element('p',k+' · seleccionado '+v.selected+' / actuó '+v.acted+' / cancelado '+v.cancelled+' / modo activo al cierre '+v.endActive));root.append(d);}
+  }
  }
  root.append(element('small','Scores condicionales en el mismo modelo, no probabilidades. Si difiere la cobertura de planes, no comparar como si fuera equivalente.'));
 }
@@ -521,6 +528,30 @@ nativeDecisionEl('threat-audit').onclick=()=>{
 };
 nativeDecisionEl('threat-export').onclick=()=>{
  if(nativeThreatAudit&&nativeLive)downloadLocalJson({format:'team-lab-threat-audit-v1',input:nativeDecisionInput,live:nativeLive,diagnostic:nativeThreatAudit},'team-lab-threat-audit.json');
+};
+function renderThreatShadow(r,ms){
+ const root=nativeDecisionEl('threat-shadow-result');root.replaceChildren(element('p','Candidato experimental · '+(ms/1000).toFixed(2)+' s · no cambia el plan M23.'));
+ if(!r.candidate){root.append(element('p',r.status==='insufficient-variant-families'?'Variantes insuficientes para separar búsqueda y validación.':'Búsqueda incompleta; no se propone un candidato.'));return;}
+ const labels={'same-plan':'Conserva el plan original','observed-model-regression':'Se detectó regresión en al menos un grupo','conditional-nonregression-held-worst-improved':'Mejora condicional en peor rama reservada, sin regresión en los grupos evaluados','no-demonstrated-held-worst-improvement':'No demuestra mejora en peor rama reservada','incomplete-comparison':'Comparación incompleta'};
+ root.append(element('strong',labels[r.verdict]??r.verdict));
+ const roster=nativeDecisionInput.draft.members,actor=id=>id?.[0]==='o'?roster[Number(id.slice(1))-1]?.name:nativeDecisionInput.rivals[Number(id?.slice(1))-1];
+ for(const a of r.candidate){const info=nativeKnowledge.getOptions(actor(a.actor)),move=info?.moves.find(m=>m.id===a.move)?.name??a.move??a.kind;
+  root.append(element('p',actor(a.actor)+' · '+move+(a.target?' → '+actor(a.target):'')+(a.replacement?' · entra '+actor(a.replacement):'')));
+ }
+ root.append(element('p',r.partition.fitFamilies.length+' familias para búsqueda · '+r.partition.heldFamilies.length+' reservadas para evaluación'));
+ for(const [k,label] of [['baseline','Originales'],['fit','Ampliadas de búsqueda'],['held','Reservadas']]){
+  const d=r.deltas?.[k],g=r.groups?.[k];if(g)root.append(element('p',label+' · '+g.covered+'/'+g.hypotheses+' tableros · Δ peor '+(d?number(d.worst):'—')+' · Δ media '+(d?number(d.mean):'—')));
+ }
+ root.append(element('small','Evaluación interna, no partida real ni probabilidad. No se incorpora al journal como recomendación.'));
+}
+nativeDecisionEl('threat-shadow').onclick=()=>{
+ if(!nativeUnified()||nativeSaving||nativeDecisionBusy||!nativeDecisionWorker||!nativeLive?.read?.best?.plan)return;
+ const {reveal,bring,lead,mega,read}=nativeLive;
+ nativeThreatShadow=null;nativeBusy(true);nativeDecisionEl('threat-shadow-result').textContent='Buscando candidato y evaluando familias reservadas…';
+ nativeDecisionWorker.postMessage({kind:'threat-shadow',requestId:++nativeDecisionSerial,payload:{reveal,selection:{bring,lead,mega},original:read.best.plan}});
+};
+nativeDecisionEl('threat-shadow-export').onclick=()=>{
+ if(nativeThreatShadow&&nativeLive)downloadLocalJson({format:'team-lab-threat-shadow-v1',input:nativeDecisionInput,live:nativeLive,diagnostic:nativeThreatShadow},'team-lab-threat-shadow.json');
 };
 function renderOpeningChallenge(r,ms){
  const root=nativeDecisionEl('challenge-result');root.replaceChildren(element('p','Auditoría M22 · '+r.scope.covered+'/'+r.scope.hypotheses+' hipótesis · '+r.metrics.branches+' ramas · '+(ms/1000).toFixed(2)+' s.'));
@@ -595,6 +626,7 @@ function renderLiveEvidence(r){
  const root=nativeDecisionEl('live-evidence');root.replaceChildren(element('h3','Evidencia previa de estos planes'),element('p',r.matchedSessions+' sesiones con contexto exacto anteriores al preview. No modifica ranking.'));
  for(const [label,c] of Object.entries(r.plans)){
   root.append(element('p',label+' · sí '+c.yes+' / parcial '+c.partial+' / no '+c.no+' / sin evaluar '+c.unknown+' / no atribuible '+c.notAttributed));
+  if(c.observationQuality){const x=c.observationQuality;root.append(element('small','Observaciones · '+x.confirmed+' confirmadas / '+x.unconfirmed+' sin confirmar / '+x.contradicted+' contradictorias'));}
   root.append(element('p',c.workedInterval95?'Intervalo descriptivo de etiquetas binarias: '+c.workedInterval95.map(x=>(100*x).toFixed(0)+'%').join('–')+' ('+c.binarySample+' etiquetas).':'Evidencia binaria insuficiente para intervalo (mínimo 5).'));
  }
  root.append(element('p','No es probabilidad de victoria ni confianza calibrada.'));
