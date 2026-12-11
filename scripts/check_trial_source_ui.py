@@ -77,10 +77,14 @@ def main():
                         assert json.loads(Path(dl.value.path()).read_text())==draft
                         page.click('#native-save-draft')
                         expect(page.locator('#native-saved-status')).to_contain_text('Revisión guardada')
+                        page.click('#trial-step-1')
                         page.get_by_text('Pegar preview rival',exact=True).click()
                         page.fill('#native-rival-paste',', '.join(rivals));page.click('#native-apply-preview')
                         expect(page.locator('#native-paste-status')).to_contain_text('Seis rivales cargados')
+                        page.click('#trial-nav-settings')
                         page.select_option('#native-workers','2')
+                        page.click('#trial-nav-battle')
+                        page.click('#trial-step-1')
                         t=time.perf_counter();page.click('#native-analyze')
                         expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
                         preview_ms=round((time.perf_counter()-t)*1000)
@@ -97,6 +101,7 @@ def main():
                         page.click('#native-load-saved')
                         expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
                         assert page.locator('#native-name').input_value()==draft['name']
+                        page.click('#trial-nav-log')
                         page.click('#native-review-session')
                         expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
                         page.select_option('#native-review-field-plan','primary')
