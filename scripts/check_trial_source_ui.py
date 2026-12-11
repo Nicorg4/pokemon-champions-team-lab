@@ -137,6 +137,7 @@ def main():
                         expect(page.locator('#trial-reveal-count')).to_contain_text('2/2')
                         t=time.perf_counter();page.click('#native-adapt')
                         expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
+                        expect(page.locator('#native-threat-coverage')).to_contain_text('Cobertura de amenazas')
                         live_ms=round((time.perf_counter()-t)*1000)
                         shot(page,'05-real-catalog-live')
                         page.click('#native-save-reveal')

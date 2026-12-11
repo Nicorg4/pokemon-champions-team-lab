@@ -225,6 +225,18 @@ def main():
                             assert page.locator('#native-reveal-2').input_value()=='2'
                             page.click('#native-adapt')
                             expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
+                            expect(page.locator('#native-threat-coverage')).to_contain_text('Cobertura de amenazas')
+                            with page.expect_download() as ev:page.click('#native-export-analysis')
+                            before_audit=json.loads(Path(ev.value.path()).read_text())
+                            page.locator('#native-threat-audit-panel > summary').click()
+                            page.click('#native-threat-audit')
+                            expect(page.locator('#native-threat-result')).to_contain_text('Auditoría M31',timeout=30000)
+                            with page.expect_download() as ev:page.click('#native-threat-export')
+                            threat=json.loads(Path(ev.value.path()).read_text())
+                            assert threat['diagnostic']['rankingActive'] is False and threat['live']==before_audit['live']
+                            with page.expect_download() as ev:page.click('#native-export-analysis')
+                            assert json.loads(Path(ev.value.path()).read_text())==before_audit
+                            page.locator('#native-threat-audit-panel > summary').click()
                             shot(page,'08-live')
                             page.click('#native-save-reveal')
                             expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')

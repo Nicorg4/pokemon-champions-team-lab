@@ -2,7 +2,7 @@
 // Worker-owned operation. Input edits invalidate the entire preview;
  // reveal is a separate, explicitly locked request.
 let nativeDecisionWorker=null,nativeDecisionSerial=0,nativeAnalysis=null,nativeLive=null,nativeRivalDraft=null,nativeDecisionReady=false,nativeDecisionBusy=false,nativeDecisionInput=null;
-let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null,nativeChallenge=null,nativeRefined=null;
+let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null,nativeChallenge=null,nativeRefined=null,nativeThreatAudit=null;
 let nativeJournalEnabled=false,nativeTrialEnabled=false,nativeRecordedId=null,nativeRevealStarted=false,nativeRevealRecorded=false,nativeFeedbackRecorded=false,nativeSaving=false;
 const nativeDecisionEl=id=>$('native-'+id);
 const nativeUnified=()=>nativeDecisionInput?.engineRevision==='native-decision-m23-v1';
@@ -191,17 +191,19 @@ function startNativeDecisionWorker(input,resume=null){
       const latest=await api('native/journal/detail',{id:resume.id});
       if(worker!==nativeDecisionWorker||m.requestId!==nativeDecisionSerial)return;
       if(latest.events.preview.sha256!==resume.sha256||latest.events.reveal||latest.events.feedback)throw Error('La sesión cambió. Revisá el historial actualizado.');
-      nativeRecordedId=resume.id;nativeAnalysis=resume.preview;renderNativeAnalysis(nativeAnalysis,m.elapsedMs);
+      nativeRecordedId=resume.id;nativeAnalysis=resume.preview;renderNativeAnalysis(nativeAnalysis,m.elapsedMs);renderThreatCoverage(m.threatCoverage);
       nativeDecisionEl('journal-status').textContent='Preview registrado · recuperado sin reescritura · '+latest.events.preview.availableAt;
       const recoveredSerial=nativeDecisionSerial;
       try{const evidence=await api('native/journal/evidence',{id:resume.id});if(recoveredSerial===nativeDecisionSerial&&nativeRecordedId===resume.id){renderPriorEvidence(evidence);await renderPriorOpponentObservations(resume.id,recoveredSerial);}}catch(e){if(recoveredSerial===nativeDecisionSerial)nativeDecisionEl('prior-evidence').textContent='Evidencia previa no disponible: '+e.message;}
      }catch(e){if(worker!==nativeDecisionWorker)return;invalidateNativeDecision();nativeDecisionEl('analysis-status').textContent=e.message;}
-    }else{nativeAnalysis=m.result;renderNativeAnalysis(m.result,m.elapsedMs);}
+    }else{nativeAnalysis=m.result;renderNativeAnalysis(m.result,m.elapsedMs);renderThreatCoverage(m.threatCoverage);}
    }
    if(m.kind==='quartet-progress')nativeDecisionEl('quartet-result').textContent='Cuartetos '+m.progress.completed+'/'+m.progress.total+' · '+m.progress.branches+' ramas…';
    if(m.kind==='quartet-comparison'){nativeQuartetComparison=m.result;renderNativeQuartets(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='refine-progress')nativeDecisionEl('refine-result').textContent='Leads/Mega '+m.progress.completed+'/'+m.progress.total+' · '+m.progress.branches+' ramas…';
    if(m.kind==='refined-quartet'){nativeRefined=m.result;renderNativeRefinement(m.result,m.elapsedMs);nativeBusy(false);}
+   if(m.kind==='threat-audit'){nativeThreatAudit=m.result;renderThreatAudit(m.result,m.elapsedMs);nativeBusy(false);}
+   if(m.kind==='threat-audit-error'){nativeDecisionEl('threat-result').textContent=m.error;nativeBusy(false);}
    if(m.kind==='opening-challenge'){nativeChallenge=m.result;renderOpeningChallenge(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='two-turn'){nativeT2=m.result;renderNativeT2(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='reserve-live'){
@@ -299,6 +301,9 @@ function syncNativeControls(){
  nativeDecisionEl('export-t2').disabled=nativeSaving||nativeDecisionBusy||!nativeT2;
  nativeDecisionEl('challenge').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best;
  nativeDecisionEl('export-challenge').disabled=nativeSaving||nativeDecisionBusy||!nativeChallenge;
+ nativeDecisionEl('threat-audit-panel').hidden=!nativeUnified()||!nativeLive?.read?.best?.plan;
+ nativeDecisionEl('threat-audit').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best?.plan;
+ nativeDecisionEl('threat-export').disabled=nativeSaving||nativeDecisionBusy||!nativeThreatAudit;
  nativeDecisionEl('refine-panel').hidden=!nativeQuartetComparison?.top;
  nativeDecisionEl('refine-bring').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted;
  nativeDecisionEl('refine-lead').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted||!nativeQuartetComparison?.top;
@@ -421,7 +426,7 @@ nativeDecisionEl('export-session').onclick=async()=>{
 };
 
 function clearNativeReserveResult(){
- nativeReserveLive=null;nativeT2=null;nativeChallenge=null;nativeDecisionEl('challenge-result').replaceChildren();nativeDecisionEl('reserve-result').replaceChildren();nativeDecisionEl('t2-result').replaceChildren();
+ nativeReserveLive=null;nativeT2=null;nativeChallenge=null;nativeThreatAudit=null;nativeDecisionEl('threat-result').replaceChildren();nativeDecisionEl('challenge-result').replaceChildren();nativeDecisionEl('reserve-result').replaceChildren();nativeDecisionEl('t2-result').replaceChildren();
 }
 nativeDecisionEl('compare-reserves').onclick=()=>{
  if(nativeSaving||nativeDecisionBusy||!nativeDecisionWorker||!nativeLive?.read?.best)return;
@@ -487,6 +492,33 @@ nativeDecisionEl('export-t2').onclick=()=>{
  if(nativeT2)downloadLocalJson({format:'team-lab-native-two-turn-comparison-v1',input:nativeDecisionInput,comparison:nativeT2},'team-lab-two-turn-comparison.json');
 };
 
+function renderThreatCoverage(report){
+ if(!report)return;
+ const root=nativeDecisionEl('analysis-warnings'),details=element('details');details.id='native-threat-coverage';
+ details.append(element('summary','Cobertura de amenazas por hipótesis · M31'));
+ if(report.error){details.append(element('p','Diagnóstico no disponible: '+report.error));root.append(details);return;}
+ details.append(element('p',report.missing+' pares slot/capacidad omitidos por los perfiles originales. Fuente: '+(report.evidence==='caller-provided-builds'?'builds aportadas':'posibilidades del catálogo, no frecuencia')+'.'));
+ for(const row of report.rows)details.append(element('p',row.name+' · '+row.represented.length+'/'+row.possible.length+' mecanismos · omitidos: '+(row.missing.join(' / ')||'ninguno')+' · '+row.unsupportedMoves+' moves fuera de simulación'));
+ root.append(details);
+}
+function renderThreatAudit(r,ms){
+ const root=nativeDecisionEl('threat-result');root.replaceChildren(element('p','Auditoría M31 · '+(ms/1000).toFixed(2)+' s · mismos planes, sin modificar ranking.'));
+ for(const row of r.rows)root.append(element('p',row.name+' · faltaban '+row.missing.length+' mecanismos · '+row.remaining.length+' aún sin cubrir'));
+ for(const [label,g] of [['Hipótesis originales',r.baseline],['Hipótesis adicionales',r.additional]]){
+  root.append(element('h4',label+' · '+g.covered+'/'+g.hypotheses+' tableros'));
+  for(const p of g.plans)root.append(element('p',(p.index===0?'Principal':'Alternativa')+' · peor '+(p.worst===null?'—':number(p.worst))+' · media '+(p.mean===null?'—':number(p.mean))+' · '+p.branches+' ramas · '+p.unsupported+' tableros sin plan legal'));
+ }
+ root.append(element('small','Scores condicionales en el mismo modelo, no probabilidades. Si difiere la cobertura de planes, no comparar como si fuera equivalente.'));
+}
+nativeDecisionEl('threat-audit').onclick=()=>{
+ if(!nativeUnified()||nativeSaving||nativeDecisionBusy||!nativeDecisionWorker||!nativeLive?.read?.best?.plan)return;
+ const {reveal,bring,lead,mega,read}=nativeLive,plans=[read.best?.plan,read.alternative?.plan].filter(Boolean);
+ nativeThreatAudit=null;nativeBusy(true);nativeDecisionEl('threat-result').textContent='Evaluando las mismas acciones contra más hipótesis…';
+ nativeDecisionWorker.postMessage({kind:'threat-audit',requestId:++nativeDecisionSerial,payload:{reveal,selection:{bring,lead,mega},plans}});
+};
+nativeDecisionEl('threat-export').onclick=()=>{
+ if(nativeThreatAudit&&nativeLive)downloadLocalJson({format:'team-lab-threat-audit-v1',input:nativeDecisionInput,live:nativeLive,diagnostic:nativeThreatAudit},'team-lab-threat-audit.json');
+};
 function renderOpeningChallenge(r,ms){
  const root=nativeDecisionEl('challenge-result');root.replaceChildren(element('p','Auditoría M22 · '+r.scope.covered+'/'+r.scope.hypotheses+' hipótesis · '+r.metrics.branches+' ramas · '+(ms/1000).toFixed(2)+' s.'));
  if(!r.candidate){root.append(element('p','Sin plan evaluable.'));return;}
