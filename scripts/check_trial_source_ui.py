@@ -98,7 +98,7 @@ def main():
                         page.click('#native-save-reveal')
                         expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
                     else:
-                        page.click('#native-load-saved')
+                        page.locator('#trial-team-library [data-source=saved]').first.click()
                         expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
                         assert page.locator('#native-name').input_value()==draft['name']
                         page.click('#trial-nav-log')
