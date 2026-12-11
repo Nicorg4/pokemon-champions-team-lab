@@ -193,6 +193,8 @@ function startNativeDecisionWorker(input,resume=null){
       if(latest.events.preview.sha256!==resume.sha256||latest.events.reveal||latest.events.feedback)throw Error('La sesión cambió. Revisá el historial actualizado.');
       nativeRecordedId=resume.id;nativeAnalysis=resume.preview;renderNativeAnalysis(nativeAnalysis,m.elapsedMs);
       nativeDecisionEl('journal-status').textContent='Preview registrado · recuperado sin reescritura · '+latest.events.preview.availableAt;
+      const recoveredSerial=nativeDecisionSerial;
+      try{const evidence=await api('native/journal/evidence',{id:resume.id});if(recoveredSerial===nativeDecisionSerial&&nativeRecordedId===resume.id){renderPriorEvidence(evidence);await renderPriorOpponentObservations(resume.id,recoveredSerial);}}catch(e){if(recoveredSerial===nativeDecisionSerial)nativeDecisionEl('prior-evidence').textContent='Evidencia previa no disponible: '+e.message;}
      }catch(e){if(worker!==nativeDecisionWorker)return;invalidateNativeDecision();nativeDecisionEl('analysis-status').textContent=e.message;}
     }else{nativeAnalysis=m.result;renderNativeAnalysis(m.result,m.elapsedMs);}
    }
@@ -337,6 +339,31 @@ async function journalAction(fn,root){
  catch(e){if(serial===nativeDecisionSerial)root.textContent=e.message;}
  finally{if(serial===nativeDecisionSerial){nativeSaving=false;syncNativeControls();}await refreshNativeJournal();}
 }
+async function renderPriorOpponentObservations(id,serial){
+ const root=nativeDecisionEl('prior-evidence');
+ try{
+  const report=await api('native/journal/opponent-observations',{id});
+  if(serial!==nativeDecisionSerial||nativeRecordedId!==id)return;
+  root.querySelector('.native-opponent-history')?.remove();
+  const section=element('details');section.className='native-opponent-history';
+  section.append(element('summary','Opponent Intel · observaciones anteriores al preview'),element('p','Season actual: '+report.sessions.sameSeason+' sesiones · otras seasons: '+report.sessions.otherSeason+' · sin Learning ni probabilidades.'));
+  if(report.truncated)section.append(element('p','Límite de historial aplicado: '+report.examined+'/'+report.eligibleBeforeBound));
+  for(const row of report.rows){
+   const card=element('div');card.className='build';
+   card.append(element('strong',row.name));
+   for(const [key,label] of [['sameSeason','Season actual'],['otherSeason','Otras seasons']]){
+    const d=row[key];card.append(element('p',label+' · '+d.previews+' previews · '+d.lead+' leads registrados · '+d.observedBack+' reservas registradas'));
+    for(const [k,name] of [['moves','Moves reportados'],['attemptedMoves','Intentados (no ejecutados necesariamente)'],['abilities','Abilities'],['items','Items'],['megaForms','Megas']]){
+     if(d[k].distinct)card.append(element('p',name+' · '+d[k].labels.map(x=>x.label+' ('+x.sessions+')').join(' / ')));
+    }
+   }
+   section.append(card);
+  }
+  root.append(section);
+ }catch(e){
+  if(serial===nativeDecisionSerial&&nativeRecordedId===id){const note=element('p','Opponent Intel no disponible: '+e.message);note.className='native-opponent-history';root.append(note);}
+ }
+}
 function renderPriorEvidence(report){
  const root=nativeDecisionEl('prior-evidence');root.replaceChildren(element('h3','Evidencia previa · build exacta'));
  root.append(element('p',report.sample+' feedback anteriores al preview guardado de la misma revisión/configuración; no modifica ranking.'));
@@ -353,7 +380,7 @@ nativeDecisionEl('save-preview').onclick=()=>{
   if(serial!==nativeDecisionSerial)return;
   nativeRecordedId=r.session;nativeDecisionEl('journal-status').textContent='Preview registrado antes del reveal · '+r.availableAt;
   const evidence=await api('native/journal/evidence',{id:r.session});
-  if(serial===nativeDecisionSerial)renderPriorEvidence(evidence);
+  if(serial===nativeDecisionSerial){renderPriorEvidence(evidence);await renderPriorOpponentObservations(r.session,serial);}
  },nativeDecisionEl('journal-status'));
 };
 nativeDecisionEl('save-reveal').onclick=()=>{

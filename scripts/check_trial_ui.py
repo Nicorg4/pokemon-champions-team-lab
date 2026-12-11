@@ -198,6 +198,7 @@ def main():
                             expect(page.locator('#trial-bring-cards > article')).to_have_count(4)
                             page.click('#native-save-preview')
                             expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
+                            expect(page.locator('.native-opponent-history')).to_contain_text('Season actual: 0 sesiones')
                             with page.expect_download() as ev:page.click('#native-export-analysis')
                             original_preview=json.loads(Path(ev.value.path()).read_text())
                             page.reload(wait_until='domcontentloaded')

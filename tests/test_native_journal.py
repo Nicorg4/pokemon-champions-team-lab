@@ -180,6 +180,39 @@ class NativeJournalTests(unittest.TestCase):
             self.assertEqual(other.register_get({'id':sid})['revision'],0)
             self.assertEqual(other.db.execute('PRAGMA user_version').fetchone()[0],2)
         finally:other.close()
+    def test_opponent_observations_use_finalized_revision_as_of_preview_not_current_state(self):
+        def record(season='M-9',move='Hit',final=True):
+            p=fixture(season=season);p['input']['rivalDraft']={'members':[{'moves':['Not observed']}]}
+            sid=self.j.preview(p)['session'];self.j.reveal(revealed(sid))
+            d=self.j.register_get({'id':sid})['draft']
+            d['rivalBack']=[5]
+            d['turns']=[{'turn':1,'opp':[{'slot':3,'actionType':'move','move':move}]},{'turn':2,'opp':[{'slot':3,'actionType':'move','move':move},{'slot':4,'actionType':'none','attemptedMove':'Protect'}]}]
+            d['rivalObservations']=[{'slot':3,'moves':[move],'ability':'Reported ability','item':'Reported item'}]
+            self.j.register_save({'id':sid,'expectedRevision':0,'draft':d})
+            if final:self.j.feedback({**feedback(sid),'register':{'expectedRevision':1,'draft':d}})
+            return sid,d
+        early,d=record();record(season='M-8',move='Old move');pending,dp=record(move='Pending',final=False)
+        # Correction available before target is used; later correction is not.
+        d['rivalObservations'][0]['item']='Corrected item'
+        self.j.register_save({'id':early,'expectedRevision':2,'draft':d,'reason':'Early review'})
+        target=self.j.preview(fixture())['session']
+        first=self.j.opponent_observations({'id':target})
+        d['rivalObservations'][0]['item']='Future correction'
+        self.j.register_save({'id':early,'expectedRevision':3,'draft':d,'reason':'Later review'})
+        self.j.feedback({**feedback(pending),'register':{'expectedRevision':1,'draft':dp}})
+        self.assertEqual(first,self.j.opponent_observations({'id':target}))
+        rows={r['name']:r for r in first['rows']}
+        self.assertEqual(first['sessions'],{'sameSeason':1,'otherSeason':1})
+        same=rows['c']['sameSeason']
+        self.assertEqual((same['previews'],same['lead'],same['observedBack']),(1,1,0))
+        self.assertEqual(same['moves']['labels'],[{'label':'Hit','sessions':1}])
+        self.assertEqual(same['items']['labels'],[{'label':'Corrected item','sessions':1}])
+        self.assertEqual(rows['c']['otherSeason']['moves']['labels'],[{'label':'Old move','sessions':1}])
+        self.assertEqual(rows['d']['sameSeason']['moves']['labels'],[])
+        self.assertEqual(rows['d']['sameSeason']['attemptedMoves']['labels'],[{'label':'Protect','sessions':1}])
+        self.assertEqual(rows['e']['sameSeason']['observedBack'],1)
+        self.assertFalse(first['rankingActive']);self.assertIsNone(first['probabilities'])
+        self.assertNotIn('Not observed',json.dumps(first))
     def test_feedback_cutoff_and_attribution_are_separate(self):
         early=self.j.preview(fixture())['session'];self.j.reveal(revealed(early));self.j.feedback(feedback(early))
         own=self.j.preview(fixture())['session'];self.j.reveal(revealed(own,bring=[1,2,3,5]));self.j.feedback(feedback(own,plan='own'))

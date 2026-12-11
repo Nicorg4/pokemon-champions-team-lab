@@ -147,3 +147,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M31.1: source-first native mode and interaction diagnostics; M23 ranking unchanged. User explicitly prioritizes completing functional migration before integrated visual refinement. See m31-tactical-parity.md.
 
 - M31.2: explicit omitted rival control capability coverage and additional one-move stress audit of fixed live plans. Existing policy immutable; source-catalog control added. CI pending.
+
+- M31.3: opponent observation intelligence tied to preview cutoff, final revisions only, season-separated, no ranking or learning. Restore original capability to inspect prior observed facts without importing hidden information. CI pending.

@@ -4,6 +4,7 @@ Client-reported decisions, not a signed or independently recomputed engine
 record. Availability comes from the local server, not client timestamps.
 """
 from collections import defaultdict
+from native_opponent_evidence import aggregate as aggregate_opponent_observations,MAX_SESSIONS
 from native_register import normalize_register,blank_register,opponent_facts,selection_conflicts,validate_feedback_context,action_comparison,normalize_feedback_draft
 import hashlib
 import json
@@ -410,6 +411,25 @@ class NativeJournal:
                     exact_preview['lead'][f['lead'] if eligible['lead'] and set(r['bring'])==set(target_top['bring']) and set(r['lead'])==set(target_top['lead']) and r.get('mega')==target_top.get('mega') else 'notAttributed']+=1
             return {'scope':'exact-build-prior-feedback-only','cutoff':context['availableAt'],'sample':considered,
                     'revision':context['body']['preview']['revision'],'feedback':counts,'turnByPlan':turn_by_plan,'exactPreview':{'sample':exact_sample,'feedback':exact_preview},'resultSecondary':results,'rankingActive':False,'clientReported':True}
+
+    def opponent_observations(self,value):
+        if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected preview id')
+        with self.lock:
+            target=self._read(value['id'])
+            if not target:raise ValueError('Unknown preview')
+            pre=target['preview'];i=pre['body']['input']
+            query="""FROM native_events f JOIN native_events p ON p.session=f.session AND p.phase='preview'
+                     WHERE f.phase='feedback' AND f.available_at<? AND json_extract(p.body,'$.input.catalogSha256')=?
+                       AND json_extract(p.body,'$.input.regulation')=?"""
+            args=(pre['availableAt'],i['catalogSha256'],i['regulation'])
+            total=self.db.execute('SELECT COUNT(*) '+query,args).fetchone()[0]
+            ids=self.db.execute('SELECT f.session '+query+' ORDER BY f.available_at DESC,f.session LIMIT ?',(*args,MAX_SESSIONS)).fetchall()
+            def records():
+                for (sid,) in ids:
+                    events=self._read(sid)
+                    yield events,self._register_read(sid,events)
+            report=aggregate_opponent_observations(pre,records())
+            return {**report,'eligibleBeforeBound':total,'examined':len(ids),'truncated':total>len(ids),'clientReported':True}
 
     def live_evidence(self,value):
         """Exact, prior, same-revision live-plan evidence.
