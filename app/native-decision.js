@@ -542,6 +542,9 @@ function renderThreatShadow(r,ms){
  for(const [k,label] of [['baseline','Originales'],['fit','Ampliadas de búsqueda'],['held','Reservadas']]){
   const d=r.deltas?.[k],g=r.groups?.[k];if(g)root.append(element('p',label+' · '+g.covered+'/'+g.hypotheses+' tableros · Δ peor '+(d?number(d.worst):'—')+' · Δ media '+(d?number(d.mean):'—')));
  }
+ if(r.continuation?.cases.length){const d=element('details');d.append(element('summary','T2 condicional · mismas peores ramas reservadas'));
+  for(const [i,c] of r.continuation.cases.entries()){d.append(element('strong','Testigo '+(i+1)));for(const p of c.plans)d.append(element('p',(p.index===0?'Original':'Candidato')+' · T1 '+(p.t1Score===null?'—':number(p.t1Score))+' · peor T2 '+(p.t2Worst===null?'sin cobertura completa':number(p.t2Worst))+' · '+p.branches+' ramas'));}
+  d.append(element('small','Continuaciones condicionadas al tablero hipotético resuelto; no se usaron para elegir el candidato.'));root.append(d);}
  root.append(element('small','Evaluación interna, no partida real ni probabilidad. No se incorpora al journal como recomendación.'));
 }
 nativeDecisionEl('threat-shadow').onclick=()=>{

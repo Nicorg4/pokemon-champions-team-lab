@@ -1,7 +1,7 @@
 // M31: I5b opponent capability coverage, separate from historical priors.
 // Stress variants are possible moves, never observed or statistically likely
 // sets. Existing M16/M23 hypothesis generator and snapshots stay unchanged.
-import {compareResolvedOpenings} from './native-decision.mjs';
+import {compareResolvedOpenings,resolvedContinuation} from './native-decision.mjs';
 import {moveCapability} from './native-capabilities.mjs';
 import {opponentScenarios,revealScenarios,expandReserveScenarios} from './native-opponent.mjs';
 import {initializeBoard,actionCandidates,createDamageOracle,simulateTurn,boardValue,actionThreat} from './native-turn.mjs';
@@ -156,6 +156,30 @@ export function auditThreatPlans(knowledge,draft,names,reveal,selection,plans,{r
  return {scope:h.scope,rankingActive:false,probabilities:null,responseCap,rows:h.rows,baseline:group(h.baseline),additional:group(h.added),limits:[...h.limits,'All-hit adverse rolls, bounded common opponent response pool. Fixed plans only; no reselection, no independent gameplay result. Unsupported plans counted, not interpreted as neutral.']};
 }
  
+// Paired T2 inspection of the union of the two held-out worst T1 witnesses.
+// Neither witness affects selection. Both plans face the exact same initial
+// hidden board and opponent actions. T2 remains conditional on resolved state.
+function pairedContinuation(boards,plans,group,oracle){
+ const witnesses=new Map();
+ for(const p of group.plans){const w=p.witness;if(w)witnesses.set(w.scenario+'|'+w.opponent.map(actionKey).sort().join(';'),w);}
+ const cases=[];
+ for(const w of witnesses.values()){
+  const b=boards.find(x=>x.id===w.scenario)?.board;if(!b)continue;
+  const rows=plans.map((plan,index)=>{
+   if(plan.some(a=>!actionCandidates(b,b.actors.find(x=>x.id===a.actor)).some(x=>actionKey(x)===actionKey(a))))return {index,status:'unsupported-t1',t1Score:null,t2Worst:null,coverage:0,branches:0};
+   const x=simulateTurn(b,[...plan,...w.opponent],oracle,{rollMode:'stress',tie:'rival-first'});
+   const v=boardValue(x,oracle,{dedupeThreats:true}),c=resolvedContinuation(x,oracle);
+   const terminal=c.status==='terminal',coverage=terminal?1:c.best?.coverage??0;
+   return {index,status:c.status,t1Score:v.score,t2Worst:terminal?c.value.score:coverage===1?c.best?.worst??null:null,coverage,branches:c.branches,
+    boardAtT2:{oursAlive:[...x.actors,...x.reserves].filter(a=>a.side==='ours'&&a.hp>0).length,rivalAlive:[...x.actors,...x.reserves].filter(a=>a.side==='rival'&&a.hp>0).length,
+     trickRoom:x.field.trickRoom,ownTailwind:x.field.ours.tailwind,rivalTailwind:x.field.rival.tailwind,weather:x.field.weather,terrain:x.field.terrain}};
+  });
+  cases.push({scenario:w.scenario,opponent:w.opponent,plans:rows,delta:rows.every(r=>r.t2Worst!==null)?rows[1].t2Worst-rows[0].t2Worst:null});
+ }
+ return {scope:'paired-held-witness-conditional-t2-v1',selectionUsed:false,cases,branches:cases.reduce((n,c)=>n+c.plans.reduce((s,p)=>s+p.branches,0),0),
+  limits:['At most two distinct held-out worst T1 witnesses, not an exhaustive T2 search. Resolved hidden state and visible replacements are known for each conditional continuation. Not a live policy or win probability.']};
+}
+
 // Shadow selection only. Split by complete move-substitution family BEFORE
 // candidate selection; no reserve sibling of a withheld variant can train it.
 export function searchThreatCandidate(knowledge,draft,names,reveal,selection,original,{rivalDraft=null,maxBoards=96,responseCap=16}={}){
@@ -181,6 +205,6 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
  const deltas=Object.fromEntries(Object.entries(groups).map(([k,g])=>[k,g.plans.every(p=>p.worst!==null)?{worst:g.plans[1].worst-g.plans[0].worst,mean:g.plans[1].mean-g.plans[0].mean}:null]));
  const verdict=!comparable?'incomplete-comparison':samePlan?'same-plan':Object.values(deltas).some(d=>d.worst<0||d.mean<0)?'observed-model-regression':deltas.held.worst>0?'conditional-nonregression-held-worst-improved':'no-demonstrated-held-worst-improvement';
  return {...common,status:comparable?'conditional-comparison':'incomplete-comparison',partition,candidate,groups,searchBranches:search.metrics.branches,
-  samePlan,deltas,verdict,
+  samePlan,deltas,verdict,continuation:pairedContinuation(boards(held),plans,groups.held,oracle),
   limits:[...h.limits,'Held-out complete move-substitution families, not independent real matches. Fixed original and candidate compared on same response sample. No automatic promotion.']};
 }

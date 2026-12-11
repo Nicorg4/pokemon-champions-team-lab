@@ -18,6 +18,15 @@ class AuditLegacyEvidenceTests(unittest.TestCase):
         self.assertEqual(c['structuralReviewCandidates'],1)
         self.assertEqual(r['total']['feedback']['selectionWorked']['Parcialmente'],1)
         self.assertFalse(r['semanticReplayVerified']);self.assertFalse(r['rankingActive']);self.assertEqual(data,before)
+    def test_retained_top_five_is_not_a_full_ranking_or_live_replay(self):
+        rows=[{'schema':1,'rank':i,'names':['a','b','c','d'],'lead':['a','b'],'turn':'conditional'} for i in range(1,6)]
+        r={'names':['a','b','c','d'],'lead':['a','b'],'rank':1,'turn':'live'}
+        logs=[{'candidateSnapshot':rows,'recommended':r},{'candidateSnapshot':rows,'recommended':{**r,'rank':14}},
+              {'candidateSnapshot':rows,'recommended':r,'recommendationSnapshotInvalid':'stale'}]
+        data={'state':{'logs':logs}};before=deepcopy(data);a=audit(data);c=a['total']['snapshotWitnesses']
+        self.assertEqual(c,{'records':3,'rows':15,'wellFormedRows':15,'completeRetainedTop5':3,'chosenRankComparable':1,
+                           'chosenBringEqual':1,'chosenLeadEqual':1,'candidateVsSelectedTurnTextDifferent':1,'chosenRankOutsideRetainedTop5':1,'notComparable':1})
+        self.assertFalse(a['historicalBuildsVerified']);self.assertFalse(a['semanticReplayVerified']);self.assertEqual(data,before)
     def test_no_fabricated_preview_or_form_alias(self):
         data={'state':{'logs':[{'team':'test','previewRivals':[{'name':x} for x in 'abcdee'],'rivalLead':['a','b'],
             'recommended':{'names':['Mega A','b','c','d'],'loggedSelection':['a','b','c','d']},'candidateSnapshot':[{'rank':1}]}]}}

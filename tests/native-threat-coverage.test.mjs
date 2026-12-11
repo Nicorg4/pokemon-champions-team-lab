@@ -39,6 +39,8 @@ test('shadow candidate withholds complete variant families before selection',()=
  assert.equal(r.status,'conditional-comparison');
  assert.equal(r.rankingActive,false);assert.equal(r.selectionUsedHoldout,false);assert.equal(r.automaticPromotion,false);
  assert.ok(r.verdict);for(const [key,g] of Object.entries(r.groups))assert.equal(r.deltas[key].worst,g.plans[1].worst-g.plans[0].worst);
+ assert.equal(r.continuation.selectionUsed,false);assert.ok(r.continuation.cases.length>=1&&r.continuation.cases.length<=2);
+ for(const c of r.continuation.cases){assert.ok(r.partition.held.includes(c.scenario));assert.equal(c.plans.length,2);assert.ok(c.plans.every(p=>p.t1Score!==null));if(r.samePlan)assert.equal(c.delta,0);}
  assert.ok(r.partition.heldFamilies.length&&r.partition.fitFamilies.length);
  assert.ok(r.partition.heldFamilies.every(x=>!r.partition.fitFamilies.includes(x)));
  assert.equal(r.partition.held.length,6*r.partition.heldFamilies.length);
