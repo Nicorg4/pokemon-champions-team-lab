@@ -224,3 +224,13 @@
 .trial-sprite-toggle{display:flex;align-items:center;gap:8px;flex-direction:row!important}
 .trial-sprite-toggle input{width:auto!important}
 .trial-sprite img{image-rendering:auto}
+
+/* M30 Register: optional observed actions, separate from simulated plans. */
+.native-register{border:1px solid #485575;border-radius:10px;padding:10px;margin:12px 0;background:#0d1728;overflow-wrap:anywhere}
+.native-register h3,.native-register h4{margin:4px 0;font-size:1rem}.native-register p{margin:5px 0;font-size:.82rem}
+.register-status{color:#9ee5d7}.register-selection{padding:8px;border:1px solid #344057;border-radius:8px;margin:6px 0}
+.register-selection .fields{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.register-actors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.register-actor{min-width:0;padding:8px;background:#152038;border:1px solid #354563;border-radius:8px}.register-actor label{display:block;margin:5px 0;font-size:.75rem}.register-actor input,.register-actor select{width:100%;font-size:.8rem}
+.register-actor details{font-size:.75rem;margin-top:8px}.register-turn-bar,.register-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.register-turn-bar button[aria-pressed=true]{border-color:#a78bfa;background:#34245b}
+.native-register details{margin:8px 0}.native-register details summary{cursor:pointer}
+@media(max-width:1000px){.register-actors{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:530px){.register-actors,.register-selection .fields{grid-template-columns:1fr}}

@@ -16,6 +16,7 @@ function showTrialView(view){
   panel.hidden=key!==view;trialShell.nav[key].setAttribute('aria-current',key===view?'page':'false');
  }
  if(view==='battle')syncTrialSteps();
+ if(typeof registerRenderAll==='function')for(const s of new Set(registerMounts.values()))registerRenderAll(s);
  if(view==='stats')loadTrialStats();
  if(view==='log')showTrialLogSource(trialShell.logSource);
  window.scrollTo(0,0);

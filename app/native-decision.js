@@ -37,6 +37,7 @@ function invalidateNativeDecision(){
  if(nativeDecisionWorker)nativeDecisionWorker.terminate();
  nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeQuartetComparison=null;clearNativeRefinement();nativeDecisionEl('quartet-result').replaceChildren();nativeDecisionInput=null;nativeDecisionSerial++;
  nativeRecordedId=null;nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
+ if(typeof registerUnmount==='function')registerUnmount($('native-register-live'));
  if(nativeJournalEnabled){for(const id of ['selection','lead','turn','plan','adherence','result'])nativeDecisionEl('feedback-'+id).value='unknown';nativeDecisionEl('feedback-notes').value='';}
  for(const id of ['journal-status','prior-evidence','feedback-status','live-evidence'])nativeDecisionEl(id).replaceChildren();
  nativeDecisionEl('analysis-result').hidden=true;nativeDecisionEl('live-result').replaceChildren();nativeBusy(false);
@@ -308,6 +309,7 @@ nativeDecisionEl('save-reveal').onclick=()=>{
   const r=await api('native/journal/reveal',{id:nativeRecordedId,live:nativeLive});
   if(serial!==nativeDecisionSerial)return;
   nativeRevealRecorded=true;nativeDecisionEl('feedback-status').textContent='Reveal registrado · '+r.availableAt+' · la sesión no se reescribe.';
+  if(nativeTrialEnabled&&typeof registerMount==='function')registerMount($('native-register-live'),r.session);
   const prior=await api('native/journal/live-evidence',{id:r.session});
   if(serial===nativeDecisionSerial)renderLiveEvidence(prior);
  },nativeDecisionEl('feedback-status'));
@@ -318,7 +320,9 @@ nativeDecisionEl('save-feedback').onclick=()=>{
   const value={id:nativeRecordedId};
   for(const id of ['selection','lead','turn','plan','adherence','result'])value[id]=nativeDecisionEl('feedback-'+id).value;
   const notes=nativeDecisionEl('feedback-notes').value;if(notes)value.notes=notes;
+  if(nativeTrialEnabled&&typeof registerFinalPayload==='function')value.register=await registerFinalPayload(value.id,value);
   const r=await api('native/journal/feedback',value);
+  if(nativeTrialEnabled&&typeof registerAfterFeedback==='function')await registerAfterFeedback(value.id);
   if(serial!==nativeDecisionSerial)return;
   nativeFeedbackRecorded=true;nativeDecisionEl('feedback-status').textContent='Feedback registrado · '+r.availableAt+' · evidencia todavía en modo lectura.';
  },nativeDecisionEl('feedback-status'));
@@ -492,6 +496,7 @@ nativeDecisionEl('review-session').onclick=async()=>{
   if(!live){root.append(element('p','Preview sin reveal registrado. No se puede reconstruir evidencia de ejecución ni reanudar el motor desde aquí.'));return;}
   root.append(element('p','Bring real · '+names(live.bring)),element('p','Lead real · '+names(live.lead)),element('p','Reveal · '+live.reveal.map(s=>p.input.rivals[s-1]).join(' / ')));
   renderPlan(root,'Principal registrado',live.read.best);renderPlan(root,'Alternativa registrada',live.read.alternative);
+  if(nativeTrialEnabled&&typeof registerMount==='function'){const panel=element('div');panel.id='native-register-review';root.append(panel);registerMount(panel,id);}
   if(feedback){root.append(element('h3','Feedback registrado'),element('p','Registro inmutable. No modifica la recomendación.'));
    const fields=element('div');fields.className='fields';
    for(const key of ['selection','lead','turn','plan','adherence','result']){const source=nativeDecisionEl('feedback-'+key),label=source.parentElement.firstChild.textContent,value=Array.from(source.options).find(o=>o.value===feedback[key])?.textContent??feedback[key]??'—';const card=element('div');card.className='build';card.append(element('small',label),element('strong',value));fields.append(card);}
@@ -512,7 +517,9 @@ nativeDecisionEl('review-session').onclick=async()=>{
    try{
     const value={id,...Object.fromEntries(Object.entries(selects).map(([k,s])=>[k,s.value]))};
     if(notes.value)value.notes=notes.value;
+    if(nativeTrialEnabled&&typeof registerFinalPayload==='function')value.register=await registerFinalPayload(id,value);
     await api('native/journal/feedback',value);
+    if(nativeTrialEnabled&&typeof registerAfterFeedback==='function')await registerAfterFeedback(id);
     if(serial===nativeReviewSerial){status.textContent='Feedback pendiente guardado.';for(const s of Object.values(selects))s.disabled=true;notes.disabled=true;}
     await refreshNativeJournal();
    }catch(e){if(serial===nativeReviewSerial){status.textContent=e.message;button.disabled=false;}}

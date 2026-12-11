@@ -1,0 +1,199 @@
+'use strict';
+// I5b Register + Quick T1 + Timeline, bound to the recorded reveal.
+// Never copies plan actions or hypothetical field state into observations.
+const registerCache=new Map(),registerLoads=new Map();
+const registerMounts=new Map();
+const registerClone=x=>JSON.parse(JSON.stringify(x));
+const registerFields=['move','attemptedMove','target','megaForm','hp','status','ability','item'];
+const registerFlags=['mega','fainted','itemConsumed'];
+const registerFieldFlags=['ourTailwind','rivalTailwind','trickRoom','ourReflect','ourLightScreen','rivalReflect','rivalLightScreen'];
+const registerActor=slot=>({slot,actionType:'unknown',switchTo:null,noActionReason:'unknown',order:null,
+ ...Object.fromEntries(registerFields.map(k=>[k,''])),...Object.fromEntries(registerFlags.map(k=>[k,null]))});
+const registerField=()=>({weather:'',terrain:'',...Object.fromEntries(registerFieldFlags.map(k=>[k,null]))});
+function registerNode(tag,cls,text){const n=element(tag,text);if(cls)n.className=cls;return n;}
+function registerButton(label,fn,cls='secondary'){const n=registerNode('button',cls,label);n.type='button';n.onclick=fn;return n;}
+function registerSelect(parent,label,values,value,change){
+ const wrap=element('label',label),n=element('select');options(n,values.map(v=>typeof v==='string'?{value:v,label:v}:v));
+ n.value=value==null?'':String(value);n.onchange=()=>change(n.value);wrap.append(n);parent.append(wrap);return n;
+}
+function registerText(parent,label,value,change,{max=100,type='text',rows=0,list=[]}={}){
+ const wrap=element('label',label),n=element(rows?'textarea':'input');if(rows)n.rows=rows;else n.type=type;
+ n.maxLength=max;n.value=value??'';n.oninput=()=>change(n.value);
+ if(list.length&&!rows){const dl=element('datalist');dl.id='register-moves-'+(++registerListSerial);for(const v of list)dl.append(new Option(v,v));n.setAttribute('list',dl.id);wrap.append(dl);}
+ wrap.append(n);parent.append(wrap);return n;
+}
+let registerListSerial=0;
+function registerNames(s,side){return side==='our'?s.record.events.preview.body.input.draft.members.map(m=>m.name):s.record.events.preview.body.input.rivals;}
+function registerChoices(s,side,allowed=Array.from({length:6},(_,i)=>i+1)){
+ const names=registerNames(s,side);return [{value:'',label:'Sin registrar'},...allowed.map(slot=>({value:String(slot),label:names[slot-1]}))];
+}
+function registerBool(parent,label,value,change){return registerSelect(parent,label,[{value:'',label:'Desconocido'},{value:'yes',label:'Sí'},{value:'no',label:'No'}],value==null?'':value?'yes':'no',v=>change(v===''?null:v==='yes'));}
+function registerCompact(d){
+ const x=registerClone(d);for(const t of x.turns)for(const side of ['our','opp'])t[side]=t[side].filter(a=>a?.slot);
+ return x;
+}
+function registerDirty(s){return JSON.stringify(registerCompact(s.draft))!==s.clean;}
+function registerStatus(s,message){
+ for(const [root,state] of registerMounts)if(state===s&&root.isConnected){
+  const n=root.querySelector('.register-status');if(n)n.textContent=message??(s.busy?'Guardando…':registerDirty(s)?'Cambios sin guardar · guardá el borrador antes de cerrar.':s.revision?'Revisión '+s.revision+' guardada · '+(s.finalized?'feedback inmutable':'borrador recuperable'):'Sin observaciones guardadas.');
+ }
+}
+function registerChange(s,structural=false){if(structural)registerRenderAll(s);else registerStatus(s);}
+function registerFromServer(s,data){
+ s.revision=data.revision;s.draft=registerClone(data.draft);s.clean=JSON.stringify(registerCompact(s.draft));s.finalized=data.finalized;s.facts=data.facts;s.history=data.history;s.reason='';
+ s.turnIndex=Math.min(s.turnIndex??0,Math.max(0,s.draft.turns.length-1));return s;
+}
+async function registerLoad(id){
+ if(registerCache.has(id))return registerCache.get(id);
+ if(!registerLoads.has(id))registerLoads.set(id,Promise.all([api('native/journal/detail',{id}),api('native/register/get',{id})]).then(([record,data])=>{
+  const s=registerFromServer({id,record,busy:false,turnIndex:0},data);registerCache.set(id,s);return s;
+ }).finally(()=>registerLoads.delete(id)));
+ return registerLoads.get(id);
+}
+async function registerMount(root,id){
+ if(!root)return;const token=String(Number(root.dataset.registerToken||0)+1);root.dataset.registerToken=token;
+ root.replaceChildren(element('p','Recuperando Register de esta sesión…'));registerMounts.delete(root);
+ try{
+  const s=await registerLoad(id);if(root.dataset.registerToken!==token||!root.isConnected)return;
+  registerMounts.set(root,s);registerRender(root,s);
+ }catch(e){if(root.dataset.registerToken===token&&root.isConnected)root.textContent=e.message;}
+}
+function registerUnmount(root){if(!root)return;root.dataset.registerToken=String(Number(root.dataset.registerToken||0)+1);registerMounts.delete(root);root.replaceChildren();}
+function registerRenderAll(s){
+ for(const [root,state] of registerMounts){if(!root.isConnected){registerMounts.delete(root);continue;}if(state===s)registerRender(root,s);}
+}
+function registerNewTurn(s){
+ if(s.draft.turns.length>=30)return;
+ const prev=s.draft.turns.at(-1),live=s.record.events.reveal.body;
+ const t={turn:s.draft.turns.length+1,our:[],opp:[],field:registerField(),comment:''};
+ if(!prev){t.our=s.draft.actualLead.map(registerActor);t.opp=live.reveal.map(registerActor);}
+ // No automatic carry of field, HP, status or action; a switch target is
+ // an observed candidate, not proof it remained active the following turn.
+ s.draft.turns.push(t);s.turnIndex=s.draft.turns.length-1;registerChange(s,true);
+}
+function registerSelection(s,root){
+ const d=s.draft,live=s.record.events.reveal.body,box=registerNode('div','register-selection');
+ const name=slots=>slots.map(i=>registerNames(s,'our')[i-1]).join(' / ');
+ box.append(element('p','Selección enviada a Live (no prueba ejecución): '+name(live.bring)+' · Lead '+name(live.lead)));
+ const confirm=registerButton('Confirmar Bring y Lead usados',()=>{
+  if(d.turns[0]?.our.some(a=>a?.slot&&!live.lead.includes(a.slot))&&!window.confirm('El T1 tiene actores distintos. ¿Cambiar la selección confirmada? Revisá los actores después.'))return;
+  d.actualBring=[...live.bring];d.actualLead=[...live.lead];
+  if(!d.turns.length)registerNewTurn(s);else{if(!d.turns[0].our.filter(Boolean).length)d.turns[0].our=d.actualLead.map(registerActor);registerChange(s,true);}
+ });
+ box.append(confirm,registerButton('Dejar selección sin confirmar',()=>{d.actualBring=[];d.actualLead=[];registerChange(s,true);}));
+ const controls=registerNode('div','fields');box.append(controls);
+ for(const [key,label,count] of [['actualBring','Bring real',4],['actualLead','Lead real',2]]){
+  for(let i=0;i<count;i++){
+   registerSelect(controls,label+' '+(i+1),registerChoices(s,'our'),d[key][i],v=>{
+    const values=Array.from({length:count},(_,j)=>d[key][j]??null);values[i]=v?Number(v):null;d[key]=values;registerChange(s,true);
+   });
+  }
+ }
+ const warning=(d.actualBring.filter(Boolean).length===4&&d.actualBring.every(x=>x!=null)&&[...d.actualBring].sort().join()!==[...live.bring].sort().join())||(d.actualLead.filter(Boolean).length===2&&[...d.actualLead].sort().join()!==[...live.lead].sort().join());
+ if(warning)box.append(element('p','La selección confirmada difiere de Live. No atribuyas feedback al plan que no se ejecutó; dejá las etiquetas incompatibles sin evaluar.'));
+ root.append(box);
+}
+function registerActorCard(s,t,side,index,root){
+ const rows=t[side],a=rows[index],own=side==='our',names=registerNames(s,side),card=registerNode('article','register-actor');
+ const allowed=own?(t.turn===1&&s.draft.actualLead.filter(Boolean).length===2?s.draft.actualLead:s.draft.actualBring.filter(Boolean).length===4?s.draft.actualBring:[1,2,3,4,5,6]):t.turn===1?s.record.events.reveal.body.reveal:[1,2,3,4,5,6];
+ card.append(element('h4',(own?'Propio':'Rival')+' '+(index+1)+(a?.slot?' · '+names[a.slot-1]:'')));
+ registerSelect(card,'Pokémon activo',registerChoices(s,side,allowed),a?.slot,v=>{
+  if(a&&Object.entries(a).some(([k,x])=>k!=='slot'&&x!==null&&x!==''&&x!=='unknown')&&!window.confirm('Cambiar el actor elimina las observaciones de este slot. ¿Continuar?')){registerRenderAll(s);return;}
+  rows[index]=v?registerActor(Number(v)):null;registerChange(s,true);
+ });
+ if(!a?.slot){root.append(card);return;}
+ const change=(k,v,structural=false)=>{a[k]=v;registerChange(s,structural);};
+ registerSelect(card,'Acción observada',[{value:'unknown',label:'Sin registrar'},{value:'move',label:'Movimiento'},{value:'switch',label:'Cambio'},{value:'none',label:'No actuó'}],a.actionType,v=>{
+  a.actionType=v;if(v!=='move')a.move='';if(v!=='switch')a.switchTo=null;if(v!=='none')a.noActionReason='unknown';registerChange(s,true);
+ });
+ let moves=[];
+ if(own)moves=s.record.events.preview.body.input.draft.members[a.slot-1]?.moves??[];
+ else if(nativeCatalogPayload?.sha256===s.record.events.preview.body.input.catalogSha256)moves=nativeKnowledge?.getOptions(names[a.slot-1])?.moves.map(m=>m.name)??[];
+ if(a.actionType==='move'){registerText(card,'Movimiento ejecutado',a.move,v=>change('move',v),{list:moves});registerText(card,'Objetivo observado',a.target,v=>change('target',v));}
+ if(a.actionType==='switch')registerSelect(card,'Entró',registerChoices(s,side,own&&s.draft.actualBring.filter(Boolean).length===4?s.draft.actualBring:[1,2,3,4,5,6]),a.switchTo,v=>change('switchTo',v?Number(v):null));
+ if(a.actionType==='none')registerSelect(card,'Motivo',[{value:'unknown',label:'Desconocido'},...['ko','flinch','sleep','paralysis','freeze','other'].map(v=>({value:v,label:v}))],a.noActionReason,v=>change('noActionReason',v));
+ const extra=element('details');extra.append(element('summary','Detalles observados · intento, HP, estado, Mega, item'));
+ registerText(extra,'Movimiento intentado (no implica ejecutado)',a.attemptedMove,v=>change('attemptedMove',v),{list:moves});
+ registerText(extra,'HP observado',a.hp,v=>change('hp',v));registerText(extra,'Estado',a.status,v=>change('status',v));
+ registerSelect(extra,'Orden observado',[{value:'',label:'Desconocido'},...Array.from({length:12},(_,i)=>String(i+1))],a.order,v=>change('order',v?Number(v):null));
+ registerBool(extra,'Mega confirmada',a.mega,v=>{a.mega=v;if(v!==true)a.megaForm='';registerChange(s,true);});
+ if(a.mega===true)registerText(extra,'Forma Mega observada',a.megaForm,v=>change('megaForm',v));
+ registerBool(extra,'KO observado',a.fainted,v=>change('fainted',v));registerText(extra,'Habilidad observada',a.ability,v=>change('ability',v));registerText(extra,'Item observado',a.item,v=>change('item',v));registerBool(extra,'Item consumido',a.itemConsumed,v=>change('itemConsumed',v));
+ card.append(extra);root.append(card);
+}
+function registerTurn(s,root){
+ const t=s.draft.turns[s.turnIndex];if(!t)return;
+ const bar=registerNode('div','register-turn-bar');
+ for(const [i,turn] of s.draft.turns.entries()){const b=registerButton('T'+turn.turn,()=>{s.turnIndex=i;registerRenderAll(s);});b.setAttribute('aria-pressed',String(i===s.turnIndex));bar.append(b);}
+ bar.append(registerButton('+ Turno',()=>registerNewTurn(s)));root.append(bar);
+ const grid=registerNode('div','register-actors');
+ for(const side of ['our','opp'])for(let i=0;i<2;i++)registerActorCard(s,t,side,i,grid);
+ root.append(grid);
+ const field=element('details');field.append(element('summary','Campo observado al cierre del turno · opcional'));
+ const controls=registerNode('div','fields');field.append(controls);
+ for(const k of ['weather','terrain'])registerText(controls,k,t.field[k],v=>{t.field[k]=v;registerChange(s);});
+ for(const k of registerFieldFlags)registerBool(controls,k,t.field[k],v=>{t.field[k]=v;registerChange(s);});
+ registerText(field,'Comentario del turno',t.comment,v=>{t.comment=v;registerChange(s);},{max:1000,rows:2});root.append(field);
+ if(s.turnIndex===s.draft.turns.length-1)root.append(registerButton('Quitar último turno',()=>{if(window.confirm('¿Quitar este turno del borrador?')){s.draft.turns.pop();s.turnIndex=Math.max(0,s.turnIndex-1);registerChange(s,true);}}));
+}
+function registerRender(root,s){
+ const d=s.draft;root.replaceChildren();root.className='native-register';
+ root.append(element('h3','Register · '+s.record.events.preview.body.input.draft.name),element('p','Quick T1 / Battle Timeline · registrá solo lo observado. El rival es opcional; los campos vacíos son desconocidos. Nunca se copian movimientos desde la recomendación.'));
+ const status=registerNode('p','register-status');status.setAttribute('role','status');root.append(status);
+ registerSelection(s,root);
+ if(!d.turns.length)root.append(registerButton('Iniciar Quick T1',()=>registerNewTurn(s),'trial-primary'));
+ else registerTurn(s,root);
+ const details=element('details');details.append(element('summary','Datos de partida · fecha, rank, MVP, arquetipo y comentarios'));
+ const metadata=registerNode('div','fields');details.append(metadata);
+ registerText(metadata,'Fecha',d.date,v=>{d.date=v;registerChange(s);},{type:'date'});
+ registerText(metadata,'Rank',d.rank,v=>{d.rank=v;registerChange(s);});
+ registerSelect(metadata,'Tipo de partida',['unknown','ranked','calibration'],d.matchType,v=>{d.matchType=v;registerChange(s);});
+ registerSelect(metadata,'MVP',registerChoices(s,'our'),d.mvp,v=>{d.mvp=v?Number(v):null;registerChange(s);});
+ registerText(metadata,'Arquetipo registrado',d.archetype,v=>{d.archetype=v;registerChange(s);});
+ registerText(details,'Comentario',d.comment,v=>{d.comment=v;registerChange(s);},{max:2000,rows:3});root.append(details);
+ if(s.facts?.length){const facts=element('details');facts.append(element('summary','Observaciones rivales guardadas · '+s.facts.length));for(const x of s.facts)facts.append(element('p','T'+x.turn+' · '+x.name+' · '+Object.entries(x).filter(([k])=>!['turn','slot','name'].includes(k)).map(([k,v])=>k+': '+v).join(' · ')));root.append(facts);}
+ if(s.history?.length){const history=element('details');history.append(element('summary','Revisiones · '+s.history.length));for(const x of s.history)history.append(element('p','#'+x.revision+' · '+x.kind+' · '+x.availableAt+(x.reason?' · '+x.reason:'')));root.append(history);}
+ if(s.finalized)registerText(root,'Motivo de corrección (obligatorio)',s.reason,v=>{s.reason=v;},{max:500});
+ const actions=registerNode('div','register-actions');root.append(actions);
+ actions.append(registerButton(s.finalized?'Guardar corrección':'Guardar borrador / Turno 1',()=>registerSave(s),'trial-primary'),registerButton('Recargar guardado',()=>registerReload(s)));
+ if(!s.finalized&&trialShell?.view==='battle')actions.append(registerButton('Log match →',async()=>{if(await registerSave(s)){showTrialView('log');const select=$('native-history');if(!Array.from(select.options).some(o=>o.value===s.id))select.append(new Option(s.record.events.preview.body.input.draft.name,s.id));select.value=s.id;$('native-review-session').click();}}));
+ registerStatus(s);
+ if(s.busy)for(const n of root.querySelectorAll('button,input,select,textarea'))n.disabled=true;
+}
+function registerPayloadFor(s){
+ const draft=registerCompact(s.draft);
+ for(const [key,n] of [['actualBring',4],['actualLead',2]]){
+  if(draft[key].length&&draft[key].every(x=>x===null))draft[key]=[];
+  if(draft[key].length&&(draft[key].length!==n||draft[key].some(x=>x===null)||new Set(draft[key]).size!==n))throw Error('Completá '+key+' o dejalo sin confirmar.');
+ }
+ return {expectedRevision:s.revision,draft};
+}
+async function registerSave(s){
+ if(s.busy||nativeSaving)return false;
+ s.busy=true;registerRenderAll(s);
+ try{
+  const payload={id:s.id,...registerPayloadFor(s)};
+  if(s.finalized)payload.reason=s.reason;
+  registerFromServer(s,await api('native/register/save',payload));s.busy=false;registerRenderAll(s);return true;
+ }catch(e){s.busy=false;registerRenderAll(s);registerStatus(s,e.message+' · El borrador local se conserva.');return false;}
+}
+async function registerReload(s){
+ if(s.busy||nativeSaving)return;
+ if(registerDirty(s)&&!window.confirm('¿Descartar cambios sin guardar de esta sesión?'))return;
+ s.busy=true;registerRenderAll(s);
+ try{registerFromServer(s,await api('native/register/get',{id:s.id}));s.busy=false;registerRenderAll(s);}
+ catch(e){s.busy=false;registerRenderAll(s);registerStatus(s,e.message);}
+}
+async function registerFinalPayload(id,feedback){
+ const s=await registerLoad(id);if(s.busy)throw Error('Esperá a que termine el guardado del Register.');
+ const payload=registerPayloadFor(s),d=payload.draft,live=s.record.events.reveal.body;
+ const diff=(a,b)=>a.length&&[...a].sort().join()!==[...b].sort().join(),bring=diff(d.actualBring,live.bring),lead=diff(d.actualLead,live.lead);
+ if(bring&&feedback.selection!=='unknown'||(bring||lead)&&(feedback.lead!=='unknown'||feedback.turn!=='unknown'||!['own','unknown'].includes(feedback.plan)||feedback.adherence==='yes'))throw Error('La selección confirmada difiere de Live: dejá las etiquetas incompatibles sin evaluar.');
+ return payload;
+}
+async function registerAfterFeedback(id){
+ const s=registerCache.get(id);if(!s)return;
+ s.finalized=true;try{registerFromServer(s,await api('native/register/get',{id}));}catch(e){registerStatus(s,'Feedback guardado. Recargá Register para obtener la revisión final.');return;}
+ registerRenderAll(s);
+}
+window.addEventListener('beforeunload',e=>{if([...registerCache.values()].some(registerDirty)){e.preventDefault();e.returnValue='';}});

@@ -215,6 +215,27 @@ def main():
                             shot(page,'08-live')
                             page.click('#native-save-reveal')
                             expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                            register=page.locator('#native-register-live')
+                            expect(register).to_contain_text('Quick T1')
+                            register.get_by_role('button',name='Confirmar Bring y Lead usados').click()
+                            expect(register.locator('.register-actor')).to_have_count(4)
+                            own=register.locator('.register-actor').first
+                            own.get_by_label('Acción observada').select_option('move')
+                            own.get_by_label('Movimiento ejecutado').fill('hit')
+                            own.get_by_label('Objetivo observado').fill('Rival observado')
+                            rival=register.locator('.register-actor').nth(2)
+                            rival.get_by_label('Acción observada').select_option('none')
+                            rival.get_by_text('Detalles observados',exact=False).click()
+                            rival.get_by_label('Movimiento intentado (no implica ejecutado)').fill('protect')
+                            register.get_by_role('button',name='Guardar borrador / Turno 1').click()
+                            expect(register.locator('.register-status')).to_contain_text('Revisión 1 guardada')
+                            page.click('#trial-nav-damage');page.click('#trial-nav-battle')
+                            expect(register.locator('.register-actor').first.get_by_label('Movimiento ejecutado')).to_have_value('hit')
+                            register.get_by_role('button',name='+ Turno').click()
+                            register.locator('.register-actor').first.get_by_label('Pokémon activo').select_option(str(page.locator('#native-own-lead-1').input_value()))
+                            register.get_by_role('button',name='Guardar borrador / Turno 1').click()
+                            expect(register.locator('.register-status')).to_contain_text('Revisión 2 guardada')
+                            shot(page,'08b-register')
                         else:
                             page.locator('#trial-team-library [data-source=saved]').first.click()
                             expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
@@ -238,6 +259,11 @@ def main():
                             expect(page.locator('#trial-log-status')).to_contain_text('1 de 1')
                             page.locator('#trial-log-table').get_by_role('button',name='Ver').click()
                             expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
+                            register=page.locator('#native-register-review')
+                            expect(register.locator('.register-status')).to_contain_text('Revisión 2 guardada')
+                            register.get_by_role('button',name='T1',exact=True).click()
+                            expect(register.locator('.register-actor').first.get_by_label('Movimiento ejecutado')).to_have_value('hit')
+                            expect(register).to_contain_text('attemptedMove: protect')
                             shot(page,'09-log')
                             page.select_option('#native-review-field-plan','primary')
                             page.select_option('#native-review-field-adherence','yes')
@@ -248,6 +274,10 @@ def main():
                             with page.expect_download() as ev:page.click('#native-export-session')
                             r=json.loads(Path(ev.value.path()).read_text())
                             assert r['events']['feedback']['body']['turn']=='partial'
+                            assert len(r['register']['revisions'])==3
+                            assert r['register']['revisions'][-1]['body']['kind']=='final'
+                            assert r['register']['revisions'][-1]['body']['draft']['turns'][0]['opp'][0]['move']==''
+                            assert r['register']['revisions'][-1]['body']['draft']['turns'][0]['opp'][0]['attemptedMove']=='protect'
                             assert r['events']['feedback']['body']['notes']=='Observed target and partial execution.'
                             assert r['events']['feedback']['previous']==r['events']['reveal']['sha256']
                             assert r['events']['preview']['body']['preview']['revision']=='native-decision-m23-v1'
@@ -295,5 +325,5 @@ def main():
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'serializedDraftOperations':True,'cancelDirtyReplacement':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'serializedDraftOperations':True,'cancelDirtyReplacement':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'registerTimelineRecovery':True,'registerAtomicFinalize':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()
