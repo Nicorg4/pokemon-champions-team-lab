@@ -146,3 +146,13 @@
 .trial-shell #trial-roster .trial-move{min-width:0;white-space:normal}
 @media(max-width:760px){.trial-rival-threats,.trial-alternative-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.trial-alternative-grid{grid-template-columns:1fr}}
+
+.trial-native-breakdown>p{font-size:.78rem;color:var(--muted)}
+.trial-analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.trial-recent-chart{display:flex;align-items:end;gap:4px;min-height:56px;overflow-x:auto}
+.trial-recent-bar{display:grid;place-items:center;min-width:22px;flex:1;border-radius:5px 5px 2px 2px;background:#3c4b67;height:30px;font-size:.7rem;font-weight:bold}
+.trial-recent-bar[data-outcome=win]{background:#1b7255;height:54px}.trial-recent-bar[data-outcome=loss]{background:#88374d;height:36px}
+.trial-analytics-grid .table-scroll{max-height:310px}
+.trial-analytics-grid th,.trial-analytics-grid td{padding:6px;font-size:.75rem}
+.trial-analytics-grid th{position:sticky;top:0;background:#172239}
+@media(max-width:850px){.trial-analytics-grid{grid-template-columns:1fr}}

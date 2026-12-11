@@ -197,7 +197,7 @@ function initTrialShell(state){
  const recent=shellNode('details','trial-recent-sessions');recent.append(element('summary','Acceso rápido a sesiones recientes'));
  recent.append($('native-history').closest('.fields'),$('native-refresh-history'),$('native-review-session'),$('native-history-status'));
  $('native-journal-history').prepend(recent);
- const stats=shellNode('section','trial-stats');stats.append(element('h2','Stats · evidencia registrada'),shellNode('p','trial-stats-status'),element('h3','Native · registros del motor independiente'),shellNode('div','trial-stats-filters',null,'fields'),shellNode('div','trial-stats-grid',null,'trial-stats-grid'),element('h3','Legacy · backup original (solo lectura)'),shellNode('div','trial-legacy-stats-filters',null,'fields'),shellNode('div','trial-legacy-stats-grid',null,'trial-stats-grid'));views.stats.append(stats);
+ const stats=shellNode('section','trial-stats');stats.append(element('h2','Stats · evidencia registrada'),shellNode('p','trial-stats-status'),element('h3','Native · registros del motor independiente'),shellNode('div','trial-stats-filters',null,'fields'),shellNode('div','trial-stats-grid',null,'trial-stats-grid'),shellNode('div','trial-native-breakdown',null,'trial-native-breakdown'),element('h3','Legacy · backup original (solo lectura)'),shellNode('div','trial-legacy-stats-filters',null,'fields'),shellNode('div','trial-legacy-stats-grid',null,'trial-stats-grid'));views.stats.append(stats);
  const settings=shellNode('section','trial-settings');settings.append(element('h2','Settings · motor y datos'));
  for(const id of ['native-season','native-regulation','native-engine-revision','native-workers']){
   const control=$(id);settings.append(control.closest('label'));
@@ -290,10 +290,10 @@ const trialWinRate=(w,l)=>w+l?Math.round(100*w/(w+l))+'%':'—';
 const trialCounts=(obj,keys)=>keys.map(k=>[k,obj[k]??0]);
 async function loadTrialStats(){
  const s=trialShell,serial=++s.statsSerial,root=$('trial-stats-grid'),oldRoot=$('trial-legacy-stats-grid'),status=$('trial-stats-status');
- status.textContent='Consultando registros locales…';root.replaceChildren();oldRoot.replaceChildren();
+ status.textContent='Consultando registros locales…';root.replaceChildren();oldRoot.replaceChildren();$('trial-native-breakdown').replaceChildren();
  try{
   const legacyFilters=Object.fromEntries(['team','season'].map(k=>[k,$('trial-legacy-stats-'+k).value]));
-  const [native,legacy]=await Promise.all([api('trial/history',{offset:0,limit:1,...trialFilters('stats')}),s.state.backup?api('data/history',{offset:0,limit:1,...legacyFilters}):null]);
+  const [native,legacy]=await Promise.all([api('trial/history',{offset:0,limit:1,analytics:true,...trialFilters('stats')}),s.state.backup?api('data/history',{offset:0,limit:1,...legacyFilters}):null]);
   if(serial!==s.statsSerial)return;
   trialFilterChoices('stats',native);
   const n=native.results,results=trialCounts(n,['win','loss','unknown','pending']);
@@ -303,6 +303,7 @@ async function loadTrialStats(){
    const labels=k==='plan'?['primary','alternative','own','unknown']:['yes','partial','no','unknown'],rows=trialCounts(v,labels);
    trialStatCard(root,{selection:'SelectionWorked',lead:'LeadWorked',turn:'TurnWorked',adherence:'Adherencia',plan:'Plan usado'}[k],rows,rows);
   }
+  renderTrialAnalytics(native.analytics);
   if(legacy){
    for(const k of ['team','season']){
     const select=$('trial-legacy-stats-'+k),prev=select.value;
@@ -317,6 +318,27 @@ async function loadTrialStats(){
  }catch(e){if(serial===s.statsSerial)status.textContent=e.message;}
 }
 
+function renderTrialAnalytics(data){
+ const root=$('trial-native-breakdown');root.replaceChildren();if(!data)return;
+ root.append(element('h3','Native · rendimiento y uso'),element('p',data.sessions+' previews · '+data.reveals+' selecciones registradas en reveal. No prueban ejecución. W/L de feedback conocido; sin atribución y sin mezclar legacy.'));
+ const recent=shellNode('div',null,null,'trial-recent-chart');
+ for(const value of data.recent){const bar=shellNode('span',null,({win:'W',loss:'L',pending:'—',unknown:'?'})[value]??'?', 'trial-recent-bar');bar.dataset.outcome=value;bar.title=trialLabels[value]??value;recent.append(bar);}
+ root.append(element('h3','Últimos '+data.recent.length+' registros (antiguo → reciente)'),recent);
+ const panels=shellNode('div',null,null,'trial-analytics-grid');root.append(panels);
+ function table(title,data,columns,values){
+  const panel=shellNode('article',null,null,'trial-stat-card');panel.append(element('h3',title),element('small',data.distinct+' entradas · hasta 50 por frecuencia'));
+  if(!data.rows.length){panel.append(element('p','Sin registros'));panels.append(panel);return;}
+  const wrap=shellNode('div',null,null,'table-scroll'),table=element('table'),head=element('thead'),row=element('tr'),body=element('tbody');
+  for(const name of columns)row.append(element('th',name));head.append(row);table.append(head,body);
+  for(const r of data.rows){const tr=element('tr');for(const v of values(r))tr.append(element('td',String(v)));body.append(tr);}
+  wrap.append(table);panel.append(wrap);panels.append(panel);
+ }
+ const wl=r=>r.win+'–'+r.loss;
+ table('Equipos · nombre registrado',data.teams,['Equipo','Previews','W–L','WR'],r=>[r.name,r.count,wl(r),trialWinRate(r.win,r.loss)]);
+ table('Pokémon propios',data.own,['Pokémon','Disponible','Bring','Lead','W–L Bring'],r=>[r.name,r.available,r.count,r.lead,wl(r)]);
+ table('Leads propios · reveal registrado',data.leads,['Lead','Registros','W–L','WR'],r=>[r.name.join(' + '),r.count,wl(r),trialWinRate(r.win,r.loss)]);
+ table('Rivales · encuentros de preview',data.rivals,['Rival','Preview','Lead revelado','W–L preview'],r=>[r.name,r.count,r.revealed,wl(r)]);
+}
 function trialDraftDirty(){
  return !!trialShell&&JSON.stringify(nativeDraft())!==trialShell.cleanDraft;
 }

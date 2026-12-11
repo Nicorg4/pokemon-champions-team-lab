@@ -3,6 +3,7 @@
 Client-reported decisions, not a signed or independently recomputed engine
 record. Availability comes from the local server, not client timestamps.
 """
+from collections import defaultdict
 import hashlib
 import json
 import os
@@ -75,6 +76,43 @@ def feedback_body(value,reveal):
         plan_key='best' if value['plan']=='primary' else 'alternative'
         if not isinstance(reveal['read'].get(plan_key),dict):raise ValueError('Selected plan was not present')
     return {k:value[k] for k in set(value)-{'id'}}
+
+def product_breakdown(records,total):
+    """Descriptive, bounded response; no attribution, no ranking changes."""
+    def bucket():
+        return {'count':0,'win':0,'loss':0,'unknown':0,'pending':0}
+    teams=defaultdict(bucket);own=defaultdict(lambda:{**bucket(),'available':0,'lead':0})
+    leads=defaultdict(bucket);rivals=defaultdict(lambda:{**bucket(),'revealed':0})
+    recent=[];reveals=0
+    def outcome(row,result):
+        row['count']+=1
+        row[result if result in ('win','loss','unknown','pending') else 'unknown']+=1
+    def valid_name(x):
+        return isinstance(x,str) and bool(x.strip()) and len(x)<=100
+    for r in records:
+        result=r['result'];team=r['team']
+        if valid_name(team):outcome(teams[team],result)
+        if len(recent)<30:recent.append(result)
+        members=json.loads(r['members']);names=[m.get('name') if isinstance(m,dict) else None for m in members]
+        enemy=json.loads(r['rivals'])
+        for name in set(n for n in names if valid_name(n)):own[name]['available']+=1
+        for name in set(n for n in enemy if valid_name(n)):outcome(rivals[name],result)
+        if r['bring'] is None:continue
+        bring,lead,reveal=(json.loads(r[k]) for k in ('bring','lead','reveal'))
+        if not slots(bring,4) or not slots(lead,2) or not slots(reveal,2) or not set(lead)<=set(bring):continue
+        reveals+=1
+        chosen=[names[s-1] for s in bring];opening=[names[s-1] for s in lead]
+        for name in set(n for n in chosen if valid_name(n)):outcome(own[name],result)
+        for name in set(n for n in opening if valid_name(n)):own[name]['lead']+=1
+        if all(valid_name(n) for n in opening):outcome(leads[tuple(sorted(opening))],result)
+        for name in set(enemy[s-1] for s in reveal if valid_name(enemy[s-1])):rivals[name]['revealed']+=1
+    def ranked(values,primary='count'):
+        ordered=sorted(values.items(),key=lambda x:(-x[1][primary],str(x[0])))
+        return {'distinct':len(ordered),'rows':[{'name':list(k) if isinstance(k,tuple) else k,**v} for k,v in ordered[:50]]}
+    return {'scope':'recorded-selection-descriptive','sessions':total,'reveals':reveals,
+            'teams':ranked(teams),'own':ranked(own,'available'),'leads':ranked(leads),'rivals':ranked(rivals),
+            'recent':list(reversed(recent)),'allRecordsIntegrityVerified':False,'rankingActive':False}
+
 
 class NativeJournal:
     def __init__(self,path,catalog_sha):
@@ -166,8 +204,10 @@ class NativeJournal:
         Only returned rows undergo full hash-chain verification, never
         certify all records from this count. No snapshots sent in the list.
         """
-        if not isinstance(value,dict) or set(value)-{'offset','limit','team','season','revision','phase','result'}:
+        if not isinstance(value,dict) or set(value)-{'offset','limit','team','season','revision','phase','result','analytics'}:
             raise ValueError('Unexpected native history filters')
+        analytics=value.get('analytics',False)
+        if type(analytics) is not bool:raise ValueError('Invalid analytics option')
         offset,limit=value.get('offset',0),value.get('limit',25)
         if type(offset) is not int or offset<0 or type(limit) is not int or not 1<=limit<=50:raise ValueError('Invalid pagination')
         filters={k:value.get(k,'') for k in ('team','season','revision','phase','result')}
@@ -210,8 +250,25 @@ class NativeJournal:
                 rows.append({'id':sid,'availableAt':p['availableAt'],'team':i['draft']['name'],'season':i['season'],'revision':p['body']['preview']['revision'],
                   'phase':'feedback' if 'feedback' in e else 'reveal' if 'reveal' in e else 'preview','result':f.get('result','pending'),
                   'rivals':i['rivals'],'selection':f.get('selection'),'lead':f.get('lead'),'turn':f.get('turn'),'adherence':f.get('adherence'),'plan':f.get('plan')})
+            breakdown=None
+            if analytics:
+                # Use the same filtered session set, not just the visible page.
+                # Selected slots come from the recorded reveal (client report),
+                # never from the recommendation or feedback W/L.
+                records=self.db.execute(base+"""SELECT selected.team,selected.result,
+                    json_extract(p.body,'$.input.draft.members') AS members,
+                    json_extract(p.body,'$.input.rivals') AS rivals,
+                    json_extract(r.body,'$.bring') AS bring,
+                    json_extract(r.body,'$.lead') AS lead,
+                    json_extract(r.body,'$.reveal') AS reveal
+                    FROM (SELECT * FROM records"""+where+""") selected
+                    JOIN native_events p ON p.session=selected.id AND p.phase='preview'
+                    LEFT JOIN native_events r ON r.session=selected.id AND r.phase='reveal'
+                    ORDER BY selected.availableAt DESC,selected.id""",args)
+                breakdown=product_breakdown(records,count)
         return {'source':'native-journal-descriptive','total':total,'matched':count,'offset':offset,'nextOffset':offset+len(rows) if offset+len(rows)<count and rows else None,
-                'filters':choices,'rows':rows,'phases':phases,'results':results,'feedback':feedback,'visiblePageIntegrityVerified':True,'allRecordsIntegrityVerified':False,'rankingActive':False}
+                'filters':choices,'rows':rows,'phases':phases,'results':results,'feedback':feedback,'visiblePageIntegrityVerified':True,'allRecordsIntegrityVerified':False,'rankingActive':False,
+                **({'analytics':breakdown} if analytics else {})}
     def detail(self,value):
         if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected session id')
         events=self.read(value['id'])

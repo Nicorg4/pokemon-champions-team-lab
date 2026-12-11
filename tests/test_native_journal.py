@@ -59,6 +59,27 @@ class NativeJournalTests(unittest.TestCase):
         self.assertFalse(report['rankingActive']);self.assertFalse(report['allRecordsIntegrityVerified'])
         for request in ({'limit':51},{'offset':True},{'phase':'invalid'},{'team':5},{'extra':1}):
             with self.assertRaises(ValueError):self.j.product_history(request)
+    def test_product_analytics_uses_recorded_reveal_not_recommended_selection(self):
+        a=self.j.preview(fixture(name='Same'))['session']
+        self.j.reveal(revealed(a,bring=[1,2,5,6],lead=[5,6],reveal=[1,6]))
+        self.j.feedback(feedback(a,result='loss'))
+        b=self.j.preview(fixture(name='Same'))['session']
+        c=self.j.preview(fixture(name='Other',season='M-8'))['session']
+        self.j.reveal(revealed(c));self.j.feedback(feedback(c))
+        self.assertNotIn('analytics',self.j.product_history({'limit':1}))
+        r=self.j.product_history({'limit':1,'team':'Same','analytics':True})['analytics']
+        self.assertEqual((r['sessions'],r['reveals']),(2,1))
+        own={x['name']:x for x in r['own']['rows']}
+        self.assertEqual((own['4']['available'],own['4']['count'],own['4']['lead'],own['4']['loss']),(2,1,1,1))
+        self.assertEqual((own['2']['available'],own['2']['count'],own['2']['lead']),(2,0,0))
+        self.assertEqual(r['leads']['rows'][0]['name'],['4','5'])
+        self.assertEqual(r['leads']['rows'][0]['count'],1)
+        rivals={x['name']:x for x in r['rivals']['rows']}
+        self.assertEqual((rivals['a']['count'],rivals['a']['revealed'],rivals['c']['revealed']),(2,1,0))
+        self.assertEqual(r['recent'],['loss','pending'])
+        self.assertFalse(r['rankingActive'])
+        self.assertFalse(r['allRecordsIntegrityVerified'])
+        with self.assertRaises(ValueError):self.j.product_history({'analytics':'yes'})
     def test_feedback_cutoff_and_attribution_are_separate(self):
         early=self.j.preview(fixture())['session'];self.j.reveal(revealed(early));self.j.feedback(feedback(early))
         own=self.j.preview(fixture())['session'];self.j.reveal(revealed(own,bring=[1,2,3,5]));self.j.feedback(feedback(own,plan='own'))

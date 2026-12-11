@@ -234,6 +234,11 @@ def main():
                             assert r['events']['feedback']['previous']==r['events']['reveal']['sha256']
                             assert r['events']['preview']['body']['preview']['revision']=='native-decision-m23-v1'
                             assert r['events']['preview']['body']['input']['execution']['workers']==2
+                            page.click('#trial-nav-stats')
+                            expect(page.locator('#trial-native-breakdown')).to_contain_text('1 previews · 1 selecciones registradas')
+                            expect(page.locator('#trial-native-breakdown')).to_contain_text('Pokémon propios')
+                            expect(page.locator('#trial-native-breakdown')).to_contain_text('Synthetic backup')
+                            shot(page,'10-native-breakdown')
                             # Re-run identical inputs with four real browser
                             # workers and compare full semantic snapshots.
                             page.click('#trial-nav-battle')
@@ -272,5 +277,5 @@ def main():
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()
