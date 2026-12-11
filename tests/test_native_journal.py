@@ -160,8 +160,14 @@ class NativeJournalTests(unittest.TestCase):
                                       {'slot':2,'actionType':'switch','switchTo':4}]}]
         result=self.j.register_save({'id':sid,'expectedRevision':0,'draft':d})['adherence']['primary']
         self.assertEqual((result['matched'],result['unknown'],result['mismatch']),(1,1,0))
-        d['turns'][0]['our'][0]={'slot':1,'actionType':'none','attemptedMove':'hit'}
+        d['turns'][0]['our'][0]['targetRef']='r3'
         result=self.j.register_save({'id':sid,'expectedRevision':1,'draft':d})['adherence']['primary']
+        self.assertEqual((result['matched'],result['unknown'],result['mismatch']),(2,0,0))
+        d['turns'][0]['our'][0]['targetRef']='o3'
+        result=self.j.register_save({'id':sid,'expectedRevision':2,'draft':d})['adherence']['primary']
+        self.assertEqual((result['matched'],result['unknown'],result['mismatch']),(1,0,1))
+        d['turns'][0]['our'][0]={'slot':1,'actionType':'none','attemptedMove':'hit'}
+        result=self.j.register_save({'id':sid,'expectedRevision':3,'draft':d})['adherence']['primary']
         self.assertEqual((result['matched'],result['unknown'],result['mismatch']),(1,0,1))
     def test_register_migrates_v1_without_rewriting_events(self):
         sid=self.j.preview(fixture())['session'];self.j.reveal(revealed(sid));before=self.j.read(sid)

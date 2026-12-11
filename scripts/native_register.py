@@ -9,7 +9,7 @@ ACTOR_TEXT=('move','attemptedMove','target','megaForm','hp','status','ability','
 ACTOR_FLAGS=('mega','fainted','itemConsumed')
 FIELD_FLAGS=('ourTailwind','rivalTailwind','trickRoom','ourReflect','ourLightScreen','rivalReflect','rivalLightScreen')
 FIELD_TEXT=('weather','terrain')
-ACTOR_KEYS={'slot','actionType','switchTo','noActionReason','order',*ACTOR_TEXT,*ACTOR_FLAGS}
+ACTOR_KEYS={'slot','actionType','switchTo','noActionReason','order','targetRef',*ACTOR_TEXT,*ACTOR_FLAGS}
 DRAFT_KEYS={'actualBring','actualLead','turns','date','rank','matchType','mvp','archetype','comment','rivalBack','rivalObservations','outcomeCause','outcomeCause2','feedbackDraft'}
 OUTCOME_CAUSES=('', 'Recomendación','Matchup / equipo','Ejecución propia','Error propio','Error rival','Ejecución rival','RNG','AFK / timeout')
 
@@ -61,6 +61,9 @@ def actor(raw,allowed):
     order=raw.get('order')
     if order is not None and (type(order) is not int or not 1<=order<=12):raise ValueError('Invalid action order')
     a['order']=order
+    ref=raw.get('targetRef')
+    if ref is not None and (not isinstance(ref,str) or len(ref)!=2 or ref[0] not in 'or' or ref[1] not in '123456' or kind!='move'):raise ValueError('Invalid observed target reference')
+    a['targetRef']=ref
     if a['move'] and kind!='move' or a['switchTo'] is not None and kind!='switch' or reason!='unknown' and kind!='none':
         raise ValueError('Conflicting observed action fields')
     if a['switchTo'] is not None and (a['switchTo']==s or a['switchTo'] not in allowed):raise ValueError('Invalid observed switch')
@@ -116,6 +119,7 @@ def normalize_register(raw,preview,live):
             active={a['slot'] for a in rows}
             if len(active)!=len(rows):raise ValueError('Duplicate active actor')
             if any(a['switchTo'] in active for a in rows):raise ValueError('Switch target already active')
+            if any(a['targetRef'] and a['targetRef'][0]=='o' and int(a['targetRef'][1]) not in own for a in rows):raise ValueError('Target outside confirmed own Bring')
             if i==1 and side=='our' and d['actualLead'] and not active<=set(d['actualLead']):
                 raise ValueError('T1 actor outside confirmed actual lead')
             if i==1 and side=='opp' and not active<=set(live['reveal']):
@@ -187,7 +191,10 @@ def action_comparison(draft,live):
                     if not isinstance(name,str):reason='Movimiento esperado no identificado'
                     elif a['move'].strip().casefold()!=name.strip().casefold():status,reason='mismatch','Movimiento ejecutado distinto'
                     elif expected.get('target'):
-                        if a['target'] and expected.get('targetName') and a['target'].strip().casefold()!=str(expected['targetName']).strip().casefold():status,reason='mismatch','Etiqueta de objetivo distinta'
+                        if a.get('targetRef'):
+                            status='matched' if a['targetRef']==expected['target'] else 'mismatch'
+                            reason='Movimiento y objetivo exacto coinciden' if status=='matched' else 'Objetivo por lado/slot distinto'
+                        elif a['target'] and expected.get('targetName') and a['target'].strip().casefold()!=str(expected['targetName']).strip().casefold():status,reason='mismatch','Etiqueta de objetivo distinta'
                         else:reason='Movimiento coincide; objetivo exacto sin verificar'
                     else:status,reason='matched','Movimiento coincide; sin objetivo específico en el plan'
             rows.append({'actor':identity,'status':status,'reason':reason})

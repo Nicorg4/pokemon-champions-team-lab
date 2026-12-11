@@ -7,7 +7,7 @@ const registerClone=x=>JSON.parse(JSON.stringify(x));
 const registerFields=['move','attemptedMove','target','megaForm','hp','status','ability','item'];
 const registerFlags=['mega','fainted','itemConsumed'];
 const registerFieldFlags=['ourTailwind','rivalTailwind','trickRoom','ourReflect','ourLightScreen','rivalReflect','rivalLightScreen'];
-const registerActor=slot=>({slot,actionType:'unknown',switchTo:null,noActionReason:'unknown',order:null,
+const registerActor=slot=>({slot,actionType:'unknown',switchTo:null,targetRef:null,noActionReason:'unknown',order:null,
  ...Object.fromEntries(registerFields.map(k=>[k,''])),...Object.fromEntries(registerFlags.map(k=>[k,null]))});
 const registerObs=slot=>({slot,moves:[],ability:'',item:'',mega:null,megaForm:'',notes:''});
 const registerField=()=>({weather:'',terrain:'',...Object.fromEntries(registerFieldFlags.map(k=>[k,null]))});
@@ -110,12 +110,23 @@ function registerActorCard(s,t,side,index,root){
  if(!a?.slot){root.append(card);return;}
  const change=(k,v,structural=false)=>{a[k]=v;registerChange(s,structural);};
  registerSelect(card,'Acción observada',[{value:'unknown',label:'Sin registrar'},{value:'move',label:'Movimiento'},{value:'switch',label:'Cambio'},{value:'none',label:'No actuó'}],a.actionType,v=>{
-  a.actionType=v;if(v!=='move')a.move='';if(v!=='switch')a.switchTo=null;if(v!=='none')a.noActionReason='unknown';registerChange(s,true);
+  a.actionType=v;if(v!=='move'){a.move='';a.target='';a.targetRef=null;}if(v!=='switch')a.switchTo=null;if(v!=='none')a.noActionReason='unknown';registerChange(s,true);
  });
  let moves=[];
  if(own)moves=s.record.events.preview.body.input.draft.members[a.slot-1]?.moves??[];
  else if(nativeCatalogPayload?.sha256===s.record.events.preview.body.input.catalogSha256)moves=nativeKnowledge?.getOptions(names[a.slot-1])?.moves.map(m=>m.name)??[];
- if(a.actionType==='move'){registerText(card,'Movimiento ejecutado',a.move,v=>change('move',v),{list:moves});registerText(card,'Objetivo observado',a.target,v=>change('target',v));}
+ if(a.actionType==='move'){
+  registerText(card,'Movimiento ejecutado',a.move,v=>change('move',v),{list:moves});
+  const targets=[{value:'',label:'Sin objetivo exacto registrado'}];
+  for(const [which,prefix,label] of [['our','o','Propio'],['opp','r','Rival']]){
+   const allowed=which==='our'&&s.draft.actualBring.filter(Boolean).length===4?s.draft.actualBring:[1,2,3,4,5,6];
+   const n=registerNames(s,which);
+   for(const slot of allowed)targets.push({value:prefix+slot,label:label+' · '+n[slot-1]});
+  }
+  registerSelect(card,'Objetivo por lado / slot',targets,a.targetRef,v=>change('targetRef',v||null));
+  const note=element('details');note.dataset.registerDisclosure='target-'+t.turn+'-'+side+'-'+index;note.append(element('summary','Objetivo observado en texto (opcional)'));
+  registerText(note,'Objetivo observado',a.target,v=>change('target',v));card.append(note);
+ }
  if(a.actionType==='switch')registerSelect(card,'Entró',registerChoices(s,side,own&&s.draft.actualBring.filter(Boolean).length===4?s.draft.actualBring:[1,2,3,4,5,6]),a.switchTo,v=>change('switchTo',v?Number(v):null));
  if(a.actionType==='none')registerSelect(card,'Motivo',[{value:'unknown',label:'Desconocido'},...['ko','flinch','sleep','paralysis','freeze','other'].map(v=>({value:v,label:v}))],a.noActionReason,v=>change('noActionReason',v));
  const extra=element('details');extra.dataset.registerDisclosure='actor-'+t.turn+'-'+side+'-'+index;extra.append(element('summary','Detalles observados · intento, HP, estado, Mega, item'));

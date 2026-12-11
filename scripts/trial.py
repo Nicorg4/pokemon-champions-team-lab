@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import signal
+import sqlite3
 import subprocess
 import webbrowser
 from pathlib import Path
@@ -155,4 +156,4 @@ def main():
 
 if __name__=='__main__':
     try:main()
-    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as e:raise SystemExit('Trial: '+str(e))
+    except (ValueError,OSError,RuntimeError,TypeError,KeyError,sqlite3.Error,subprocess.SubprocessError) as e:raise SystemExit('Trial: '+str(e))

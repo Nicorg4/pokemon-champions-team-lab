@@ -249,7 +249,9 @@ def main():
                             own=register.locator('.register-timeline-actors .register-actor').first
                             own.get_by_label('Acción observada').select_option('move')
                             own.get_by_label('Movimiento ejecutado').fill('hit')
-                            own.get_by_label('Objetivo observado').fill('Rival observado')
+                            own.get_by_label('Objetivo por lado / slot').select_option('r1')
+                            own.get_by_text('Objetivo observado en texto',exact=False).click()
+                            own.get_by_label('Objetivo observado',exact=True).fill('Rival observado')
                             rival=register.locator('.register-timeline-actors .register-actor').nth(2)
                             rival.get_by_label('Acción observada').select_option('none')
                             rival.get_by_text('Detalles observados',exact=False).click()
@@ -322,6 +324,7 @@ def main():
                             assert r['register']['revisions'][-1]['body']['draft']['rivalBack']==[3]
                             assert r['register']['revisions'][-1]['body']['draft']['rivalObservations'][0]['moves']==['wave']
                             assert r['register']['revisions'][-1]['body']['kind']=='final'
+                            assert r['register']['revisions'][-1]['body']['draft']['turns'][0]['our'][0]['targetRef']=='r1'
                             assert r['register']['revisions'][-1]['body']['draft']['turns'][0]['opp'][0]['move']==''
                             assert r['register']['revisions'][-1]['body']['draft']['turns'][0]['opp'][0]['attemptedMove']=='protect'
                             assert r['events']['feedback']['body']['notes']=='Observed target and partial execution.'
