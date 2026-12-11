@@ -4,7 +4,7 @@
 import {compareResolvedOpenings,resolvedContinuation} from './native-decision.mjs';
 import {moveCapability,abilityCoverage,itemCoverage,IMMUNE_ABILITIES,PRIORITY_BLOCKERS,WEATHER_ABILITIES,TERRAIN_ABILITIES} from './native-capabilities.mjs';
 import {eff} from '../domain/types.mjs';
-import {opponentScenarios,revealScenarios,expandReserveScenarios} from './native-opponent.mjs';
+import {opponentScenarios,revealScenarios,expandReserveScenarios,combinations} from './native-opponent.mjs';
 import {initializeBoard,actionCandidates,createDamageOracle,simulateTurn,boardValue,actionThreat} from './native-turn.mjs';
 
 export function threatKeys(move){
@@ -127,7 +127,7 @@ export function admissiblePriorObservations(report,context,names){
 }
 export function mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDraft=null,maxBoards=96,prior=null,priorContext=null}={}){
  if(!Number.isInteger(maxBoards)||maxBoards<6||maxBoards>96)throw Error('Invalid threat board bound');
- if(!Array.isArray(defenders)||defenders.length!==4||defenders.some(d=>!d.stats||!d.types||!d.moves))throw Error('Expected four locked defenders');
+ if(!Array.isArray(defenders)||![4,6].includes(defenders.length)||defenders.some(d=>!d.stats||!d.types||!d.moves))throw Error('Expected four locked defenders or six preview defenders');
  const admitted=admissiblePriorObservations(prior,priorContext,names);
  const facts=knowledge.previewFacts(names),initial=revealScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}),reveal),base=expandReserveScenarios(initial);
  if(base.scenarios.length>maxBoards)throw Error('Baseline exceeds board bound; no silent pruning');
@@ -360,4 +360,65 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
  return {...common,status:comparable?'conditional-comparison':'incomplete-comparison',partition,candidate,groups,searchBranches:search.metrics.branches,
   samePlan,deltas,verdict,continuation:pairedContinuation(boards(held),plans,groups.held,oracle),
   limits:[...h.limits,'Held-out complete move-substitution families, not independent real matches. Fixed original and candidate compared on same response sample. No automatic promotion.']};
+}
+
+
+// Before reveal: compare a bounded set of fixed M23 finalists on a
+// single shared rival universe chosen from all six base own builds.
+// No real lead argument; condition T1 on each hypothetical lead pair.
+// Fit and withheld whole families partitioned before any candidate search.
+export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=null,prior=null,priorContext=null,maxFinalists=3,maxFamilies=6,responseCap=6,onProgress=()=>{}}={}){
+ if(preview?.revision!=='native-decision-m23-v1'||!preview.top||!Array.isArray(preview.ranking))throw Error('Expected completed M23 preview');
+ if(!Number.isInteger(maxFinalists)||maxFinalists<2||maxFinalists>3||!Number.isInteger(maxFamilies)||maxFamilies<2||maxFamilies>6||!Number.isInteger(responseCap)||responseCap<2||responseCap>8)throw Error('Invalid preview audit bounds');
+ const roster=knowledge.decisionRoster(draft),admitted=admissiblePriorObservations(prior,priorContext,names);
+ const candidates=[preview.top,...preview.ranking.slice(1,maxFinalists)].map(({bring,lead,mega,rank})=>({bring:[...bring],lead:[...lead],mega,rank}));
+ if(candidates.length<2)throw Error('Need two evaluable M23 finalists');
+ for(const c of candidates)if(c.bring.length!==4||new Set(c.bring).size!==4||c.bring.some(x=>!roster.some(m=>m.slot===x))||c.lead.length!==2||new Set(c.lead).size!==2||c.lead.some(x=>!c.bring.includes(x))||c.mega!==null&&(!c.lead.includes(c.mega)||!roster.find(m=>m.slot===c.mega)?.mega))throw Error('Invalid finalist');
+ const all=opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true});
+ const family=s=>s.id.split('|reserve|')[0];
+ const universes=combinations([1,2,3,4,5,6],2).map(pair=>{
+  const baselineCount=expandReserveScenarios(revealScenarios(all,pair)).scenarios.length;
+  const x=mixedThreatHypotheses(knowledge,names,pair,roster,{rivalDraft,maxBoards:Math.min(96,baselineCount+6*maxFamilies),prior,priorContext});
+  const families=[...new Set(x.added.map(family))],heldIds=new Set(families.filter((_,i)=>i%3===2));
+  if(families.length>=2&&!heldIds.size)heldIds.add(families.at(-1));
+  return {pair,baseline:x.baseline,fit:x.added.filter(s=>!heldIds.has(family(s))),held:x.added.filter(s=>heldIds.has(family(s))),fitFamilies:families.filter(id=>!heldIds.has(id)),heldFamilies:[...heldIds]};
+ });
+ const make=(c,scenarios)=>{
+  const own=c.lead.map(s=>roster.find(m=>m.slot===s)),reserve=c.bring.filter(s=>!c.lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
+  return scenarios.map(s=>({id:s.id,board:initializeBoard(own,s.pair,c.mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve})}));
+ };
+ const oracle=createDamageOracle({keyMode:'compact',pressureMode:'direct'});
+ function sample(c,scenarios,plan){
+  if(!scenarios.length)return {hypotheses:0,covered:0,worst:null,mean:null,branches:0,unsupported:0,complete:false};
+  const g=evaluateBoards(make(c,scenarios),[plan],oracle,responseCap),p=g.plans[0];
+  return {hypotheses:g.hypotheses,covered:g.covered,worst:p.worst,mean:p.mean,branches:p.branches,unsupported:p.unsupported,complete:g.covered===g.hypotheses&&p.unsupported===0&&p.branches>0,responseCoverage:g.responseCoverage};
+ }
+ const rows=[];let completed=0,searchBranches=0;
+ for(const c of candidates){
+  const reads=[];
+  for(const u of universes){
+   const train=[...u.baseline,...u.fit],s=compareResolvedOpenings(make(c,train),{ownPlans:6,rivalPlans:4,baselinePlans:4,baselineGroupPlans:4,baselineRivalPlans:4,holdoutLimit:0,keyMode:'compact',pressureMode:'direct'});
+   searchBranches+=s.metrics.branches;
+   const plan=s.candidate?.plan??null,fit=plan?sample(c,train,plan):null;
+   reads.push({pair:u.pair,plan,fit,complete:!!fit?.complete&&s.scope.covered===train.length});
+   onProgress({completed:++completed,total:candidates.length*universes.length,branches:searchBranches});
+  }
+  const complete=reads.every(r=>r.complete);
+  rows.push({...c,reads,complete,worst:complete?Math.min(...reads.map(r=>r.fit.worst)):null,meanPairWorst:complete?reads.reduce((s,r)=>s+r.fit.worst,0)/reads.length:null});
+ }
+ const ranked=rows.filter(r=>r.complete).sort((a,b)=>b.worst-a.worst||b.meanPairWorst-a.meanPairWorst||a.rank-b.rank);
+ // Incomplete comparison is not a promotion. Original must also be covered.
+ const original=rows[0],candidate=original.complete&&ranked.length===rows.length?ranked[0]:null;
+ const audit={scope:'mixed-preview-finalists-v1',rankingActive:false,probabilities:null,automaticPromotion:false,selectionUsedHoldout:false,independentGameEvidence:false,prior:admitted??null,
+  rows,selectedRank:candidate?.rank??null,status:candidate?'conditional-comparison':'incomplete-comparison',searchBranches,held:null,
+  partition:universes.map(u=>({pair:u.pair,baseline:u.baseline.map(s=>s.id),fit:u.fit.map(s=>s.id),held:u.held.map(s=>s.id),fitFamilies:u.fitFamilies,heldFamilies:u.heldFamilies})),
+  limits:['Top fixed M23 finalists only, not exhaustive Bring/Lead/Mega search. One lead locked before reveal; plan conditional on each of 15 possible revealed pairs.','Shared rival profiles selected against six base own builds. Same response enumeration policy, not identical concrete targets across different own leads.','Selection uses worst sampled fit branch, then mean of pair worst scores; no usage probabilities. Withheld families never select a candidate. No real reveal input.']};
+ if(!candidate)return audit;
+ const heldRows=universes.map((u,i)=>({pair:u.pair,original:sample(original,u.held,original.reads[i].plan),candidate:sample(candidate,u.held,candidate.reads[i].plan)}));
+ const valid=heldRows.filter(r=>r.original.complete&&r.candidate.complete);
+ const full=valid.length===15;
+ audit.held={rows:heldRows,complete:full,coveredPairs:valid.length,deltaWorst:full?Math.min(...valid.map(r=>r.candidate.worst))-Math.min(...valid.map(r=>r.original.worst)):null,
+  deltaMeanPairWorst:full?valid.reduce((s,r)=>s+r.candidate.worst-r.original.worst,0)/15:null};
+ audit.verdict=candidate.rank===original.rank?'same-finalist':!full?'no-complete-held-comparison':audit.held.deltaWorst<0||audit.held.deltaMeanPairWorst<0?'observed-model-regression':audit.held.deltaWorst>0?'conditional-held-worst-improved':'no-demonstrated-held-worst-improvement';
+ return audit;
 }

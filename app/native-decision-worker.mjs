@@ -1,7 +1,7 @@
 import {createLeadPool} from '/native-lead-pool.mjs';
 import {createNativeCatalog} from '/src/knowledge/native-catalog.mjs';
 import {createNativeDecision,NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION} from '/src/engine/native-decision.mjs';
-import {opponentThreatCoverage,auditThreatPlans,searchThreatCandidate} from '/src/engine/native-threat-coverage.mjs';
+import {opponentThreatCoverage,auditThreatPlans,searchThreatCandidate,auditPreviewFinalists} from '/src/engine/native-threat-coverage.mjs';
 let session=null,revision=null,threatContext=null;
 self.onmessage=async event=>{
  const {kind,requestId,payload}=event.data;
@@ -19,10 +19,16 @@ self.onmessage=async event=>{
     try{result=await session.analyzeUnifiedParallel(pool.execute,progress);}finally{pool.close();}
    }else result=(revision===UNIFIED_DECISION_REVISION?session.analyzeUnified:session.analyze)(progress);
    const elapsedMs=performance.now()-started;
-   threatContext={knowledge,draft:payload.draft,rivals:payload.rivals,rivalDraft:payload.rivalDraft??null,context:payload.priorContext};
+   threatContext={knowledge,draft:payload.draft,rivals:payload.rivals,rivalDraft:payload.rivalDraft??null,context:payload.priorContext,preview:result,revealStarted:false};
    let threatCoverage=null;try{threatCoverage=opponentThreatCoverage(knowledge,payload.rivals,{rivalDraft:threatContext.rivalDraft});}catch(e){threatCoverage={error:e.message};}
    self.postMessage({kind:'analysis',requestId,result,elapsedMs,threatCoverage});
+  }else if(kind==='preview-challenge'){
+   if(!threatContext||threatContext.revealStarted||revision!==UNIFIED_DECISION_REVISION)throw Error('Requiere preview M23 anterior al reveal');
+   const {knowledge,draft,rivals,rivalDraft,preview,context}=threatContext;
+   const result=auditPreviewFinalists(knowledge,draft,rivals,preview,{rivalDraft,prior:payload.prior??null,priorContext:{...context,...payload.priorReceipt},onProgress:p=>self.postMessage({kind:'preview-challenge-progress',requestId,progress:p})});
+   self.postMessage({kind:'preview-challenge',requestId,result,elapsedMs:performance.now()-started});
   }else if(kind==='adapt'){
+   if(threatContext)threatContext.revealStarted=true;
    if(!session)throw Error('No preview session');
    const result=(revision===UNIFIED_DECISION_REVISION?session.adaptUnified:session.adapt)(payload.reveal,payload.selection);
    self.postMessage({kind:'live',requestId,result,elapsedMs:performance.now()-started});
@@ -57,5 +63,5 @@ self.onmessage=async event=>{
    const result=session.refineQuartet(payload.bring,progress=>self.postMessage({kind:'refine-progress',requestId,progress}));
    self.postMessage({kind:'refined-quartet',requestId,result,elapsedMs:performance.now()-started});
   }else throw Error('Unknown worker operation');
- }catch(e){self.postMessage({kind:['threat-audit','threat-shadow'].includes(kind)?kind+'-error':'error',requestId,error:e.message||String(e)});}
+ }catch(e){self.postMessage({kind:['threat-audit','threat-shadow','preview-challenge'].includes(kind)?kind+'-error':'error',requestId,error:e.message||String(e)});}
 };

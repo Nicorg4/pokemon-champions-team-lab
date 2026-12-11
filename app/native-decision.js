@@ -3,7 +3,7 @@
  // reveal is a separate, explicitly locked request.
 let nativeDecisionWorker=null,nativeDecisionSerial=0,nativeAnalysis=null,nativeLive=null,nativeRivalDraft=null,nativeDecisionReady=false,nativeDecisionBusy=false,nativeDecisionInput=null;
 let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null,nativeChallenge=null,nativeRefined=null,nativeThreatAudit=null,nativeThreatShadow=null;
-let nativePriorOpponent=null,nativePriorReceipt=null;
+let nativePriorOpponent=null,nativePriorReceipt=null,nativePreviewChallenge=null;
 let nativeJournalEnabled=false,nativeTrialEnabled=false,nativeRecordedId=null,nativeRevealStarted=false,nativeRevealRecorded=false,nativeFeedbackRecorded=false,nativeSaving=false;
 const nativeDecisionEl=id=>$('native-'+id);
 const nativeUnified=()=>nativeDecisionInput?.engineRevision==='native-decision-m23-v1';
@@ -37,7 +37,7 @@ function invalidateNativeDecision(){
  const had=nativeAnalysis||nativeDecisionWorker;
  if(nativeDecisionWorker)nativeDecisionWorker.terminate();
  nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeQuartetComparison=null;clearNativeRefinement();nativeDecisionEl('quartet-result').replaceChildren();nativeDecisionInput=null;nativeDecisionSerial++;
- nativeRecordedId=null;nativePriorOpponent=null;nativePriorReceipt=null;nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
+ nativeRecordedId=null;nativePriorOpponent=null;nativePriorReceipt=null;nativePreviewChallenge=null;nativeDecisionEl('preview-challenge-result').replaceChildren();nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
  if(typeof registerUnmount==='function')registerUnmount($('native-register-live'));
  if(typeof registerUnbindFeedback==='function')registerUnbindFeedback($('native-feedback-panel'));
  if(nativeJournalEnabled){for(const id of ['selection','lead','turn','plan','adherence','result'])nativeDecisionEl('feedback-'+id).value='unknown';nativeDecisionEl('feedback-notes').value='';}
@@ -203,6 +203,9 @@ function startNativeDecisionWorker(input,resume=null){
    if(m.kind==='quartet-comparison'){nativeQuartetComparison=m.result;renderNativeQuartets(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='refine-progress')nativeDecisionEl('refine-result').textContent='Leads/Mega '+m.progress.completed+'/'+m.progress.total+' · '+m.progress.branches+' ramas…';
    if(m.kind==='refined-quartet'){nativeRefined=m.result;renderNativeRefinement(m.result,m.elapsedMs);nativeBusy(false);}
+   if(m.kind==='preview-challenge-progress')nativeDecisionEl('preview-challenge-result').textContent='Comparando '+m.progress.completed+'/'+m.progress.total+' pares/finalistas · '+m.progress.branches+' ramas…';
+   if(m.kind==='preview-challenge'){nativePreviewChallenge=m.result;renderPreviewChallenge(m.result,m.elapsedMs);nativeBusy(false);}
+   if(m.kind==='preview-challenge-error'){nativeDecisionEl('preview-challenge-result').textContent=m.error;nativeBusy(false);}
    if(m.kind==='threat-audit'){nativeThreatAudit=m.result;renderThreatAudit(m.result,m.elapsedMs);nativeBusy(false);}
    if(m.kind==='threat-audit-error'){nativeDecisionEl('threat-result').textContent=m.error;nativeBusy(false);}
    if(m.kind==='threat-shadow'){nativeThreatShadow=m.result;renderThreatShadow(m.result,m.elapsedMs);nativeBusy(false);}
@@ -309,6 +312,9 @@ function syncNativeControls(){
  nativeDecisionEl('threat-export').disabled=nativeSaving||nativeDecisionBusy||!nativeThreatAudit;
  nativeDecisionEl('threat-shadow').disabled=nativeSaving||nativeDecisionBusy||!nativeLive?.read?.best?.plan;
  nativeDecisionEl('threat-mode').disabled=nativeSaving||nativeDecisionBusy;
+ nativeDecisionEl('preview-challenge-panel').hidden=!nativeUnified()||!nativeAnalysis?.top;
+ nativeDecisionEl('preview-challenge').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted||!nativeAnalysis?.top||nativeAnalysis.ranking.length<2;
+ nativeDecisionEl('preview-challenge-export').disabled=nativeSaving||nativeDecisionBusy||!nativePreviewChallenge;
  nativeDecisionEl('threat-shadow-export').disabled=nativeSaving||nativeDecisionBusy||!nativeThreatShadow;
  nativeDecisionEl('refine-panel').hidden=!nativeQuartetComparison?.top;
  nativeDecisionEl('refine-bring').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted;
@@ -511,6 +517,21 @@ function renderThreatCoverage(report){
  for(const row of report.rows)details.append(element('p',row.name+' · '+row.represented.length+'/'+row.possible.length+' mecanismos · omitidos: '+(row.missing.join(' / ')||'ninguno')+' · '+row.unsupportedMoves+' moves fuera de simulación'));
  root.append(details);
 }
+function renderPreviewChallenge(r,ms){
+ const root=nativeDecisionEl('preview-challenge-result');root.replaceChildren(element('p','Comparación pre-reveal · '+(ms/1000).toFixed(2)+' s · '+r.searchBranches+' ramas de búsqueda.'));
+ for(const x of r.rows)root.append(element('p','#'+x.rank+' · '+namesFor(x.bring)+' · Lead '+namesFor(x.lead)+' · '+(x.complete?'peor '+number(x.worst)+' / media de peores '+number(x.meanPairWorst):'cobertura incompleta')));
+ root.append(element('strong',r.selectedRank===null?'Comparación incompleta; no hay candidato':'Candidato de búsqueda #'+r.selectedRank+' · '+(r.verdict==='same-finalist'?'mismo finalista':r.verdict)));
+ if(r.held)root.append(element('p','Pares reservados completos '+r.held.coveredPairs+'/15 · Δ peor '+(r.held.deltaWorst===null?'—':number(r.held.deltaWorst))+' · Δ media '+(r.held.deltaMeanPairWorst===null?'—':number(r.held.deltaMeanPairWorst))));
+ root.append(element('small','La selección experimental no usa el lead real ni las familias reservadas. M23 permanece activo.'));
+}
+nativeDecisionEl('preview-challenge').onclick=()=>{
+ if(!nativeUnified()||!nativeDecisionWorker||nativeRevealStarted||nativeDecisionBusy||nativeSaving||!nativeAnalysis?.top)return;
+ nativePreviewChallenge=null;nativeBusy(true);nativeDecisionEl('preview-challenge-result').textContent='Comparando finalistas…';
+ nativeDecisionWorker.postMessage({kind:'preview-challenge',requestId:++nativeDecisionSerial,payload:{prior:nativePriorOpponent,priorReceipt:nativePriorReceipt}});
+};
+nativeDecisionEl('preview-challenge-export').onclick=()=>{
+ if(nativePreviewChallenge)downloadLocalJson({format:'team-lab-preview-challenge-v1',input:nativeDecisionInput,preview:nativeAnalysis,diagnostic:nativePreviewChallenge},'team-lab-preview-challenge.json');
+};
 function renderThreatAudit(r,ms){
  const root=nativeDecisionEl('threat-result');root.replaceChildren(element('p','Auditoría M31 · '+(ms/1000).toFixed(2)+' s · mismos planes, sin modificar ranking.'));
  for(const row of r.rows){root.append(element('p',row.name+' · faltaban '+row.missing.length+' mecanismos de control · '+row.remaining.length+' aún sin cubrir'));

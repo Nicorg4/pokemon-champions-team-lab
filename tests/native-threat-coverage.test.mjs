@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses} from '../src/engine/native-threat-coverage.mjs';
+import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists} from '../src/engine/native-threat-coverage.mjs';
 import {initializeBoard,simulateTurn,createDamageOracle} from '../src/engine/native-turn.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 function setup(){
@@ -115,4 +115,13 @@ test('prior evidence prioritizes repeated exact observations, never other-season
  assert.throws(()=>mixedThreatHypotheses(k,names,[3,4],defenders,{prior:{...prior,cutoff:'later'},priorContext:context}),/locked preview/);
  const supplied=mixedThreatHypotheses(k,names,[3,4],defenders,{prior,priorContext:context,rivalDraft:draft});
  assert.equal(supplied.added.length,0);assert.equal(supplied.prior.used,false);
+});
+
+test('preview challenger compares common 15 pair universes and never selects on withheld variants',()=>{
+ const {k,draft,names}=mixedFixture(),a={rank:1,bring:[1,2,3,4],lead:[1,2],mega:null},b={rank:2,bring:[1,2,3,5],lead:[1,2],mega:null},preview={revision:'native-decision-m23-v1',top:a,ranking:[a,b]},before=JSON.stringify([draft,names,preview]);
+ const r=auditPreviewFinalists(k,draft,names,preview,{maxFinalists:2,maxFamilies:2,responseCap:2});
+ assert.equal(r.partition.length,15);assert.equal(r.rows.length,2);assert.equal(r.automaticPromotion,false);assert.equal(r.selectionUsedHoldout,false);
+ for(const u of r.partition){assert.ok(u.heldFamilies.every(id=>!u.fitFamilies.includes(id)));assert.equal(u.held.length,6*u.heldFamilies.length);}
+ for(const row of r.rows){assert.equal(row.reads.length,15);for(const read of row.reads){const u=r.partition.find(x=>x.pair.join()===read.pair.join());if(read.fit)assert.equal(read.fit.hypotheses,u.baseline.length+u.fit.length);}}
+ assert.equal(JSON.stringify([draft,names,preview]),before);
 });

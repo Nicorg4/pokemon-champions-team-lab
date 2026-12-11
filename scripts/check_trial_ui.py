@@ -208,6 +208,14 @@ def main():
                             page.locator('#trial-log-table').get_by_role('button',name='Ver').click()
                             page.click('#native-resume-preview')
                             expect(page.locator('#native-journal-status')).to_contain_text('recuperado sin reescritura',timeout=90000)
+                            page.locator('#native-preview-challenge-panel > summary').click()
+                            page.click('#native-preview-challenge')
+                            expect(page.locator('#native-preview-challenge-result')).to_contain_text('Comparación pre-reveal',timeout=90000)
+                            with page.expect_download() as ev:page.click('#native-preview-challenge-export')
+                            pc=json.loads(Path(ev.value.path()).read_text())
+                            assert pc['diagnostic']['automaticPromotion'] is False and len(pc['diagnostic']['partition'])==15
+                            assert pc['preview']==original_preview['preview']
+                            page.locator('#native-preview-challenge-panel > summary').click()
                             with page.expect_download() as ev:page.click('#native-export-analysis')
                             resumed=json.loads(Path(ev.value.path()).read_text())
                             assert resumed['preview']==original_preview['preview'] and resumed['input']==original_preview['input']
@@ -224,6 +232,7 @@ def main():
                             assert page.locator('#native-reveal-1').input_value()=='1'
                             assert page.locator('#native-reveal-2').input_value()=='2'
                             page.click('#native-adapt')
+                            expect(page.locator('#native-preview-challenge')).to_be_disabled()
                             expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
                             expect(page.locator('#native-threat-coverage')).to_contain_text('Cobertura de amenazas')
                             with page.expect_download() as ev:page.click('#native-export-analysis')
