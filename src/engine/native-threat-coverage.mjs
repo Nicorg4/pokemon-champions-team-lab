@@ -125,11 +125,48 @@ export function admissiblePriorObservations(report,context,names){
    throw Error('Prior observation report does not match locked preview');
  return report;
 }
+// Only repair demonstrably blocked *rival* initial Mega hypotheses, not
+// arbitrary null boards. The no-Mega entry probe is the same modeled
+// mechanic used by initializeBoard, not a species-specific policy.
+export function resolveRivalEntryModes(initial,facts,defenders,{supplied=false}={}){
+ const own=defenders.slice(0,2),scenarios=[],adjustments=[];
+ for(const s of initial.scenarios){
+  if(s.mega===null){scenarios.push(s);continue;}
+  const member=s.pair.find(m=>m.slot===s.mega);
+  if(!member?.mega){scenarios.push(s);continue;}
+  const probe=initializeBoard(own,s.pair,null,null);
+  const actor=probe?.actors.find(a=>a.id==='r'+s.mega);
+  if(!actor?.swallowedBy||!actor.blocked){scenarios.push(s);continue;}
+  const fact=facts.find(f=>f.slot===member.slot),alternatives=supplied?[]:fact.abilities.map(a=>a.id).filter(id=>id!==member.ability).sort((a,b)=>(abilityCoverage(a)==='unmodeled')-(abilityCoverage(b)==='unmodeled')||a.localeCompare(b,'en'));
+  const feasible=[];
+  for(const id of alternatives){
+   const changed={...member,ability:id,assumption:{...member.assumption,ability:id,entryMode:'compatible-base-ability-for-initial-mega'}};
+   const pair=s.pair.map(m=>m.slot===member.slot?changed:m);
+   if(initializeBoard(own,pair,null,s.mega))feasible.push({id,pair});
+  }
+  const replacement=feasible[0];
+  if(replacement){
+   const id=s.id+'|entry-ability|'+replacement.id;
+   scenarios.push({...s,id,pair:replacement.pair,assumptions:[...s.assumptions,{slot:member.slot,previousAbility:member.ability,ability:replacement.id,reason:'initial-mega-blocked-by-entry',unweighted:true}]});
+   adjustments.push({original:s.id,replacement:id,slot:member.slot,reason:'initial-mega-blocked-by-entry',previousAbility:member.ability,ability:replacement.id,otherFeasibleAbilities:feasible.slice(1).map(x=>x.id),supplied:false});
+  }else{
+   // The selected immediate Mega action is infeasible in this modeled
+   // entry state. Keep the original base-mode hypotheses (and the
+   // same selected stone as a separate no-Mega possibility if absent).
+   const id=s.id+'|entry-blocked-no-mega';
+   const signature=p=>p.map(m=>[m.slot,m.ability,m.item,m.moves.map(x=>x.id).join(','),JSON.stringify(m.stats)].join(':')).join('|');
+   const duplicate=[...scenarios,...initial.scenarios].find(x=>x.mega===null&&signature(x.pair)===signature(s.pair));
+   if(!duplicate)scenarios.push({...s,id,mega:null,assumptions:[...s.assumptions,{slot:member.slot,reason:'initial-mega-blocked-by-entry',initialMega:false}]});
+   adjustments.push({original:s.id,replacement:duplicate?.id??id,slot:member.slot,reason:'initial-mega-blocked-by-entry',previousAbility:member.ability,ability:member.ability,otherFeasibleAbilities:[],supplied,initialMega:false});
+  }
+ }
+ return {...initial,scenarios,entryFeasibility:{adjustments,originalFamilies:initial.scenarios.length,resolvedFamilies:scenarios.length,modeledEntryOnly:true},coverage:{...initial.coverage,scenarioCount:scenarios.length}};
+}
 export function mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDraft=null,maxBoards=96,prior=null,priorContext=null}={}){
  if(!Number.isInteger(maxBoards)||maxBoards<6||maxBoards>96)throw Error('Invalid threat board bound');
  if(!Array.isArray(defenders)||![4,6].includes(defenders.length)||defenders.some(d=>!d.stats||!d.types||!d.moves))throw Error('Expected four locked defenders or six preview defenders');
  const admitted=admissiblePriorObservations(prior,priorContext,names);
- const facts=knowledge.previewFacts(names),initial=revealScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}),reveal),base=expandReserveScenarios(initial);
+ const facts=knowledge.previewFacts(names),raw=revealScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}),reveal),initial=resolveRivalEntryModes(raw,facts,defenders,{supplied:!!rivalDraft}),base=expandReserveScenarios(initial);
  if(base.scenarios.length>maxBoards)throw Error('Baseline exceeds board bound; no silent pruning');
  const seed=initial.scenarios.find(s=>s.mega===null&&s.id.endsWith('|1|base'))??initial.scenarios.find(s=>s.mega===null);
  const sourceItems=new Set(knowledge.lists().items.filter(i=>!Object.keys(i.megaStone??{}).length&&itemCoverage(i.id)==='partial').map(i=>i.id));
@@ -227,8 +264,8 @@ export function mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDra
   row.remaining=row.axes.control.remaining;
   row.observed.remaining=row.observed.eligible.filter(x=>!addedFactors.has(row.slot+':'+x.factor+':'+x.key));
  }
- return {scope:'mixed-factor-coverage-stress-v1',rankingActive:false,probabilities:null,evidence:base.coverage.kind,baseline:base.scenarios,added:expandReserveScenarios({...initial,scenarios:added}).scenarios,rows,prior:admitted?{previewId:admitted.previewId,previewSha256:admitted.previewSha256,cutoff:admitted.cutoff,season:admitted.season,minimumRepeatedSessions:2,truncated:admitted.truncated===true,used:!rivalDraft&&added.some(s=>s.assumptions[0].priorSessions),observations:admitted}:null,
-  limits:['Single-factor substitutions on non-Mega bulk baseline; no joint ability/item/move or late Mega coverage.','Offensive type/category classes are not all moves; rough pressure against locked Bring 4 prioritizes representative attacks, not a calibrated damage or usage probability.','Item shortlist limited to modeled, source-available and mechanically applicable items; no item prediction.','Supplied builds never augmented; all six reserve siblings retained per family.']};
+ return {scope:'mixed-factor-coverage-stress-v1',rankingActive:false,probabilities:null,evidence:base.coverage.kind,baseline:base.scenarios,added:expandReserveScenarios({...initial,scenarios:added}).scenarios,rows,entryFeasibility:initial.entryFeasibility,prior:admitted?{previewId:admitted.previewId,previewSha256:admitted.previewSha256,cutoff:admitted.cutoff,season:admitted.season,minimumRepeatedSessions:2,truncated:admitted.truncated===true,used:!rivalDraft&&added.some(s=>s.assumptions[0].priorSessions),observations:admitted}:null,
+  limits:['Single-factor substitutions on non-Mega bulk baseline; no joint ability/item/move or late Mega coverage.','Offensive type/category classes are not all moves; rough pressure against locked Bring 4 prioritizes representative attacks, not a calibrated damage or usage probability.','Item shortlist limited to modeled, source-available and mechanically applicable items; no item prediction.','Supplied builds never augmented; all six reserve siblings retained per family. Entry-blocked immediate Mega variants explicitly replaced with feasible ability or no-Mega mode under modeled entry mechanics.']};
 }
 const actionKey=a=>[a.actor,a.kind,a.move??'',a.target??'',a.replacement??''].join('|');
 function responses(b,oracle,cap){
@@ -309,7 +346,7 @@ function evaluateBoards(boards,plans,oracle,responseCap){
 // First intersect selectable actions, then bound the joint plan pool.
 // No outcome from hidden/withheld boards participates in this search.
 export function searchCommonOpenings(boards,{ownCap=8,responseCap=6,seedPlan=null}={}){
- if(!Array.isArray(boards)||!boards.length||boards.length>96||!Number.isInteger(ownCap)||ownCap<2||ownCap>24||!Number.isInteger(responseCap)||responseCap<2||responseCap>16)throw Error('Invalid common search bounds');
+ if(!Array.isArray(boards)||!boards.length||boards.length>96||!Number.isInteger(ownCap)||ownCap<2||ownCap>24||!Number.isInteger(responseCap)||responseCap<2||responseCap>32)throw Error('Invalid common search bounds');
  const oracle=createDamageOracle({keyMode:'compact',pressureMode:'direct'}),excluded=[],contexts=[];
  const actorIds=boards.find(x=>x.board)?.board.actors.filter(x=>x.side==='ours').map(x=>x.id).sort()??[];
  for(const {id,board:b} of boards){
@@ -362,7 +399,7 @@ export function auditThreatPlans(knowledge,draft,names,reveal,selection,plans,{r
  const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards,variantMode,prior,priorContext});
  validatePlans(plans,selection.lead,responseCap);
  const oracle=createDamageOracle(),group=scenarios=>evaluateBoards(boards(scenarios),plans,oracle,responseCap);
- return {scope:h.scope,variantMode,rankingActive:false,probabilities:null,responseCap,rows:h.rows,prior:h.prior??null,baseline:group(h.baseline),additional:group(h.added),limits:[...h.limits,'All-hit adverse rolls, bounded common opponent response pool. Fixed plans only; no reselection, no independent gameplay result. Unsupported plans counted, not interpreted as neutral.']};
+ return {scope:h.scope,variantMode,rankingActive:false,probabilities:null,responseCap,rows:h.rows,entryFeasibility:h.entryFeasibility??null,prior:h.prior??null,baseline:group(h.baseline),additional:group(h.added),limits:[...h.limits,'All-hit adverse rolls, bounded common opponent response pool. Fixed plans only; no reselection, no independent gameplay result. Unsupported plans counted, not interpreted as neutral.']};
 }
  
 // Paired T2 inspection of the union of the two held-out worst T1 witnesses.
@@ -408,7 +445,7 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
  const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards,variantMode,prior,priorContext});
  validatePlans([original],selection.lead,responseCap);
  const family=s=>s.id.split('|reserve|')[0],families=[...new Set(h.added.map(family))];
- const common={scope:'threat-shadow-candidate-v1',variantMode,prior:h.prior??null,rankingActive:false,probabilities:null,selectionUsedHoldout:false,independentGameEvidence:false,automaticPromotion:false};
+ const common={scope:'threat-shadow-candidate-v1',variantMode,entryFeasibility:h.entryFeasibility??null,prior:h.prior??null,rankingActive:false,probabilities:null,selectionUsedHoldout:false,independentGameEvidence:false,automaticPromotion:false};
  if(families.length<2)return {...common,status:'insufficient-variant-families',families:families.length,candidate:null};
  const heldIds=new Set();
  // Stratify by rival slot where enough families exist. Never split reserve siblings.
@@ -454,7 +491,7 @@ export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=
   const x=mixedThreatHypotheses(knowledge,names,pair,roster,{rivalDraft,maxBoards:Math.min(96,baselineCount+6*maxFamilies),prior,priorContext});
   const families=[...new Set(x.added.map(family))],heldIds=new Set(families.filter((_,i)=>i%3===2));
   if(families.length>=2&&!heldIds.size)heldIds.add(families.at(-1));
-  return {pair,baseline:x.baseline,fit:x.added.filter(s=>!heldIds.has(family(s))),held:x.added.filter(s=>heldIds.has(family(s))),fitFamilies:families.filter(id=>!heldIds.has(id)),heldFamilies:[...heldIds]};
+  return {pair,entryFeasibility:x.entryFeasibility,baseline:x.baseline,fit:x.added.filter(s=>!heldIds.has(family(s))),held:x.added.filter(s=>heldIds.has(family(s))),fitFamilies:families.filter(id=>!heldIds.has(id)),heldFamilies:[...heldIds]};
  });
  const make=(c,scenarios)=>{
   const own=c.lead.map(s=>roster.find(m=>m.slot===s)),reserve=c.bring.filter(s=>!c.lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
@@ -484,7 +521,7 @@ export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=
  const original=rows[0],candidate=original.complete&&ranked.length===rows.length?ranked[0]:null;
  const audit={scope:'mixed-preview-finalists-v1',rankingActive:false,probabilities:null,automaticPromotion:false,selectionUsedHoldout:false,independentGameEvidence:false,prior:admitted??null,
   rows,selectedRank:candidate?.rank??null,status:candidate?'conditional-comparison':'incomplete-comparison',searchBranches,held:null,
-  partition:universes.map(u=>({pair:u.pair,baseline:u.baseline.map(s=>s.id),fit:u.fit.map(s=>s.id),held:u.held.map(s=>s.id),fitFamilies:u.fitFamilies,heldFamilies:u.heldFamilies})),
+  partition:universes.map(u=>({pair:u.pair,entryFeasibility:u.entryFeasibility,baseline:u.baseline.map(s=>s.id),fit:u.fit.map(s=>s.id),held:u.held.map(s=>s.id),fitFamilies:u.fitFamilies,heldFamilies:u.heldFamilies})),
   limits:['Top fixed M23 finalists only, not exhaustive Bring/Lead/Mega search. One lead locked before reveal; plan conditional on each of 15 possible revealed pairs.','Shared rival profiles selected against six base own builds. Same response enumeration policy, not identical concrete targets across different own leads.','Every selected T1 plan is selectable in every training board. Selection uses worst sampled fit branch, then mean of pair worst scores; no usage probabilities. Withheld families never select a candidate. No real reveal input.']};
  if(!candidate)return audit;
  const heldRows=universes.map((u,i)=>({pair:u.pair,original:sample(original,u.held,original.reads[i].plan),candidate:sample(candidate,u.held,candidate.reads[i].plan)}));

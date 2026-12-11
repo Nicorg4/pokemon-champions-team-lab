@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists,trainingShadowGate,searchCommonOpenings} from '../src/engine/native-threat-coverage.mjs';
+import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists,trainingShadowGate,searchCommonOpenings,resolveRivalEntryModes} from '../src/engine/native-threat-coverage.mjs';
 import {initializeBoard,simulateTurn,createDamageOracle} from '../src/engine/native-turn.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 function setup(){
@@ -158,4 +158,20 @@ test('disjoint own action availability abstains rather than inventing unavailabl
  b.actors.find(x=>x.id==='o1').blocked=true;
  const result=searchCommonOpenings([{id:'a',board:a},{id:'b',board:b}]);
  assert.equal(result.status,'no-common-action');assert.equal(result.candidate,null);assert.equal(result.scope.commonActions[0].common,0);
+});
+
+test('entry-blocked Mega hypotheses are explicitly repaired using available base abilities',()=>{
+ const {k,draft}=setup(),r=k.decisionRoster(draft),host={...r[2],num:977},passenger={...r[3],num:978,ability:'commander',item:'stone',mega:{id:'syntheticmega',name:'Mega',stats:r[3].stats,types:r[3].types,ability:'specialorder'}};
+ const pair=[host,passenger],s={id:'mega-mode',leadSlots:[3,4],pair,mega:4,assumptions:[],reservePool:r.slice(4,6)},initial={scenarios:[s],coverage:{scenarioCount:1}};
+ const facts=[{slot:4,abilities:[{id:'commander'},{id:'stormdrain'}]}],before=JSON.stringify(initial);
+ assert.equal(initializeBoard(r.slice(0,2),pair,null,4),null);
+ const repaired=resolveRivalEntryModes(initial,facts,r.slice(0,4));
+ assert.equal(repaired.scenarios.length,1);assert.equal(repaired.scenarios[0].mega,4);
+ assert.equal(repaired.scenarios[0].pair[1].ability,'stormdrain');assert.ok(initializeBoard(r.slice(0,2),repaired.scenarios[0].pair,null,4));
+ assert.equal(repaired.entryFeasibility.adjustments[0].original,'mega-mode');assert.equal(JSON.stringify(initial),before);
+ const supplied=resolveRivalEntryModes(initial,facts,r.slice(0,4),{supplied:true});
+ assert.equal(supplied.scenarios[0].mega,null);assert.deepEqual(supplied.scenarios[0].pair,pair);assert.equal(supplied.entryFeasibility.adjustments[0].supplied,true);
+ assert.ok(initializeBoard(r.slice(0,2),supplied.scenarios[0].pair));
+ const duplicate=resolveRivalEntryModes({...initial,scenarios:[{...s,id:'existing-base',mega:null},s]},facts,r.slice(0,4),{supplied:true});
+ assert.equal(duplicate.scenarios.length,1);assert.equal(duplicate.entryFeasibility.adjustments[0].replacement,'existing-base');
 });
