@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M30.8 / Trial 0.1.0-rc.1, 2026-12-11)
+## Current checkpoint (M31.4 verified / M31.5 experimental / Trial 0.1.0-rc.1, 2026-12-11)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -35,6 +35,8 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M27–M28.6 | Trial navigation and three-step flow, compact roster, transactional editor, searchable rival selection, direct reveal cards, separate native and legacy history/statistics, bidirectional legacy paging and button-state regression coverage; exact original parity still blocked |
 | M29.1–10 | I5b-informed roster, dirty draft guard, evidence-aware preview, original recommendation vs chosen Live quartet, native analytics, automatic sprites with local fallback; private parity pending |
 | M30.1–8 | Source-first battle lifecycle: immutable decisions, observed timeline, opponent facts, preview resume, persistent feedback drafts, register workspace, verified fresh-db restore and exact target comparison; public and clean-package gates pass; private replay pending |
+
+| M31.1–5 | Source-first build interactions, threat coverage and stress audit, cutoff-bound opponent intelligence, optional UI diagnostics; shadow candidate with withheld threat families experimental; M23 active unchanged |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
@@ -130,7 +132,7 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 
 - M30.2: source-first Quick T1/Timeline/Register UI, session-keyed draft cache, explicit actual Bring/Lead confirmation, optional observations and metadata, Battle→Log continuity, restart recovery and atomic finalization. Historical correction UI uses revision reason. No simulated values copied. Browser controls pending.
 
-- M30.3: resume stored preview by replaying exact input/catalog/policy in new worker and verifying semantic equality before enabling Live. T1 comparison is descriptive, strict on actor IDs and switch replacements; text-only target labels do not certify exact adherence. No feedback auto-fill. Finalization locks Register editor. CI pending.
+- M30.3: resume stored preview by replaying exact input/catalog/policy in new worker and verifying semantic equality before enabling Live. T1 comparison is descriptive, strict on actor IDs and switch replacements; text-only target labels do not certify exact adherence. No feedback auto-fill. Finalization locks Register editor. CI verified through M31.4 public and clean-package gates.
 
 - M30.4: restore I5b manual rival detail entry, optional observed reserves, move/ability/item/Mega observations and outcome causes; preserve unknown observation turn and conflicting reports rather than overwrite facts. No native schema rewrite; older register revisions read with additional empty defaults. CI pending.
 
@@ -142,7 +144,7 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 
 - M30.8: stable side/slot observed target reference, strict T1 action comparison with optional target text; no feedback inference. CI pending.
 
-- User UX feedback after M30.8: distribution/hierarchy does not yet match I5b despite palette and functional PASS. Visual parity is an explicit gate before M31. Quick T1 correction separates compact original-style two-side logger from Full logger and feedback, same draft. See legacy-ui-reference.md; fresh CI and equivalent source/native visual comparison required.
+- User UX feedback after M30.8: distribution/hierarchy does not yet match I5b despite palette and functional PASS. Visual parity remains a later acceptance gate, explicitly deferred by user until functional migration. Quick T1 correction separates compact original-style two-side logger from Full logger and feedback, same draft. See legacy-ui-reference.md; fresh CI and equivalent source/native visual comparison required.
 
 - M31.1: source-first native mode and interaction diagnostics; M23 ranking unchanged. User explicitly prioritizes completing functional migration before integrated visual refinement. See m31-tactical-parity.md.
 
@@ -151,3 +153,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M31.3: opponent observation intelligence tied to preview cutoff, final revisions only, season-separated, no ranking or learning. Restore original capability to inspect prior observed facts without importing hidden information. CI pending.
 
 - M31.4: functional UI integration of opponent threat coverage and optional post-reveal fixed-plan stress audit, with exact snapshot preservation check. Visual polish deferred by user.
+
+- M31.5: experimental shadow search on expanded variants; withhold whole move-substitution families before selection. Private legacy adapter differential checks pass using exact I5b + older available backup. See [checkpoint and limits](m31-tactical-parity.md). No private tactical replay certification or automatic promotion.
