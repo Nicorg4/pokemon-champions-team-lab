@@ -1,0 +1,138 @@
+"""Clean extracted candidate + real pinned catalog + actual Chromium.
+
+Authored public fixture only, with an unknown opposing draft. The
+secondary catalog is already inert JSON; no upstream runtime is used.
+"""
+import hashlib
+import json
+import queue
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+ROOT=Path(__file__).resolve().parents[1]
+
+def run(args,timeout=30):
+    return subprocess.check_output(args,cwd=ROOT,timeout=timeout)
+def ready(proc):
+    q=queue.Queue()
+    t=threading.Thread(target=lambda:q.put(proc.stdout.readline()),daemon=True);t.start()
+    line=q.get(timeout=20).strip()
+    if not line.startswith('Competitive Trial 0.1.0-rc.1') or not line.split()[-1].startswith('http://127.0.0.1:'):raise RuntimeError('Trial failed to start: '+line)
+    return line.split()[-1]
+def stop(proc):
+    if proc.poll() is None:proc.terminate()
+    try:out,err=proc.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill();proc.communicate();raise
+    if proc.returncode!=0:raise RuntimeError('Trial exit: '+str(proc.returncode)+' '+err)
+    if 'Traceback' in err:raise RuntimeError(err)
+def main():
+    catalog=ROOT/'private/catalog/showdown-md.json'
+    raw=catalog.read_bytes();sha=hashlib.sha256(raw).hexdigest()
+    fixture=json.loads(run(['node','scripts/trial_source_fixture.mjs',str(catalog)]))
+    draft=fixture['draft'];rivals=fixture['rivals']
+    def legacy(m):
+        x={'name':m['name'],'item':m['item'],'ability':m['ability'],'nature':m['nature'],'stats':' / '.join(str(v)+' '+k for k,v in m['points'].items() if v),'moves':[{'name':x} for x in m['moves']]}
+        if m['megaForm']:
+            x.update(isMega=True,baseSpecies=m['name'],baseAbility=m['ability'],megaForm=m['megaForm'],megaAbility=m['megaAbility'])
+        return x
+    input_path=ROOT/'private'/'authored-source-backup.json'
+    original=json.dumps({'state':{'engineVersion':52,'dataSchemaVersion':36,'logs':[]},'teams':{'fixture':{'name':draft['name'],'members':[legacy(m) for m in draft['members']]}}}).encode()
+    with input_path.open('xb') as f:f.write(original)
+    run([sys.executable,'scripts/prepare_trial.py','--catalog',str(catalog),'--sha256',sha,'--backup',str(input_path),'--port','0'])
+    prefix=[sys.executable,'scripts/trial.py']
+    report=json.loads(run([*prefix,'check']));assert report['trialVersion']=='0.1.0-rc.1' and report['catalogSha256']==sha and report['backup']['teams']==1
+    teams=json.loads(run([*prefix,'teams']));assert teams['teams']==[{'key':'fixture','name':draft['name']}]
+    audit=json.loads(run([*prefix,'audit','--team','fixture']))
+    assert audit['status']=='PROJECTED_PASS' and len(audit['members'])==6
+    assert sum(x['mega'] is not None for x in audit['members'])==2
+    assert audit['officialLegality']=='unknown' and not audit['learningActive']
+    exe=shutil.which('chromium') or shutil.which('google-chrome') or shutil.which('chromium-browser')
+    if not exe:raise RuntimeError('Chromium required')
+    failures=[];preview_ms=live_ms=None
+    def start():
+        return subprocess.Popen([*prefix,'run','--no-browser'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    with sync_playwright() as p:
+        browser=p.chromium.launch(executable_path=exe,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
+        try:
+            for phase in (1,2):
+                proc=start()
+                try:
+                    url=ready(proc);page=browser.new_page(accept_downloads=True)
+                    page.on('pageerror',lambda e:failures.append('page: '+str(e)))
+                    page.on('console',lambda m:failures.append('console: '+m.text) if m.type=='error' else None)
+                    page.on('response',lambda r:failures.append('http: '+str(r.status)+' '+r.url) if r.status>=400 else None)
+                    page.goto(url,wait_until='domcontentloaded',timeout=15000)
+                    expect(page.locator('#status')).to_contain_text('Listo.',timeout=30000)
+                    assert page.evaluate('()=>window.nativeTrialReady===true')
+                    expect(page.locator('#product-version')).to_contain_text('0.1.0-rc.1')
+                    if phase==1:
+                        page.click('#native-clone')
+                        expect(page.locator('#native-result')).to_contain_text('Copia de builds')
+                        with page.expect_download() as dl:page.click('#native-export')
+                        assert json.loads(Path(dl.value.path()).read_text())==draft
+                        page.click('#native-save-draft')
+                        expect(page.locator('#native-saved-status')).to_contain_text('Revisión guardada')
+                        page.get_by_text('Pegar preview rival',exact=True).click()
+                        page.fill('#native-rival-paste',', '.join(rivals));page.click('#native-apply-preview')
+                        expect(page.locator('#native-paste-status')).to_contain_text('Seis rivales cargados')
+                        page.select_option('#native-workers','2')
+                        t=time.perf_counter();page.click('#native-analyze')
+                        expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
+                        preview_ms=round((time.perf_counter()-t)*1000)
+                        expect(page.locator('#native-adapt')).to_be_disabled()
+                        page.click('#native-save-preview')
+                        expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
+                        page.select_option('#native-reveal-1','1');page.select_option('#native-reveal-2','2')
+                        t=time.perf_counter();page.click('#native-adapt')
+                        expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
+                        live_ms=round((time.perf_counter()-t)*1000)
+                        page.click('#native-save-reveal')
+                        expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                    else:
+                        page.click('#native-load-saved')
+                        expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
+                        assert page.locator('#native-name').input_value()==draft['name']
+                        page.click('#native-review-session')
+                        expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
+                        page.select_option('#native-review-field-plan','primary')
+                        page.select_option('#native-review-field-adherence','yes')
+                        page.select_option('#native-review-field-turn','partial')
+                        page.fill('#native-review-notes','Authored source control; no actual match.')
+                        page.click('#native-review-save')
+                        expect(page.locator('#native-review-status')).to_contain_text('Feedback pendiente guardado')
+                        with page.expect_download() as ev:page.click('#native-export-session')
+                        record=json.loads(Path(ev.value.path()).read_text())
+                    page.close()
+                finally:stop(proc)
+        finally:browser.close()
+    pack=ROOT/'private'/'source-control-evidence.json'
+    exported=json.loads(run([*prefix,'export',str(pack.relative_to(ROOT))]))
+    assert exported['sessions']==1 and exported['draftRevisions']==1
+    data=json.loads(pack.read_bytes());assert data['sessions'][0]==record
+    assert data['draftRevisions'][0]['draft']==draft
+    events=record['events'];pre=events['preview'];live=events['reveal'];fb=events['feedback']
+    assert pre['body']['input']['rivalDraft'] is None and pre['body']['input']['rivals']==rivals
+    assert pre['body']['preview']['revision']==live['body']['revision']=='native-decision-m23-v1'
+    assert pre['body']['input']['execution']['workers']==2
+    assert live['body']['reveal']==[1,2] and live['body']['read']['best'] and live['body']['read']['alternative']
+    assert pre['availableAt']<live['availableAt']<fb['availableAt']
+    assert fb['body']['notes']=='Authored source control; no actual match.'
+    assert fb['previous']==live['sha256'] and live['previous']==pre['sha256']
+    assert data['sourceBackup']['sha256']==hashlib.sha256(original).hexdigest()
+    assert input_path.read_bytes()==original and (ROOT/'private/backup.json').read_bytes()==original and catalog.read_bytes()==raw
+    record_path=ROOT/'private'/'source-control-session.json'
+    with record_path.open('x',encoding='utf8') as f:json.dump(record,f)
+    replay=json.loads(run(['node','scripts/replay_native.mjs',str(catalog),str(record_path)],timeout=90))
+    assert replay['status']=='PASS' and replay['previewMatch'] and replay['liveMatch']
+    assert not failures,failures
+    print(json.dumps({'status':'PASS','actualCatalog':True,'sourceOnlyPackage':True,'unknownRivalDraft':True,
+      'trialVersion':report['trialVersion'],'catalogSha256':sha,'ownMegaCandidates':2,'previewMs':preview_ms,'liveMs':live_ms,
+      'previewBranches':pre['body']['preview']['metrics']['branches'],'coverage':pre['body']['preview']['top']['coverage'],
+      'liveCoverage':live['body']['read']['coverage'],'replay':True,'realRestart':True,'feedback':True,'sourceBytesPreserved':True,
+      'pageConsoleHttpErrors':len(failures),'officialLegality':'unknown','actualAegisVerified':False,'historicalReplayVerified':False}))
+if __name__=='__main__':main()

@@ -1,0 +1,85 @@
+# Competitive Trial 0.1.0-rc.1
+
+Candidate, not a stable release. The tactical policy remains
+native-decision-m23-v1. The local trial uses M23 and two workers when
+available. It does not require the legacy HTML, a legacy bundle,
+history or an upstream runtime during normal play. Learning is inactive.
+
+## Installation from the source package
+
+Extract the verified source ZIP into a new directory. The SHA-256 and
+embedded source manifest are integrity checks, not a digital signature.
+No game catalog, personal backup, database or upstream executable is
+included. Keep your original backups and any existing installation
+separate. Linux/macOS/WSL inside Linux filesystem; Linux CI is the
+tested platform. Python 3.12 recommended. Node 22.18+ and Git/npm are
+needed only for one-time catalog build or optional offline audit/replay.
+
+Prepare the catalog in a disposable environment without private data:
+
+    python3 scripts/prepare_trial.py --build-catalog --accept-upstream-risk --catalog-only
+
+This executes pinned Showdown source and installs its locked
+dependencies with npm lifecycle scripts disabled. The earlier upstream
+dependency audit still has unresolved findings; this is NOT a sandbox
+or a security-reviewed installer. Do not build on a sensitive workstation
+with personal data available to the executing account. Transfer only
+the inert catalog and the exact printed SHA-256 to the normal local
+trial directory. No upstream runtime is used during play.
+
+Adopt the trusted catalog and optionally copy the source backup:
+
+    python3 scripts/prepare_trial.py --catalog /path/to/showdown-md.json --sha256 COMPILER_PRINTED_SHA256 --backup /path/to/backup.json
+    python3 scripts/trial.py check
+    python3 scripts/trial.py
+
+Omit --backup for new teams. The setup is exclusive and will not
+overwrite differing files or a previous trial configuration. If you
+already prepared a compatible trial, use its existing config and
+journal instead. Keep private/ out of Git. Normal local server is
+loopback only, not a shared network service. Local file permissions
+are not encryption.
+
+## Check your team before the first real match
+
+    python3 scripts/trial.py teams
+    python3 scripts/trial.py audit --team TEAM_KEY
+
+Or audit a complete native draft:
+
+    python3 scripts/trial.py audit --draft /path/to/draft.json
+
+These optional offline audit commands use Node on inert data only.
+PROJECTED_PASS means the projected catalog accepts the explicit build,
+not official regulation approval, TeamValidator approval, or complete
+mechanical support. Review unknowns, unsupported moves, abilities and
+items; do not silently replace a build to make a diagnostic pass.
+The audit does not change the draft or record learning evidence.
+
+## Play
+
+Copy your six builds from the backup or import a draft. Audit in the
+builder and save a revision. Paste six rival identities. Analyze,
+save preview before reveal, select actual Bring 4/Lead/Mega, adapt,
+record reveal, then play. Record selection/lead/turn feedback separately
+from win/loss and actual adherence. You can add qualitative notes.
+Start a new match retaining the team, or recover pending feedback
+from saved sessions after restart.
+
+After closing the server:
+
+    python3 scripts/trial.py export private/new-trial-evidence.json
+
+Share this evidence only deliberately; it contains private builds and
+decisions. Do not commit it. It is not the original backup format.
+
+## Release scope
+
+The package is an experimental source-only candidate. Passing the
+clean-package gate is not a private Aegis audit, historical replay
+certification, an official legality decision, or proof of superiority
+over the previous HTML. Full game mechanics and T2+ remain partial.
+See M23/M24/M25 documentation. A real Aegis audit and comparison must
+run on the exact current draft and actual pinned catalog without
+publishing private data. Old backup builds are current-build diagnostic
+inputs only, not historically reconstructed battle sets.
