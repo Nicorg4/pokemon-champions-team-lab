@@ -46,3 +46,17 @@
 .trial-shell label,.trial-shell input,.trial-shell select,.trial-shell textarea{min-width:0;max-width:100%}
 .trial-shell .trial-team-library{min-width:0;max-width:100%}
 @media(max-width:620px){.trial-shell header>div{flex:1 1 100%}.trial-shell .trial-nav{width:100%;gap:4px}.trial-shell .trial-nav button{flex:1 1 auto;padding:7px}.trial-shell .trial-steps button{white-space:normal;overflow-wrap:anywhere}.trial-shell .fields,.trial-shell .builds{grid-template-columns:repeat(2,minmax(0,1fr))}.trial-shell #native-name{width:100%}.trial-shell .trial-dialog .fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Main Battle view prioritizes the team, not duplicate admin controls. */
+.trial-shell #trial-team-heading{margin:2px 0}.trial-shell #trial-build-check{margin:3px 0;font-size:.82rem}
+.trial-shell #trial-team-controls{grid-template-columns:minmax(180px,1fr) auto;align-items:end;gap:6px 14px;margin:4px 0}
+.trial-shell #trial-team-controls>p{grid-column:1/-1;margin:0;font-size:.75rem;color:var(--muted)}
+.trial-shell #trial-team-controls>p:empty{display:none}
+.trial-shell #trial-team-controls>button{margin:0}
+.trial-shell #trial-team-sources,.trial-shell #trial-team-tools{margin:8px 0;font-size:.84rem}
+.trial-shell #trial-team-sources[open]>div,.trial-shell #trial-team-sources[open]>label{margin:10px 0}
+.trial-shell #native-result{font-size:.78rem}.trial-shell #native-result:empty{display:none}
+.trial-shell footer{margin-top:12px;font-size:.72rem}.trial-shell #native-builder>h2{font-size:1.15rem;margin:0 0 8px}
+.trial-shell .trial-mon{padding:9px}.trial-shell .trial-mon-head{margin-bottom:4px}.trial-shell .trial-field,.trial-shell .trial-move{padding:3px 7px}
+.trial-shell .trial-team-card{padding:9px!important}.trial-shell .trial-team-library{padding-bottom:4px}
+@media(max-width:620px){.trial-shell #trial-team-controls{grid-template-columns:1fr}}

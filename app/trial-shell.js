@@ -108,6 +108,14 @@ function initTrialShell(state){
  const picker=shellNode('div','trial-team-controls',null,'trial-team-controls');
  for(const node of [$('native-name').closest('label'),$('native-clone-panel'),$('native-import').closest('label'),$('native-saved-drafts')])picker.append(node);
  own.insertBefore(library,$('native-members'));own.insertBefore(picker,$('native-members'));
+ // Team cards are the main selection path; keep the lower-level
+ // selectors available in one disclosure instead of showing duplicates.
+ const sources=shellNode('details','trial-team-sources');
+ sources.append(element('summary','Import / saved revisions'));
+ const saved=$('native-saved-drafts'),save=$('native-save-draft'),savedStatus=$('native-saved-status');
+ if(!saved.hidden)picker.append(save,savedStatus);
+ sources.append($('native-clone-panel'),$('native-import').closest('label'),saved);
+ own.insertBefore(sources,$('native-members'));
  own.insertBefore(heading,$('native-members'));own.insertBefore(roster,$('native-members'));
  $('native-members').hidden=true;
  const dialog=shellNode('dialog','trial-editor',null,'trial-dialog'),dialogBody=shellNode('div','trial-editor-body');
@@ -122,7 +130,11 @@ function initTrialShell(state){
  });
  // Import/save/clone retain their existing validation. Technical audit
  // and matchup setup stay accessible without taking over the main view.
- const technical=shellNode('details','trial-team-tools');technical.append(element('summary','Build check · cobertura y herramientas'),$('native-audit'),$('native-profile'),$('native-profile-result'),own.querySelector(':scope > details'));
+ const technical=shellNode('details','trial-team-tools');
+ const intro=Array.from(own.querySelectorAll(':scope > p')).find(p=>p.id!=='native-provenance');
+ const matchup=Array.from(own.querySelectorAll(':scope > details')).find(p=>p.querySelector('#native-matchup'));
+ if(!matchup)throw Error('Falta la preparación de escenarios');
+ technical.append(element('summary','Build check · cobertura y herramientas'),intro,$('native-audit'),$('native-profile'),$('native-profile-result'),matchup);
  own.insertBefore(technical,$('native-result'));
  const next=shellButton('trial-continue','Continue to opponent →',()=>showTrialStep(1),'trial-primary');
  own.append(next);
@@ -140,9 +152,10 @@ function initTrialShell(state){
  for(const id of ['native-season','native-regulation','native-engine-revision','native-workers']){
   const control=$(id);settings.append(control.closest('label'));
  }
- settings.append($('native-engine-description'),$('native-provenance'),element('p','Learning permanece inactivo. Cambiar configuración invalida el análisis actual.'));
+ settings.append($('native-engine-description'),$('native-provenance'),document.querySelector('.notice'),element('p','Learning permanece inactivo. Cambiar configuración invalida el análisis actual.'));
  views.settings.append(settings,$('data-export'));
  views.damage.append($('damage-tool'),$('speed-tool'));
+ main.append(main.querySelector('footer'));
  trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,teamOverview:[],source:null};
  $('native-members').addEventListener('change',refreshTrialCards);
  $('native-name').addEventListener('input',()=>setTrialSource(null,null));
@@ -198,7 +211,7 @@ function refreshTrialLibrary(){
   card('legacy',o.value,o.textContent,caption);
  }
  for(const o of $('native-saved-choice').options)if(o.value)card('saved',o.value,o.textContent,'Revisión local · historial no atribuido a esta build');
- const add=shellButton('trial-add-team','＋ Add team',()=>{
+ const add=shellButton('trial-add-team','+ Add team',()=>{
   if(nativeDecisionBusy||nativeSaving)return;
   if(nativeDraft().members.some(m=>m.name)&&!window.confirm('Crear un equipo nuevo descarta las ediciones no guardadas del draft actual. ¿Continuar?'))return;
   nativeDraw({name:'Nuevo equipo',members:Array.from({length:6},nativeEmpty)});setTrialSource(null,null);
