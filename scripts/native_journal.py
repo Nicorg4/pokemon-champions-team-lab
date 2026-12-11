@@ -4,6 +4,7 @@ Client-reported decisions, not a signed or independently recomputed engine
 record. Availability comes from the local server, not client timestamps.
 """
 from collections import defaultdict
+from native_register import normalize_register,blank_register,opponent_facts,selection_conflicts,validate_feedback_context
 import hashlib
 import json
 import os
@@ -128,7 +129,7 @@ class NativeJournal:
         self.db.row_factory=sqlite3.Row
         version=self.db.execute('PRAGMA user_version').fetchone()[0]
         tables={r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if version not in (0,1) or tables-{'native_events'} or version==0 and tables:
+        if version not in (0,1,2) or tables-{'native_events','native_register'} or version==0 and tables or version==1 and 'native_register' in tables or version==2 and tables!={'native_events','native_register'}:
             self.close();raise ValueError('Use a separate native journal')
         with self.db:
             self.db.executescript("""
@@ -137,7 +138,12 @@ class NativeJournal:
                 CHECK(phase IN ('preview','reveal','feedback')));
             CREATE TRIGGER IF NOT EXISTS native_no_update BEFORE UPDATE ON native_events BEGIN SELECT RAISE(ABORT,'append-only'); END;
             CREATE TRIGGER IF NOT EXISTS native_no_delete BEFORE DELETE ON native_events BEGIN SELECT RAISE(ABORT,'append-only'); END;
-            PRAGMA user_version=1;
+            CREATE TABLE IF NOT EXISTS native_register(session TEXT NOT NULL, revision INTEGER NOT NULL,
+                available_at TEXT NOT NULL, previous TEXT, sha256 TEXT NOT NULL, body TEXT NOT NULL,
+                PRIMARY KEY(session,revision));
+            CREATE TRIGGER IF NOT EXISTS register_no_update BEFORE UPDATE ON native_register BEGIN SELECT RAISE(ABORT,'append-only register'); END;
+            CREATE TRIGGER IF NOT EXISTS register_no_delete BEFORE DELETE ON native_register BEGIN SELECT RAISE(ABORT,'append-only register'); END;
+            PRAGMA user_version=2;
             """)
     def close(self):
         with self.lock:self.db.close()
@@ -180,14 +186,88 @@ class NativeJournal:
             if events['preview']['body']['input']['catalogSha256']!=self.catalog_sha:raise ValueError('Catalog changed')
             if events['preview']['body']['preview']['revision']!=body['revision']:raise ValueError('Reveal revision differs from preview')
             return self._append(sid,'reveal',body,events['preview'])
+    def _register_read(self,sid,events):
+        rows=self.db.execute('SELECT * FROM native_register WHERE session=? ORDER BY revision',(sid,)).fetchall()
+        result=[];prev=None
+        for row in rows:
+            body=json.loads(row['body'])
+            envelope={'session':sid,'revision':row['revision'],'availableAt':row['available_at'],'previous':row['previous'],'body':body}
+            anchor=events.get('reveal')
+            if not anchor or body.get('revealSha256')!=anchor['sha256'] or row['revision']!=len(result)+1 or row['previous']!=(prev['sha256'] if prev else None) or digest(envelope)!=row['sha256'] or row['available_at']<(prev or anchor)['availableAt']:
+                raise RuntimeError('Register integrity failure')
+            kind=body.get('kind');feedback=events.get('feedback')
+            if kind not in ('draft','final','correction') or kind=='draft' and (body.get('feedbackSha256') is not None or prev and prev['body']['kind']!='draft' or feedback and row['available_at']>feedback['availableAt']) or kind!='draft' and (not feedback or body.get('feedbackSha256')!=feedback['sha256'] or row['available_at']<feedback['availableAt']) or kind=='final' and prev and prev['body']['kind']!='draft':
+                raise RuntimeError('Register phase integrity failure')
+            prev={**envelope,'sha256':row['sha256']};result.append(prev)
+        return result
+
+    def _register_append(self,sid,events,previous,draft,kind,reason=''):
+        anchor=events['reveal'];feedback=events.get('feedback')
+        body={'kind':kind,'revealSha256':anchor['sha256'],'feedbackSha256':feedback['sha256'] if feedback else None,'reason':reason,'draft':draft}
+        stamp=now()
+        if stamp<max(e['availableAt'] for e in (anchor,previous,feedback) if e):raise ValueError('Server clock moved backwards')
+        env={'session':sid,'revision':previous['revision']+1 if previous else 1,'availableAt':stamp,'previous':previous['sha256'] if previous else None,'body':body}
+        sha=digest(env)
+        self.db.execute('INSERT INTO native_register VALUES(?,?,?,?,?,?)',(sid,env['revision'],stamp,env['previous'],sha,encode(body).decode()))
+        return {**env,'sha256':sha}
+
+    def _register_context(self,sid):
+        events=self._read(sid)
+        if 'reveal' not in events:raise ValueError('Recorded reveal required for Register')
+        history=self._register_read(sid,events)
+        return events,history
+
+    def _register_value(self,value,events,history):
+        if not isinstance(value,dict) or set(value)-{'expectedRevision','draft','reason'} or 'draft' not in value:raise ValueError('Invalid register request')
+        expected=value.get('expectedRevision')
+        if type(expected) is not int or expected!=len(history):raise ValueError('Register revision changed; reload before saving')
+        return normalize_register(value['draft'],events['preview']['body'],events['reveal']['body'])
+
+    def register_get(self,value):
+        if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected session id')
+        with self.lock:
+            events,history=self._register_context(value['id'])
+            latest=history[-1] if history else None
+            draft=latest['body']['draft'] if latest else blank_register()
+            return {'id':value['id'],'revision':len(history),'draft':draft,'kind':latest['body']['kind'] if latest else 'empty',
+                    'finalized':'feedback' in events,'availableAt':latest['availableAt'] if latest else None,
+                    'facts':opponent_facts(draft,events['preview']['body']),
+                    'selectionConflicts':selection_conflicts(draft,events['reveal']['body']),
+                    'history':[{'revision':e['revision'],'kind':e['body']['kind'],'availableAt':e['availableAt'],'reason':e['body']['reason']} for e in history]}
+
+    def register_save(self,value):
+        if not isinstance(value,dict) or set(value)-{'id','expectedRevision','draft','reason'}:raise ValueError('Invalid register request')
+        sid=value.get('id')
+        with self.lock,self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            events,history=self._register_context(sid)
+            draft=self._register_value({k:v for k,v in value.items() if k!='id'},events,history)
+            kind='correction' if 'feedback' in events else 'draft'
+            reason=value.get('reason','')
+            if not isinstance(reason,str) or len(reason)>500 or kind=='correction' and not reason.strip() or kind=='draft' and reason:raise ValueError('Correction reason required after feedback')
+            self._register_append(sid,events,history[-1] if history else None,draft,kind,reason.strip())
+            return self.register_get({'id':sid})
+
     def feedback(self,value):
         sid=value.get('id')
         with self.lock,self.db:
             self.db.execute('BEGIN IMMEDIATE')
-            events=self._read(sid)
-            if 'reveal' not in events or 'feedback' in events:raise ValueError('Feedback requires one recorded reveal')
-            body=feedback_body(value,events['reveal']['body'])
-            return self._append(sid,'feedback',body,events['reveal'])
+            events,history=self._register_context(sid)
+            if 'feedback' in events:raise ValueError('Feedback requires one recorded reveal')
+            body=feedback_body({k:v for k,v in value.items() if k!='register'},events['reveal']['body'])
+            register=value.get('register')
+            draft=None
+            if 'register' in value:
+                if not isinstance(register,dict) or 'reason' in register:raise ValueError('Invalid final register')
+                draft=self._register_value(register,events,history)
+                validate_feedback_context(draft,events['reveal']['body'],body)
+            elif history:
+                raise ValueError('Register draft exists; finalize with its revision')
+            event=self._append(sid,'feedback',body,events['reveal'])
+            if draft is not None:
+                events['feedback']=event
+                self._register_append(sid,events,history[-1] if history else None,draft,'final')
+            return event
     def history(self):
         with self.lock:
             ids=self.db.execute("SELECT session FROM native_events WHERE phase='preview' ORDER BY available_at DESC,session LIMIT 50").fetchall()
@@ -271,9 +351,12 @@ class NativeJournal:
                 **({'analytics':breakdown} if analytics else {})}
     def detail(self,value):
         if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected session id')
-        events=self.read(value['id'])
-        if not events:raise ValueError('Unknown native session')
-        return {'format':'team-lab-native-journal-v1','events':events,'clientReported':True}
+        with self.lock:
+            events=self._read(value['id'])
+            if not events:raise ValueError('Unknown native session')
+            history=self._register_read(value['id'],events)
+            return {'format':'team-lab-native-journal-v1','events':events,'clientReported':True,
+                    **({'register':{'format':'team-lab-native-register-v1','revisions':history}} if history else {})}
     def evidence(self,value):
         # A preview is the trusted server-time cutoff and exact team/catalog
         # context. No outcome from that preview or a later event can leak in.

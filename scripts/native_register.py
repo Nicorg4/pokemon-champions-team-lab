@@ -1,0 +1,118 @@
+"""Versioned observational register attached to immutable native decisions.
+
+Inspired by I5b Quick T1, Battle Timeline and Register; no inferred actions,
+field changes, matchup priors or automatic Learning. Slot identities refer
+to the original preview, never to the currently loaded team.
+"""
+MAX_TURNS=30
+ACTOR_TEXT=('move','attemptedMove','target','megaForm','hp','status','ability','item')
+ACTOR_FLAGS=('mega','fainted','itemConsumed')
+FIELD_FLAGS=('ourTailwind','rivalTailwind','trickRoom','ourReflect','ourLightScreen','rivalReflect','rivalLightScreen')
+FIELD_TEXT=('weather','terrain')
+ACTOR_KEYS={'slot','actionType','switchTo','noActionReason','order',*ACTOR_TEXT,*ACTOR_FLAGS}
+DRAFT_KEYS={'actualBring','actualLead','turns','date','rank','matchType','mvp','archetype','comment'}
+
+def blank_register():
+    return {'actualBring':[],'actualLead':[],'turns':[],'date':'','rank':'','matchType':'unknown','mvp':None,'archetype':'','comment':''}
+
+def text(value,limit=100):
+    if not isinstance(value,str) or len(value)>limit:raise ValueError('Invalid register text')
+    return value.strip()
+
+def slot(value,optional=False):
+    if optional and value is None:return None
+    if type(value) is not int or not 1<=value<=6:raise ValueError('Invalid battle slot')
+    return value
+
+def flag(value):
+    if value is not None and type(value) is not bool:raise ValueError('Invalid observation flag')
+    return value
+
+def selection(value,size):
+    if not isinstance(value,list) or len(value) not in (0,size):raise ValueError('Incomplete actual selection')
+    result=[slot(v) for v in value]
+    if len(set(result))!=len(result):raise ValueError('Duplicate actual slot')
+    return result
+
+def actor(raw,allowed):
+    if not isinstance(raw,dict) or set(raw)-ACTOR_KEYS:raise ValueError('Unexpected actor fields')
+    s=slot(raw.get('slot'))
+    if s not in allowed:raise ValueError('Actor outside confirmed roster')
+    kind=raw.get('actionType','unknown')
+    if kind not in ('unknown','move','switch','none'):raise ValueError('Invalid action type')
+    a={'slot':s,'actionType':kind,**{k:text(raw.get(k,'')) for k in ACTOR_TEXT},
+       **{k:flag(raw.get(k)) for k in ACTOR_FLAGS},'switchTo':slot(raw.get('switchTo'),True)}
+    reason=raw.get('noActionReason','unknown')
+    if reason not in ('unknown','ko','flinch','sleep','paralysis','freeze','other'):raise ValueError('Invalid no-action reason')
+    a['noActionReason']=reason
+    order=raw.get('order')
+    if order is not None and (type(order) is not int or not 1<=order<=12):raise ValueError('Invalid action order')
+    a['order']=order
+    if a['move'] and kind!='move' or a['switchTo'] is not None and kind!='switch' or reason!='unknown' and kind!='none':
+        raise ValueError('Conflicting observed action fields')
+    if a['switchTo'] is not None and (a['switchTo']==s or a['switchTo'] not in allowed):raise ValueError('Invalid observed switch')
+    if a['megaForm'] and a['mega'] is not True:raise ValueError('Mega form requires explicit confirmation')
+    return a
+
+def normalize_register(raw,preview,live):
+    if not isinstance(raw,dict) or set(raw)-DRAFT_KEYS:raise ValueError('Unexpected register fields')
+    d=blank_register();d.update(raw)
+    d['actualBring']=selection(d['actualBring'],4);d['actualLead']=selection(d['actualLead'],2)
+    if d['actualBring'] and not set(d['actualLead'])<=set(d['actualBring']):raise ValueError('Actual lead outside Bring')
+    own=set(d['actualBring'] or range(1,7));opp=set(range(1,7))
+    d['mvp']=slot(d['mvp'],True)
+    if d['mvp'] is not None and d['mvp'] not in own:raise ValueError('MVP outside confirmed Bring')
+    for k in ('date','rank','archetype'):d[k]=text(d[k],100)
+    d['comment']=text(d['comment'],2000)
+    if d['matchType'] not in ('unknown','ranked','calibration'):raise ValueError('Invalid match type')
+    if d['date']:
+        from datetime import date
+        if date.fromisoformat(d['date']).isoformat()!=d['date']:raise ValueError('Invalid match date')
+    turns=d['turns']
+    if not isinstance(turns,list) or len(turns)>MAX_TURNS:raise ValueError('Invalid timeline length')
+    result=[]
+    for i,t in enumerate(turns,1):
+        if not isinstance(t,dict) or set(t)-{'turn','our','opp','field','comment'} or type(t.get('turn')) is not int or t['turn']!=i:
+            raise ValueError('Invalid turn sequence')
+        out={'turn':i,'comment':text(t.get('comment',''),1000)}
+        for side,allowed in (('our',own),('opp',opp)):
+            rows=t.get(side,[])
+            if not isinstance(rows,list) or len(rows)>2:raise ValueError('Too many active actors')
+            rows=[actor(a,allowed) for a in rows]
+            active={a['slot'] for a in rows}
+            if len(active)!=len(rows):raise ValueError('Duplicate active actor')
+            if any(a['switchTo'] in active for a in rows):raise ValueError('Switch target already active')
+            if i==1 and side=='our' and d['actualLead'] and not active<=set(d['actualLead']):
+                raise ValueError('T1 actor outside confirmed actual lead')
+            if i==1 and side=='opp' and not active<=set(live['reveal']):
+                raise ValueError('T1 rival outside recorded reveal')
+            out[side]=rows
+        field=t.get('field',{})
+        if not isinstance(field,dict) or set(field)-set(FIELD_FLAGS)-set(FIELD_TEXT):raise ValueError('Unexpected field observation')
+        out['field']={**{k:flag(field.get(k)) for k in FIELD_FLAGS},**{k:text(field.get(k,'')) for k in FIELD_TEXT}}
+        result.append(out)
+    d['turns']=result
+    return d
+
+def opponent_facts(draft,preview):
+    # Preserve chronology and conflicts. Attempted moves do not become used
+    # moves, unknown flags do not become false, no legal-pool inference.
+    out=[]
+    for t in draft['turns']:
+        for a in t['opp']:
+            facts={k:a[k] for k in ('move','attemptedMove','ability','item','megaForm') if a[k]}
+            facts.update({k:a[k] for k in ACTOR_FLAGS if a[k] is not None})
+            if a['switchTo'] is not None:facts['switchTo']=a['switchTo']
+            if facts:out.append({'turn':t['turn'],'slot':a['slot'],'name':preview['input']['rivals'][a['slot']-1],**facts})
+    return out
+
+def selection_conflicts(draft,live):
+    bring=bool(draft['actualBring']) and set(draft['actualBring'])!=set(live['bring'])
+    lead=bool(draft['actualLead']) and set(draft['actualLead'])!=set(live['lead'])
+    return {'bring':bring,'lead':lead}
+
+def validate_feedback_context(draft,live,feedback):
+    c=selection_conflicts(draft,live)
+    if c['bring'] and feedback['selection']!='unknown' or (c['bring'] or c['lead']) and (
+       feedback['lead']!='unknown' or feedback['turn']!='unknown' or feedback['plan'] not in ('own','unknown') or feedback['adherence']=='yes'):
+        raise ValueError('Actual selection differs from recorded Live; leave conflicting attribution unknown')

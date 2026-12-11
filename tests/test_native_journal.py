@@ -80,6 +80,55 @@ class NativeJournalTests(unittest.TestCase):
         self.assertFalse(r['rankingActive'])
         self.assertFalse(r['allRecordsIntegrityVerified'])
         with self.assertRaises(ValueError):self.j.product_history({'analytics':'yes'})
+    def test_register_roundtrip_correction_and_immutable_decisions(self):
+        sid=self.j.preview(fixture())['session'];self.j.reveal(revealed(sid))
+        pre=self.j.read(sid)
+        d=self.j.register_get({'id':sid})
+        self.assertEqual(d['revision'],0);self.assertEqual(d['draft']['turns'],[])
+        draft=d['draft'];draft['actualBring']=[1,2,3,4];draft['actualLead']=[1,2]
+        draft['turns']=[{'turn':1,'our':[{'slot':1,'actionType':'move','move':'Hit','target':'rival 3'}],
+                         'opp':[{'slot':3,'actionType':'none','attemptedMove':'Protect','noActionReason':'flinch','item':'Berry'}]}]
+        r=self.j.register_save({'id':sid,'expectedRevision':0,'draft':draft})
+        self.assertEqual(r['revision'],1);self.assertEqual(r['facts'][0]['attemptedMove'],'Protect')
+        self.assertNotIn('move',r['facts'][0]);self.assertIsNone(r['draft']['turns'][0]['field']['trickRoom'])
+        self.assertEqual(self.j.read(sid),pre)
+        with self.assertRaises(ValueError):self.j.register_save({'id':sid,'expectedRevision':0,'draft':draft})
+        with self.assertRaises(ValueError):self.j.feedback(feedback(sid))
+        self.j.feedback({**feedback(sid),'register':{'expectedRevision':1,'draft':draft}})
+        detail=self.j.detail({'id':sid});self.assertEqual(detail['register']['revisions'][-1]['body']['kind'],'final')
+        original=detail['events']
+        draft['comment']='Later correction'
+        with self.assertRaises(ValueError):self.j.register_save({'id':sid,'expectedRevision':2,'draft':draft})
+        updated=self.j.register_save({'id':sid,'expectedRevision':2,'draft':draft,'reason':'Reviewed recording'})
+        self.assertEqual(updated['kind'],'correction');self.assertEqual(updated['revision'],3)
+        self.assertEqual(self.j.detail({'id':sid})['events'],original)
+        self.assertEqual(self.j.export_sessions()[0]['register']['revisions'][-1]['body']['reason'],'Reviewed recording')
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.j.db:self.j.db.execute("UPDATE native_register SET body='{}'")
+    def test_register_validation_and_finalization_atomicity(self):
+        sid=self.j.preview(fixture())['session']
+        with self.assertRaises(ValueError):self.j.register_get({'id':sid})
+        self.j.reveal(revealed(sid))
+        d=self.j.register_get({'id':sid})['draft']
+        d['turns']=[{'turn':1,'opp':[{'slot':6,'actionType':'move','move':'Unknown'}]}]
+        with self.assertRaises(ValueError):self.j.register_save({'id':sid,'expectedRevision':0,'draft':d})
+        d['turns']=[];d['actualBring']=[1,2,5,6];d['actualLead']=[5,6]
+        with self.assertRaises(ValueError):self.j.feedback({**feedback(sid),'register':{'expectedRevision':0,'draft':d}})
+        self.assertNotIn('feedback',self.j.read(sid));self.assertEqual(self.j.register_get({'id':sid})['revision'],0)
+        self.j.feedback({**feedback(sid,selection='unknown',lead='unknown',turn='unknown',plan='own',adherence='no'),
+                         'register':{'expectedRevision':0,'draft':d}})
+        self.assertTrue(self.j.register_get({'id':sid})['selectionConflicts']['bring'])
+    def test_register_migrates_v1_without_rewriting_events(self):
+        sid=self.j.preview(fixture())['session'];self.j.reveal(revealed(sid));before=self.j.read(sid)
+        with self.j.db:
+            self.j.db.execute('DROP TABLE native_register');self.j.db.execute('PRAGMA user_version=1')
+        from native_journal import NativeJournal
+        other=NativeJournal(self.path,SHA)
+        try:
+            self.assertEqual(other.read(sid),before)
+            self.assertEqual(other.register_get({'id':sid})['revision'],0)
+            self.assertEqual(other.db.execute('PRAGMA user_version').fetchone()[0],2)
+        finally:other.close()
     def test_feedback_cutoff_and_attribution_are_separate(self):
         early=self.j.preview(fixture())['session'];self.j.reveal(revealed(early));self.j.feedback(feedback(early))
         own=self.j.preview(fixture())['session'];self.j.reveal(revealed(own,bring=[1,2,3,5]));self.j.feedback(feedback(own,plan='own'))
