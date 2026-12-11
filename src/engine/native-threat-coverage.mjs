@@ -477,6 +477,18 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
 // single shared rival universe chosen from all six base own builds.
 // No real lead argument; condition T1 on each hypothetical lead pair.
 // Fit and withheld whole families partitioned before any candidate search.
+// A proposal is fixed from training-only results. It is not a promotion
+// or a claim of per-match dominance, and never reads held outcomes.
+export function trainingPreviewGate(original,candidate){
+ const base={revision:'preview-training-gate-v1',selectionUsedHoldout:false,automaticPromotion:false,selectedRank:original?.rank??null};
+ const covered=x=>x?.complete&&Number.isFinite(x.worst)&&Number.isFinite(x.meanPairWorst)&&x.reads?.length===15&&x.reads.every(r=>r.complete);
+ if(!covered(original)||!covered(candidate))return {...base,reason:'incomplete-training-coverage'};
+ if(original.rank===candidate.rank)return {...base,reason:'same-finalist'};
+ const delta={worst:candidate.worst-original.worst,meanPairWorst:candidate.meanPairWorst-original.meanPairWorst};
+ if(delta.worst<0||delta.meanPairWorst<0)return {...base,reason:'training-regression',delta};
+ if(delta.worst<=0)return {...base,reason:'no-worst-improvement',delta};
+ return {...base,selectedRank:candidate.rank,reason:'training-nonregression-worst-improved',delta};
+}
 export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=null,prior=null,priorContext=null,maxFinalists=3,maxFamilies=6,responseCap=6,onProgress=()=>{}}={}){
  if(preview?.revision!=='native-decision-m23-v1'||!preview.top||!Array.isArray(preview.ranking))throw Error('Expected completed M23 preview');
  if(!Number.isInteger(maxFinalists)||maxFinalists<2||maxFinalists>3||!Number.isInteger(maxFamilies)||maxFamilies<2||maxFamilies>6||!Number.isInteger(responseCap)||responseCap<2||responseCap>8)throw Error('Invalid preview audit bounds');
@@ -523,12 +535,16 @@ export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=
   rows,selectedRank:candidate?.rank??null,status:candidate?'conditional-comparison':'incomplete-comparison',searchBranches,held:null,
   partition:universes.map(u=>({pair:u.pair,entryFeasibility:u.entryFeasibility,baseline:u.baseline.map(s=>s.id),fit:u.fit.map(s=>s.id),held:u.held.map(s=>s.id),fitFamilies:u.fitFamilies,heldFamilies:u.heldFamilies})),
   limits:['Top fixed M23 finalists only, not exhaustive Bring/Lead/Mega search. One lead locked before reveal; plan conditional on each of 15 possible revealed pairs.','Shared rival profiles selected against six base own builds. Same response enumeration policy, not identical concrete targets across different own leads.','Every selected T1 plan is selectable in every training board. Selection uses worst sampled fit branch, then mean of pair worst scores; no usage probabilities. Withheld families never select a candidate. No real reveal input.']};
+ audit.proposal=trainingPreviewGate(original,candidate);
  if(!candidate)return audit;
+ audit.fitPairDeltas=universes.map((u,i)=>({pair:u.pair,worst:candidate.reads[i].fit.worst-original.reads[i].fit.worst}));
+ // Held evaluation is observational and cannot reselect the proposal.
  const heldRows=universes.map((u,i)=>({pair:u.pair,original:sample(original,u.held,original.reads[i].plan),candidate:sample(candidate,u.held,candidate.reads[i].plan)}));
  const valid=heldRows.filter(r=>r.original.complete&&r.candidate.complete);
  const full=valid.length===15;
  audit.held={rows:heldRows,complete:full,coveredPairs:valid.length,deltaWorst:full?Math.min(...valid.map(r=>r.candidate.worst))-Math.min(...valid.map(r=>r.original.worst)):null,
   deltaMeanPairWorst:full?valid.reduce((s,r)=>s+r.candidate.worst-r.original.worst,0)/15:null};
+ audit.proposal.heldDelta=full?audit.proposal.selectedRank===original.rank?{worst:0,meanPairWorst:0}:{worst:audit.held.deltaWorst,meanPairWorst:audit.held.deltaMeanPairWorst}:null;
  audit.verdict=candidate.rank===original.rank?'same-finalist':!full?'no-complete-held-comparison':audit.held.deltaWorst<0||audit.held.deltaMeanPairWorst<0?'observed-model-regression':audit.held.deltaWorst>0?'conditional-held-worst-improved':'no-demonstrated-held-worst-improvement';
  return audit;
 }

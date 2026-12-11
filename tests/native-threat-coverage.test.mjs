@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists,trainingShadowGate,searchCommonOpenings,resolveRivalEntryModes} from '../src/engine/native-threat-coverage.mjs';
+import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists,trainingShadowGate,searchCommonOpenings,resolveRivalEntryModes,trainingPreviewGate} from '../src/engine/native-threat-coverage.mjs';
 import {initializeBoard,simulateTurn,createDamageOracle} from '../src/engine/native-turn.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 function setup(){
@@ -174,4 +174,15 @@ test('entry-blocked Mega hypotheses are explicitly repaired using available base
  assert.ok(initializeBoard(r.slice(0,2),supplied.scenarios[0].pair));
  const duplicate=resolveRivalEntryModes({...initial,scenarios:[{...s,id:'existing-base',mega:null},s]},facts,r.slice(0,4),{supplied:true});
  assert.equal(duplicate.scenarios.length,1);assert.equal(duplicate.entryFeasibility.adjustments[0].replacement,'existing-base');
+});
+
+test('preview proposal requires complete fit coverage and aggregate nonregression before held',()=>{
+ const row=(rank,worst,meanPairWorst,complete=true)=>({rank,worst,meanPairWorst,complete,reads:Array.from({length:15},()=>({complete}))});
+ const a=row(1,-2,-.8),b=row(2,-1.5,-.4);
+ assert.equal(trainingPreviewGate(a,b).selectedRank,2);
+ assert.equal(trainingPreviewGate(a,row(2,-1.5,-1)).reason,'training-regression');
+ assert.equal(trainingPreviewGate(a,row(2,-2,-.4)).reason,'no-worst-improvement');
+ assert.equal(trainingPreviewGate(a,row(2,-1.5,-.4,false)).reason,'incomplete-training-coverage');
+ assert.equal(trainingPreviewGate(a,null).selectedRank,1);
+ const before=JSON.stringify([a,b]),r=trainingPreviewGate(a,b);assert.equal(r.selectionUsedHoldout,false);assert.equal(JSON.stringify([a,b]),before);
 });

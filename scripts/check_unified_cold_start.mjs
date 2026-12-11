@@ -7,7 +7,7 @@ import {openSource,projectCatalog,validateDraft} from './showdown-source.mjs';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
 import {moveCapability} from '../src/engine/native-capabilities.mjs';
 import {createNativeDecision} from '../src/engine/native-decision.mjs';
-import {searchThreatCandidate} from '../src/engine/native-threat-coverage.mjs';
+import {searchThreatCandidate,auditPreviewFinalists} from '../src/engine/native-threat-coverage.mjs';
 const source=openSource(process.argv[2]),catalog=projectCatalog(source),knowledge=createNativeCatalog(catalog);
 const items=['Sitrus Berry','Leftovers','Choice Scarf','Life Orb','Focus Sash','Rocky Helmet'];
 const rosters=[
@@ -77,6 +77,14 @@ for(const c of cases){
  assert.equal(p.scope.probabilities,null);assert.equal(p.metrics.reusedModes,1);
  const ownMegaCount=p.top.bring.filter(slot=>draft.members[slot-1].megaForm).length;
  assert.equal(p.scope.leadModes,6+3*ownMegaCount);
+ const previewStart=performance.now(),previewAudit=auditPreviewFinalists(knowledge,draft,rivals,p,{rivalDraft}),previewAuditMs=Math.round(performance.now()-previewStart);
+ assert.equal(JSON.stringify(p),snapshot);assert.equal(previewAudit.automaticPromotion,false);assert.equal(previewAudit.selectionUsedHoldout,false);assert.equal(previewAudit.partition.length,15);
+ assert.equal(previewAudit.proposal.selectionUsedHoldout,false);
+ if(c.known){assert.ok(previewAudit.partition.every(u=>!u.fit.length&&!u.held.length));assert.ok(!previewAudit.held?.complete);}
+ const previewComparison={ms:previewAuditMs,status:previewAudit.status,verdict:previewAudit.verdict??null,selectedRank:previewAudit.selectedRank,proposal:previewAudit.proposal,
+  completeReads:previewAudit.rows.reduce((n,x)=>n+x.reads.filter(y=>y.complete).length,0),totalReads:previewAudit.rows.reduce((n,x)=>n+x.reads.length,0),searchBranches:previewAudit.searchBranches,
+  rows:previewAudit.rows.map(x=>({rank:x.rank,complete:x.complete,worst:x.worst,meanPairWorst:x.meanPairWorst,unavailablePairs:x.reads.filter(y=>!y.complete).map(y=>({pair:y.pair,status:y.searchStatus}))})),
+  held:previewAudit.held?{complete:previewAudit.held.complete,coveredPairs:previewAudit.held.coveredPairs,deltaWorst:previewAudit.held.deltaWorst,deltaMeanPairWorst:previewAudit.held.deltaMeanPairWorst}:null};
  const supported=p.top.reads.filter(x=>x.best).sort((a,b)=>a.best.worst-b.best.worst);
  const reads=[supported[0],supported.at(-1)].filter((x,i,a)=>a.indexOf(x)===i);
  const lives=[];
@@ -103,7 +111,7 @@ for(const c of cases){
  assert.ok(elapsed<90000,'Full unified preview diagnostic bound exceeded: '+elapsed);
  const row={team:c.team+1,opponent:c.opponent+1,ownMegaCandidates:c.megas,knownRivalDraft:c.known,
   previewMs:Math.round(elapsed),directMs:Math.round(directMs),parallel:parallelRows.map(({workers,ms})=>({workers,ms})),branches:p.metrics.branches,coverage:p.top.coverage,modes:p.scope.leadModes,
-  baselineBring:b.top.bring,unifiedBring:p.top.bring,baselineLead:b.top.lead,unifiedLead:p.top.lead,lives};
+  baselineBring:b.top.bring,unifiedBring:p.top.bring,baselineLead:b.top.lead,unifiedLead:p.top.lead,previewComparison,lives};
  rows.push(row);console.log(JSON.stringify({status:'PASS',unifiedColdStartCase:true,...row}));
 }
 console.log(JSON.stringify({status:'PASS',unifiedColdStart:true,teams:rows.length,reveals:rows.reduce((s,x)=>s+x.lives.length,0),
@@ -119,3 +127,5 @@ console.log(JSON.stringify({status:'PASS',unifiedParallelColdStart:true,teams:ro
 const shadows=rows.flatMap(r=>r.lives.map(l=>l.shadow));
 assert.ok(shadows.some(s=>s.status==='conditional-comparison'),'Expected at least one comparable unknown-rival shadow search');
 console.log(JSON.stringify({status:'PASS',threatShadowColdStart:true,variantMode:'mixed',cases:shadows.length,comparable:shadows.filter(s=>s.status==='conditional-comparison').length,results:shadows,automaticPromotion:false,independentGameEvidence:false}));
+
+console.log(JSON.stringify({status:'PASS',mixedPreviewColdStart:true,teams:rows.length,comparisons:rows.map(r=>({team:r.team,knownRivalDraft:r.knownRivalDraft,...r.previewComparison})),automaticPromotion:false,independentGameEvidence:false}));
