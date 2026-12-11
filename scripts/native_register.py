@@ -179,9 +179,13 @@ def action_comparison(draft,live):
             identity=expected.get('actor','')
             if not isinstance(identity,str) or len(identity)!=2 or identity[0]!='o' or identity[1] not in '123456':continue
             a=observed.get(int(identity[1]));kind=expected.get('kind')
+            # Engine kinds classify mechanics; Register kinds classify execution.
+            # Unavailable is not a voluntarily selected move.
+            if kind!='switch' and kind!='unavailable' and isinstance(expected.get('moveName'),str) and expected['moveName']:kind='move'
             status,reason='unknown','Sin acción observada'
             if a and a['actionType']!='unknown':
-                if a['actionType']!=kind:status,reason='mismatch','Tipo de acción distinto'
+                if kind=='unavailable':reason='Plan sin acción disponible; adherencia no evaluable'
+                elif a['actionType']!=kind:status,reason='mismatch','Tipo de acción distinto'
                 elif kind=='switch':
                     if a['switchTo'] is not None:
                         status='matched' if expected.get('replacement')=='o'+str(a['switchTo']) else 'mismatch'
@@ -197,6 +201,10 @@ def action_comparison(draft,live):
                         elif a['target'] and expected.get('targetName') and a['target'].strip().casefold()!=str(expected['targetName']).strip().casefold():status,reason='mismatch','Etiqueta de objetivo distinta'
                         else:reason='Movimiento coincide; objetivo exacto sin verificar'
                     else:status,reason='matched','Movimiento coincide; sin objetivo específico en el plan'
+                    if status=='matched' and expected.get('replacement'):
+                        # Timeline does not record a move's pivot destination. Do not
+                        # certify the complete plan from just the move and target.
+                        status,reason='unknown','Movimiento coincide; destino del pivot sin verificar'
             rows.append({'actor':identity,'status':status,'reason':reason})
         if rows:out[label]={'actions':rows,**{k:sum(r['status']==k for r in rows) for k in ('matched','mismatch','unknown')}}
     return out

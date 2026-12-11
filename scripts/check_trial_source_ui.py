@@ -218,9 +218,11 @@ def main():
     with record_path.open('x',encoding='utf8') as f:json.dump(record,f)
     replay=json.loads(run(['node','scripts/replay_native.mjs',str(catalog),str(record_path)],timeout=90))
     assert replay['status']=='PASS' and replay['previewMatch'] and replay['liveMatch']
-    threat=json.loads(run(['node','scripts/check_native_threat_coverage.mjs',str(catalog),str(record_path)],timeout=90))
-    assert threat['status']=='PASS' and threat['rankingActive'] is False
-    print(json.dumps(threat))
+    threats=[json.loads(line) for line in run(['node','scripts/check_native_threat_coverage.mjs',str(catalog),str(record_path)],timeout=90).splitlines() if line.strip()]
+    assert [t['scope'] for t in threats]==['one-move-coverage-stress-v1','threat-shadow-candidate-v1']
+    for threat in threats:
+        assert threat['status']=='PASS' and threat['rankingActive'] is False
+        print(json.dumps(threat))
     assert not failures,failures
     print(json.dumps({'status':'PASS','actualCatalog':True,'sourceOnlyPackage':True,'responsiveRealCatalog':True,'legacyAnalytics':True,'registerRestart':True,'unknownRivalDraft':True,
       'trialVersion':report['trialVersion'],'catalogSha256':sha,'ownMegaCandidates':2,'previewMs':preview_ms,'liveMs':live_ms,

@@ -150,6 +150,25 @@ class NativeJournalTests(unittest.TestCase):
         self.assertEqual([x['ability'] for x in r['facts']],['Reported ability','Other reported ability'])
         d['rivalBack']=[3]
         with self.assertRaises(ValueError):self.j.register_save({'id':sid,'expectedRevision':1,'draft':d})
+    def test_register_adherence_translates_real_engine_action_categories(self):
+        from native_register import action_comparison,blank_register,normalize_register
+        sid=self.j.preview(fixture())['session']
+        plan={'actions':[{'actor':'o1','kind':'damage','move':'hit','moveName':'Hit','target':'r3','targetName':'c'},
+                         {'actor':'o2','kind':'tailwind','move':'tailwind','moveName':'Tailwind','target':None}]}
+        r=revealed(sid,read={'best':plan,'alternative':None})
+        d=blank_register();d['turns']=[{'turn':1,'our':[{'slot':1,'actionType':'move','move':'Hit','targetRef':'r3'},
+                       {'slot':2,'actionType':'move','move':'Tailwind'}]}]
+        d=normalize_register(d,fixture(),r['live'])
+        self.assertEqual(action_comparison(d,r['live'])['primary']['matched'],2)
+        for kind in ('protect','boost','taunt','screen','redirect','help','parting','trickroom'):
+            plan['actions'][1]['kind']=kind
+            self.assertEqual(action_comparison(d,r['live'])['primary']['matched'],2,kind)
+        plan['actions'][0]['replacement']='o4'
+        self.assertEqual(action_comparison(d,r['live'])['primary']['unknown'],1)
+        plan['actions'][1]={'actor':'o2','kind':'unavailable','move':None,'moveName':'Sin acción disponible'}
+        self.assertEqual(action_comparison(d,r['live'])['primary']['unknown'],2)
+        d['turns'][0]['our'][0]['move']='Different'
+        self.assertEqual(action_comparison(d,r['live'])['primary']['mismatch'],1)
     def test_observation_comparison_never_infers_targets_or_attempted_moves(self):
         sid=self.j.preview(fixture())['session']
         plan={'actions':[{'actor':'o1','kind':'move','moveName':'Hit','target':'r3','targetName':'c'},
