@@ -16,7 +16,7 @@ from team_builder import Drafts, CATALOG, DETAILS, AUDIT, query, validate_reques
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'app'
-DOMAIN_ASSETS = frozenset(('/src/knowledge/native-catalog.mjs','/src/engine/native-capabilities.mjs','/src/engine/native-opponent.mjs','/src/engine/native-turn.mjs','/src/engine/native-decision.mjs','/src/domain/team-type-profile.mjs','/src/domain/speed-benchmark.mjs','/src/domain/resolved-damage.mjs','/src/domain/damage-benchmarks.mjs','/src/domain/types.mjs','/src/domain/stats.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-projection.mjs','/src/engine/entry-state.mjs'))
+DOMAIN_ASSETS = frozenset(('/src/knowledge/native-catalog.mjs','/src/engine/native-capabilities.mjs','/src/engine/native-team-modes.mjs','/src/engine/native-opponent.mjs','/src/engine/native-turn.mjs','/src/engine/native-decision.mjs','/src/domain/team-type-profile.mjs','/src/domain/speed-benchmark.mjs','/src/domain/resolved-damage.mjs','/src/domain/damage-benchmarks.mjs','/src/domain/types.mjs','/src/domain/stats.mjs','/src/engine/entry-stat.mjs','/src/engine/entry-projection.mjs','/src/engine/entry-state.mjs'))
 
 
 class Application:
