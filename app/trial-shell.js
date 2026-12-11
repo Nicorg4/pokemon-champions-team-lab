@@ -177,7 +177,7 @@ function initTrialHistoryFilters(view){
   nativeSelect(root,'Estado','trial-log-phase',['preview','reveal','feedback'].map(value=>({value,label:trialLabels[value]})));
   nativeSelect(root,'Resultado','trial-log-result',['win','loss','unknown','pending'].map(value=>({value,label:trialLabels[value]})));
   root.addEventListener('change',()=>loadTrialLog(0));
- }else root.addEventListener('change',loadTrialStats);
+ }else root.addEventListener('change',()=>loadTrialStats());
 }
 function trialFilters(view){
  return Object.fromEntries((view==='log'?['team','season','revision','phase','result']:['team','season','revision']).map(k=>[k,$('trial-'+view+'-'+k).value]));
@@ -308,7 +308,11 @@ function finishTrialEdit(commit){
 function installTrialSearch(select,index){
  const label=select.closest('label'),search=shellNode('input','trial-rival-search-'+index),results=shellNode('div','trial-rival-results-'+index,null,'trial-search-results');
  search.type='search';search.placeholder='Buscar por nombre…';search.autocomplete='off';search.setAttribute('aria-label','Buscar rival '+(index+1));search.setAttribute('aria-controls',results.id);
- results.hidden=true;label.insertBefore(search,select);label.append(results);
+ const wrapper=shellNode('div',null,null,'trial-rival-card');label.replaceWith(wrapper);wrapper.append(search,results,label);
+ results.hidden=true;
+ // Search text is not a selected rival. Blur emits change before click;
+ // do not let that event invalidate the preview or remove result buttons.
+ search.addEventListener('change',e=>e.stopPropagation());
  const matches=()=>{const q=search.value.trim().toLowerCase();return q?Array.from(select.options).filter(o=>o.value&&o.textContent.toLowerCase().includes(q)).slice(0,8):[];};
  const choose=o=>{select.value=o.value;search.value='';results.hidden=true;select.dispatchEvent(new Event('change',{bubbles:true}));};
  const render=()=>{const rows=matches();results.replaceChildren();results.hidden=!search.value.trim();for(const o of rows)results.append(shellButton(null,o.textContent,()=>choose(o)));if(!rows.length)results.append(element('small','Sin coincidencias'));};

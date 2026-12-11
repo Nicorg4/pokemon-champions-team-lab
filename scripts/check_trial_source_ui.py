@@ -5,6 +5,7 @@ secondary catalog is already inert JSON; no upstream runtime is used.
 """
 import hashlib
 import json
+import os
 import queue
 import shutil
 import subprocess
@@ -54,6 +55,10 @@ def main():
     exe=shutil.which('chromium') or shutil.which('google-chrome') or shutil.which('chromium-browser')
     if not exe:raise RuntimeError('Chromium required')
     failures=[];preview_ms=live_ms=None
+    capture=Path(os.environ['TRIAL_SOURCE_UI_CAPTURE']) if os.environ.get('TRIAL_SOURCE_UI_CAPTURE') else None
+    if capture:capture.mkdir(parents=True,exist_ok=True)
+    def shot(page,name):
+        if capture:page.screenshot(path=str(capture/(name+'.png')),full_page=True)
     def start():
         return subprocess.Popen([*prefix,'run','--no-browser'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     with sync_playwright() as p:
@@ -62,7 +67,7 @@ def main():
             for phase in (1,2):
                 proc=start()
                 try:
-                    url=ready(proc);page=browser.new_page(accept_downloads=True)
+                    url=ready(proc);page=browser.new_page(accept_downloads=True,viewport={'width':1600,'height':900})
                     page.on('pageerror',lambda e:failures.append('page: '+str(e)))
                     page.on('console',lambda m:failures.append('console: '+m.text) if m.type=='error' else None)
                     page.on('response',lambda r:failures.append('http: '+str(r.status)+' '+r.url) if r.status>=400 else None)
@@ -73,11 +78,19 @@ def main():
                     if phase==1:
                         page.locator('#trial-team-library [data-source=legacy]').click()
                         expect(page.locator('#native-result')).to_contain_text('Copia de builds')
+                        shot(page,'01-real-catalog-team')
+                        page.click('#trial-edit-0')
+                        expect(page.locator('#trial-editor')).to_be_visible()
+                        shot(page,'02-real-catalog-editor')
+                        page.click('#trial-editor-cancel')
                         with page.expect_download() as dl:page.click('#native-export')
                         assert json.loads(Path(dl.value.path()).read_text())==draft
                         page.click('#native-save-draft')
                         expect(page.locator('#native-saved-status')).to_contain_text('Revisión guardada')
                         page.click('#trial-step-1')
+                        page.fill('#trial-rival-search-0',rivals[0])
+                        page.locator('#trial-rival-results-0 button').get_by_text(rivals[0],exact=True).click()
+                        assert page.locator('#native-rival-0').input_value()==rivals[0]
                         page.get_by_text('Pegar preview rival',exact=True).click()
                         page.fill('#native-rival-paste',', '.join(rivals));page.click('#native-apply-preview')
                         expect(page.locator('#native-paste-status')).to_contain_text('Seis rivales cargados')
@@ -85,16 +98,19 @@ def main():
                         page.select_option('#native-workers','2')
                         page.click('#trial-nav-battle')
                         page.click('#trial-step-1')
+                        shot(page,'03-real-catalog-preview')
                         t=time.perf_counter();page.click('#native-analyze')
                         expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
                         preview_ms=round((time.perf_counter()-t)*1000)
                         expect(page.locator('#native-adapt')).to_be_disabled()
+                        shot(page,'04-real-catalog-recommendation')
                         page.click('#native-save-preview')
                         expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
                         page.select_option('#native-reveal-1','1');page.select_option('#native-reveal-2','2')
                         t=time.perf_counter();page.click('#native-adapt')
                         expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
                         live_ms=round((time.perf_counter()-t)*1000)
+                        shot(page,'05-real-catalog-live')
                         page.click('#native-save-reveal')
                         expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
                     else:
@@ -102,7 +118,8 @@ def main():
                         expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
                         assert page.locator('#native-name').input_value()==draft['name']
                         page.click('#trial-nav-log')
-                        page.click('#native-review-session')
+                        expect(page.locator('#trial-log-table')).to_contain_text(draft['name'])
+                        page.locator('#trial-log-table').get_by_role('button',name='Ver').click()
                         expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
                         page.select_option('#native-review-field-plan','primary')
                         page.select_option('#native-review-field-adherence','yes')
@@ -110,8 +127,14 @@ def main():
                         page.fill('#native-review-notes','Authored source control; no actual match.')
                         page.click('#native-review-save')
                         expect(page.locator('#native-review-status')).to_contain_text('Feedback pendiente guardado')
+                        shot(page,'06-real-catalog-log')
                         with page.expect_download() as ev:page.click('#native-export-session')
                         record=json.loads(Path(ev.value.path()).read_text())
+                        page.click('#trial-nav-stats')
+                        expect(page.locator('#trial-stats-status')).to_contain_text('Fuentes separadas')
+                        shot(page,'07-real-catalog-stats')
+                        page.click('#trial-nav-damage');shot(page,'08-real-catalog-damage')
+                        page.click('#trial-nav-settings');shot(page,'09-real-catalog-settings')
                     page.close()
                 finally:stop(proc)
         finally:browser.close()

@@ -36,7 +36,13 @@ jobs:
       - run: |
           cd "$RUNNER_TEMP/team-lab-trial"
           python scripts/prepare_trial.py --build-catalog --accept-upstream-risk --catalog-only
-          python scripts/check_trial_source_ui.py
+          TRIAL_SOURCE_UI_CAPTURE="$RUNNER_TEMP/trial-source-ui" python scripts/check_trial_source_ui.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trial-source-control-screenshots
+          path: ${{ runner.temp }}/trial-source-ui/*.png
+          if-no-files-found: error
+          retention-days: 7
       # Upload only the source ZIP and its checksum, never the generated
       # catalog, upstream dependencies, test data, DBs or evidence packs.
       - uses: actions/upload-artifact@v4
