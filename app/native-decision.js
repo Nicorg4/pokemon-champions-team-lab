@@ -153,6 +153,7 @@ function updateNativeMega(selected=null){
  nativeDecisionEl('live-mega').value=selected&&slots.includes(selected)?String(selected):'0';
 }
 nativeDecisionEl('analyze').onclick=()=>{
+ if(nativeDraftBusy||nativeDecisionBusy||nativeSaving)return;
  try{
   const draft=nativeDraft(),rivals=Array.from({length:6},(_,i)=>nativeDecisionEl('rival-'+i).value),season=nativeDecisionEl('season').value.trim();
   if(!season)throw Error('Ingresá una Season explícita.');
@@ -224,7 +225,7 @@ function syncNativeControls(){
  nativeDecisionEl('save-preview').disabled=!ready||nativeSaving||nativeDecisionBusy||!!nativeRecordedId||nativeRevealStarted;
  nativeDecisionEl('save-reveal').disabled=!nativeRecordedId||!nativeLive||nativeSaving||nativeDecisionBusy||nativeRevealRecorded;
  nativeDecisionEl('save-feedback').disabled=!nativeRevealRecorded||nativeFeedbackRecorded||nativeSaving||nativeDecisionBusy;
- nativeDecisionEl('analyze').disabled=nativeDecisionBusy||nativeSaving;
+ nativeDecisionEl('analyze').disabled=nativeDecisionBusy||nativeSaving||nativeDraftBusy;
  nativeDecisionEl('engine-revision').disabled=nativeDecisionBusy||nativeSaving;
  nativeDecisionEl('workers').disabled=nativeDecisionBusy||nativeSaving||nativeDecisionEl('engine-revision').value!=='native-decision-m23-v1';
  nativeDecisionEl('apply-preview').disabled=nativeDecisionBusy||nativeSaving;

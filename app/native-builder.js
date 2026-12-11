@@ -1,6 +1,6 @@
 'use strict';
 // Separate workspace. No upstream execution, no session/ranking mutation.
-let nativeKnowledge=null,nativeSlots=[],nativeLists=null,nativeCatalogPayload=null;
+let nativeKnowledge=null,nativeSlots=[],nativeLists=null,nativeCatalogPayload=null,nativeDraftBusy=false;
 const nativeStats=['HP','Atk','Def','SpA','SpD','Spe'];
 const nativeEmpty=()=>({name:'',item:'',ability:'',nature:'Hardy',megaForm:'',megaAbility:'',points:Object.fromEntries(nativeStats.map(k=>[k,0])),moves:['','','','']});
 function nativeSelect(parent,label,id,values,selected=''){
@@ -9,6 +9,22 @@ function nativeSelect(parent,label,id,values,selected=''){
  if(selected&&!Array.from(input.options).some(x=>x.value===selected))input.append(new Option(selected+' · fuera del listado',selected));
  input.value=selected;wrapper.append(input);parent.append(wrapper);return input;
 }
+function syncNativeDraftOperations(){
+ for(const id of ['native-name','native-legacy-team','native-saved-choice','native-import','native-save-draft','native-audit','native-profile','native-export','native-prepare','native-prepare-speed']){
+  const control=$(id);if(control)control.disabled=nativeDraftBusy;
+ }
+ $('native-clone').disabled=nativeDraftBusy||!$('native-legacy-team').options.length;
+ $('native-load-saved').disabled=nativeDraftBusy||!$('native-saved-choice').options.length;
+ for(const control of $('native-members').querySelectorAll('input,select,button'))control.disabled=nativeDraftBusy;
+ if(typeof syncTrialDraftControls==='function')syncTrialDraftControls();
+ if(typeof syncNativeControls==='function')syncNativeControls();
+}
+function beginNativeDraftOperation(replace=false){
+ if(nativeDraftBusy||nativeDecisionBusy||nativeSaving||document.querySelector('#trial-editor[open]'))return false;
+ if(replace&&typeof confirmTrialDraftReplacement==='function'&&!confirmTrialDraftReplacement())return false;
+ nativeDraftBusy=true;syncNativeDraftOperations();return true;
+}
+function endNativeDraftOperation(){nativeDraftBusy=false;syncNativeDraftOperations();}
 function nativeDraw(draft){
  $('native-name').value=draft.name;$('native-members').replaceChildren();nativeSlots=[];
  draft.members.forEach((m,i)=>{
@@ -57,6 +73,7 @@ function nativeDraw(draft){
  });
  refreshNativeMatchup();invalidateNativeResults();
  if(typeof refreshTrialCards==='function')refreshTrialCards();
+ if(nativeDraftBusy)syncNativeDraftOperations();
 }
 function nativeDraft(){
  return {name:$('native-name').value.trim(),members:nativeSlots.map(f=>({...Object.fromEntries(['name','item','nature','ability','megaForm','megaAbility'].map(k=>[k,f[k].value])),
@@ -100,10 +117,12 @@ async function initNativeBuilder({journal=false,trial=false,draftStore=false}={}
  }catch(e){$('native-builder').hidden=false;$('native-result').textContent='Catálogo rechazado: '+e.message;for(const id of ['native-audit','native-profile','native-export','native-prepare','native-import'])$(id).disabled=true;throw e;}
 }
 $('native-import').onchange=async()=>{
- try{const file=$('native-import').files[0];if(!file)return;if(typeof confirmTrialDraftReplacement==='function'&&!confirmTrialDraftReplacement())return;if(file.size>65536)throw Error('Draft demasiado grande');
+ const file=$('native-import').files[0];if(!file)return;
+ if(!beginNativeDraftOperation(true)){$('native-import').value='';return;}
+ try{if(file.size>65536)throw Error('Draft demasiado grande');
   loadNativeDraft(JSON.parse(await file.text()),'Draft cargado en memoria; todavía no auditado.');
-  if(typeof setTrialSource==='function')setTrialSource(null,null);
- }catch(e){$('native-result').textContent=e.message;}finally{$('native-import').value='';}
+  if(typeof resetTrialDraftBaseline==='function')resetTrialDraftBaseline(false);
+ }catch(e){$('native-result').textContent=e.message;}finally{$('native-import').value='';endNativeDraftOperation();}
 };
 $('native-audit').onclick=()=>{
  const root=$('native-result');
@@ -166,33 +185,36 @@ function loadNativeDraft(value,message){
  for(const x of r.changes)root.append(element('p','Identidad de fuente · Slot '+x.slot+' · '+x.field+': '+x.from+' → '+x.to));
 }
 $('native-clone').onclick=async()=>{
- if(typeof confirmTrialDraftReplacement==='function'&&!confirmTrialDraftReplacement())return;
- const button=$('native-clone');button.disabled=true;
- try{loadNativeDraft(await api('native/clone',{key:$('native-legacy-team').value}),'Copia de builds; no se copió historial, reglas ni Learning. Auditá antes de usar.');if(typeof setTrialSource==='function')setTrialSource('legacy',$('native-legacy-team').value);}
- catch(e){$('native-result').textContent=e.message;}finally{button.disabled=false;}
+ const key=$('native-legacy-team').value;
+ if(!key||!beginNativeDraftOperation(true))return;
+ try{loadNativeDraft(await api('native/clone',{key}),'Copia de builds; no se copió historial, reglas ni Learning. Auditá antes de usar.');if(typeof setTrialSource==='function')setTrialSource('legacy',key);}
+ catch(e){$('native-result').textContent=e.message;}finally{endNativeDraftOperation();}
 };
 
 async function refreshSavedDrafts(){
  const rows=await api('native/drafts');
  options($('native-saved-choice'),rows.map(r=>({value:r.id,label:r.name+' · '+r.created.slice(0,16)+(r.catalogMatches?'':' · catálogo anterior')})));
- $('native-load-saved').disabled=!rows.length;
+ $('native-load-saved').disabled=nativeDraftBusy||!rows.length;
 }
 $('native-save-draft').onclick=async()=>{
- const button=$('native-save-draft');button.disabled=true;
+ if(!beginNativeDraftOperation())return;
  try{
   const draft=nativeImportShape(nativeDraft()),audit=nativeKnowledge.auditTeam(draft);
   if(audit.projectionCheck!=='pass')throw Error('Auditá y corregí el equipo antes de guardarlo.');
-  const r=await api('native/drafts/save',{draft});await refreshSavedDrafts();$('native-saved-choice').value=r.id;
+  const r=await api('native/drafts/save',{draft});
   if(typeof setTrialSource==='function')setTrialSource('saved',r.id,draft);
-  $('native-saved-status').textContent='Revisión guardada localmente. No modifica el backup ni Learning.';
- }catch(e){$('native-saved-status').textContent=e.message;}finally{button.disabled=false;}
+  try{await refreshSavedDrafts();$('native-saved-choice').value=r.id;
+   $('native-saved-status').textContent='Revisión guardada localmente. No modifica el backup ni Learning.';
+  }catch(e){$('native-saved-status').textContent='Revisión guardada, pero no se pudo actualizar la lista. Recargá para recuperarla.';}
+ }catch(e){$('native-saved-status').textContent=e.message;}finally{endNativeDraftOperation();}
 };
 $('native-load-saved').onclick=async()=>{
- if(typeof confirmTrialDraftReplacement==='function'&&!confirmTrialDraftReplacement())return;
+ const id=$('native-saved-choice').value;
+ if(!id||!beginNativeDraftOperation(true))return;
  try{
-  const r=await api('native/drafts/get',{id:$('native-saved-choice').value});
+  const r=await api('native/drafts/get',{id});
   loadNativeDraft(r.draft,'Revisión local cargada; auditá antes de usar.');
   if(typeof setTrialSource==='function')setTrialSource('saved',r.id);
   $('native-saved-status').textContent=r.catalogMatches?'Revisión recuperada.':'Catálogo diferente: revisá y auditá las builds.';
- }catch(e){$('native-saved-status').textContent=e.message;}
+ }catch(e){$('native-saved-status').textContent=e.message;}finally{endNativeDraftOperation();}
 };

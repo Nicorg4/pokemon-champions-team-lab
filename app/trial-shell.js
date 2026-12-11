@@ -10,7 +10,7 @@ function shellButton(id,text,fn,cls='secondary'){
 }
 function showTrialView(view){
  if(!trialShell||!trialShell.views[view])return;
- if(trialShell.dialog.open)return;
+ if(trialShell.dialog.open||nativeDraftBusy)return;
  trialShell.view=view;
  for(const [key,panel] of Object.entries(trialShell.views)){
   panel.hidden=key!==view;trialShell.nav[key].setAttribute('aria-current',key===view?'page':'false');
@@ -25,11 +25,11 @@ function syncTrialSteps(){
  const s=trialShell;
  for(let i=0;i<3;i++){
   s.steps[i].hidden=i!==s.step;s.stepButtons[i].setAttribute('aria-current',i===s.step?'step':'false');
-  s.stepButtons[i].disabled=i===2&&!nativeAnalysis;
+  s.stepButtons[i].disabled=nativeDraftBusy||(i===2&&!nativeAnalysis);
  }
 }
 function showTrialStep(step){
- if(!trialShell||!Number.isInteger(step)||step<0||step>2)return;
+ if(!trialShell||nativeDraftBusy||!Number.isInteger(step)||step<0||step>2)return;
  if(step===2&&!nativeAnalysis)return;
  trialShell.step=step;showTrialView('battle');syncTrialSteps();
 }
@@ -91,10 +91,10 @@ function refreshTrialCards(){
  }
  const valid=draft.members.filter(m=>m.name&&m.ability&&m.nature&&m.moves.every(Boolean)).length;
  $('trial-build-check').textContent=valid+'/6 builds con datos básicos · no certifica legalidad';
- syncTrialDraftState();
+ syncTrialDraftState();syncTrialDraftControls();
 }
 function openTrialEditor(i){
- const s=trialShell;if(!s||s.dialog.open||nativeDecisionBusy||nativeSaving)return;
+ const s=trialShell;if(!s||s.dialog.open||nativeDecisionBusy||nativeSaving||nativeDraftBusy)return;
  const panel=$('native-members').children[i];if(!panel)return;
  s.edited={panel,index:i,before:nativeDraft().members[i]};s.dialogBody.append(panel);panel.open=true;
  const f=nativeSlots[i];
@@ -222,7 +222,7 @@ function initTrialShell(state){
  views.settings.append(settings,$('data-export'));
  views.damage.append($('damage-tool'),$('speed-tool'));
  main.append(main.querySelector('footer'));
- trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),spriteIds:new Set()};
+ trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),cleanSource:null,spriteIds:new Set()};
  $('native-members').addEventListener('change',refreshTrialCards);
  $('native-name').addEventListener('input',()=>setTrialSource(null,null));
  // The modal owns a temporary edit until Save changes. No battle input
@@ -359,6 +359,11 @@ function renderTrialAnalytics(data){
 function trialDraftDirty(){
  return !!trialShell&&JSON.stringify(nativeDraft())!==trialShell.cleanDraft;
 }
+function syncTrialDraftControls(){
+ if(!trialShell)return;
+ for(const n of document.querySelectorAll('#trial-team-library button,#trial-roster button,#trial-continue,#trial-nav button,#trial-steps button'))n.disabled=nativeDraftBusy;
+ syncTrialSteps();
+}
 function syncTrialDraftState(){
  if(!trialShell||!$('trial-draft-state'))return;
  const dirty=trialDraftDirty();
@@ -368,12 +373,18 @@ function syncTrialDraftState(){
 function confirmTrialDraftReplacement(){
  return !trialDraftDirty()||window.confirm('Se perderán los cambios no guardados del draft actual. ¿Continuar?');
 }
+function resetTrialDraftBaseline(clean){
+ if(!trialShell)return;
+ trialShell.cleanDraft=clean?JSON.stringify(nativeDraft()):null;
+ trialShell.cleanSource=null;setTrialSource(null,null);
+}
 function setTrialSource(kind,id,savedDraft=null){
  if(!trialShell)return;
  if(kind){
   trialShell.cleanDraft=JSON.stringify(savedDraft??nativeDraft());
-  trialShell.source=trialDraftDirty()?null:{kind,id};
- }else trialShell.source=null;
+  trialShell.cleanSource={kind,id};
+ }
+ trialShell.source=trialDraftDirty()?null:trialShell.cleanSource;
  refreshTrialLibrary();syncTrialDraftState();
 }
 function refreshTrialLibrary(){
@@ -382,7 +393,7 @@ function refreshTrialLibrary(){
  const source=trialShell.source;
  const card=(kind,id,name,caption)=>{
   const b=shellButton(null,'',()=>{
-   if(nativeDecisionBusy||nativeSaving)return;
+   if(nativeDecisionBusy||nativeSaving||nativeDraftBusy)return;
    if(kind==='legacy'){$('native-legacy-team').value=id;$('native-clone').click();}
    else{$('native-saved-choice').value=id;$('native-load-saved').click();}
   },'secondary trial-team-card');
@@ -408,10 +419,11 @@ function refreshTrialLibrary(){
  }
  for(const o of $('native-saved-choice').options)if(o.value)card('saved',o.value,o.textContent,'Revisión local · historial no atribuido a esta build');
  const add=shellButton('trial-add-team','+ Add team',()=>{
-  if(nativeDecisionBusy||nativeSaving)return;
+  if(nativeDecisionBusy||nativeSaving||nativeDraftBusy)return;
   if(!confirmTrialDraftReplacement())return;
-  nativeDraw({name:'Nuevo equipo',members:Array.from({length:6},nativeEmpty)});trialShell.cleanDraft=JSON.stringify(nativeDraft());setTrialSource(null,null);
+  nativeDraw({name:'Nuevo equipo',members:Array.from({length:6},nativeEmpty)});resetTrialDraftBaseline(true);
  },'secondary trial-team-card');root.append(add);
+ syncTrialDraftControls();
 }
 function refreshTrialRivalCards(){
  if(!trialShell)return;

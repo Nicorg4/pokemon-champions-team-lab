@@ -58,8 +58,17 @@ def main():
                         assert page.locator('#native-engine-revision').input_value()=='native-decision-m23-v1'
                         assert page.locator('#native-workers').input_value()==('2' if page.evaluate('()=>navigator.hardwareConcurrency>=2') else '0')
                         if phase==1:
+                            # Hold the first real API call, verify exclusive
+                            # draft operation, then release without mocking data.
+                            page.evaluate("""()=>{window.__originalDraftApi=api;api=async(path,data)=>{if(path==='native/clone')await new Promise(resolve=>window.__releaseClone=resolve);return window.__originalDraftApi(path,data)}}""")
                             page.locator('#trial-team-library [data-source=legacy]').click()
+                            expect(page.locator('#native-name')).to_be_disabled()
+                            expect(page.locator('#trial-add-team')).to_be_disabled()
+                            expect(page.locator('#trial-step-1')).to_be_disabled()
+                            expect(page.locator('#native-analyze')).to_be_disabled()
+                            page.evaluate("()=>{api=window.__originalDraftApi;window.__releaseClone()}")
                             expect(page.locator('#native-result')).to_contain_text('Copia de builds')
+                            expect(page.locator('#native-name')).to_be_enabled()
                             expect(page.locator('#trial-roster .trial-mon')).to_have_count(6)
                             expect(page.locator('#native-legacy-team')).to_be_hidden()
                             expect(page.locator('#native-save-draft')).to_be_visible()
@@ -99,6 +108,14 @@ def main():
                             expect(page.locator('#trial-stage-0')).to_be_visible()
                             expect(page.locator('#trial-stage-1')).to_be_hidden()
                             expect(page.locator('#trial-draft-state')).to_contain_text('Sin cambios pendientes')
+                            page.fill('#native-name','Unsaved change')
+                            expect(page.locator('#trial-draft-state')).to_contain_text('cambios sin guardar')
+                            page.once('dialog',lambda dialog:dialog.dismiss())
+                            page.click('#trial-add-team')
+                            assert page.locator('#native-name').input_value()=='Unsaved change'
+                            page.fill('#native-name','Synthetic backup')
+                            expect(page.locator('#trial-draft-state')).to_contain_text('Sin cambios pendientes')
+                            expect(page.locator('#trial-team-library [data-source=legacy]')).to_have_attribute('aria-pressed','true')
                             expect(page.locator('#damage-tool')).to_be_hidden()
                             page.click('#trial-edit-0')
                             expect(page.locator('#trial-editor')).to_be_visible()
@@ -277,5 +294,5 @@ def main():
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'serializedDraftOperations':True,'cancelDirtyReplacement':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()
