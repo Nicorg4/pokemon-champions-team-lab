@@ -4,7 +4,7 @@ Client-reported decisions, not a signed or independently recomputed engine
 record. Availability comes from the local server, not client timestamps.
 """
 from collections import defaultdict
-from native_register import normalize_register,blank_register,opponent_facts,selection_conflicts,validate_feedback_context,action_comparison
+from native_register import normalize_register,blank_register,opponent_facts,selection_conflicts,validate_feedback_context,action_comparison,normalize_feedback_draft
 import hashlib
 import json
 import os
@@ -229,6 +229,7 @@ class NativeJournal:
             events,history=self._register_context(value['id'])
             latest=history[-1] if history else None
             draft={**blank_register(),**latest['body']['draft']} if latest else blank_register()
+            if 'feedback' in events:draft={**draft,'feedbackDraft':normalize_feedback_draft(events['feedback']['body'])}
             return {'id':value['id'],'revision':len(history),'draft':draft,'kind':latest['body']['kind'] if latest else 'empty',
                     'finalized':'feedback' in events,'availableAt':latest['availableAt'] if latest else None,
                     'facts':opponent_facts(draft,events['preview']['body']),
@@ -244,6 +245,7 @@ class NativeJournal:
             events,history=self._register_context(sid)
             draft=self._register_value({k:v for k,v in value.items() if k!='id'},events,history)
             kind='correction' if 'feedback' in events else 'draft'
+            if kind=='correction':draft['feedbackDraft']=normalize_feedback_draft(events['feedback']['body'])
             reason=value.get('reason','')
             if not isinstance(reason,str) or len(reason)>500 or kind=='correction' and not reason.strip() or kind=='draft' and reason:raise ValueError('Correction reason required after feedback')
             self._register_append(sid,events,history[-1] if history else None,draft,kind,reason.strip())
@@ -262,6 +264,7 @@ class NativeJournal:
                 if not isinstance(register,dict) or 'reason' in register:raise ValueError('Invalid final register')
                 draft=self._register_value(register,events,history)
                 validate_feedback_context(draft,events['reveal']['body'],body)
+                draft['feedbackDraft']=normalize_feedback_draft(body)
             elif history:
                 raise ValueError('Register draft exists; finalize with its revision')
             event=self._append(sid,'feedback',body,events['reveal'])
@@ -285,14 +288,14 @@ class NativeJournal:
         Only returned rows undergo full hash-chain verification, never
         certify all records from this count. No snapshots sent in the list.
         """
-        if not isinstance(value,dict) or set(value)-{'offset','limit','team','season','revision','phase','result','analytics'}:
+        if not isinstance(value,dict) or set(value)-{'offset','limit','team','season','revision','phase','result','analytics','registerState'}:
             raise ValueError('Unexpected native history filters')
         analytics=value.get('analytics',False)
         if type(analytics) is not bool:raise ValueError('Invalid analytics option')
         offset,limit=value.get('offset',0),value.get('limit',25)
         if type(offset) is not int or offset<0 or type(limit) is not int or not 1<=limit<=50:raise ValueError('Invalid pagination')
-        filters={k:value.get(k,'') for k in ('team','season','revision','phase','result')}
-        if any(not isinstance(v,str) or len(v)>100 for v in filters.values()) or filters['phase'] not in ('','preview','reveal','feedback') or filters['result'] not in ('','win','loss','unknown','pending') or filters['revision'] not in ('',*REVISIONS):
+        filters={k:value.get(k,'') for k in ('team','season','revision','phase','result','registerState')}
+        if any(not isinstance(v,str) or len(v)>100 for v in filters.values()) or filters['phase'] not in ('','preview','reveal','feedback') or filters['result'] not in ('','win','loss','unknown','pending') or filters['revision'] not in ('',*REVISIONS) or filters['registerState'] not in ('','none','draft','final','correction'):
             raise ValueError('Invalid native history filter')
         # Exact comparison of displayed labels, not an assertion of equal
         # builds, catalog, context or eligibility for learning.
@@ -308,10 +311,17 @@ class NativeJournal:
             json_extract(f.body,'$.lead') AS lead,
             json_extract(f.body,'$.turn') AS turn,
             json_extract(f.body,'$.adherence') AS adherence,
-            json_extract(f.body,'$.plan') AS plan
+            json_extract(f.body,'$.plan') AS plan,
+            COALESCE(json_extract(g.body,'$.kind'),'none') AS registerState,
+            g.revision AS registerRevision,
+            json_array_length(g.body,'$.draft.turns') AS registerTurns,
+            json_array_length(g.body,'$.draft.actualBring') AS confirmedBring,
+            json_array_length(g.body,'$.draft.actualLead') AS confirmedLead,
+            json_array_length(g.body,'$.draft.rivalObservations') AS manualObservations
           FROM native_events p
           LEFT JOIN native_events r ON r.session=p.session AND r.phase='reveal'
           LEFT JOIN native_events f ON f.session=p.session AND f.phase='feedback'
+          LEFT JOIN native_register g ON g.session=p.session AND g.revision=(SELECT MAX(revision) FROM native_register WHERE session=p.session)
           WHERE p.phase='preview'
         ) """
         where=' WHERE '+' AND '.join(k+'=?' for k,v in filters.items() if v) if any(filters.values()) else ''
@@ -322,15 +332,18 @@ class NativeJournal:
             choices={k:[r[0] for r in self.db.execute(base+'SELECT DISTINCT '+k+' FROM records ORDER BY '+k)] for k in ('team','season','revision')}
             def counts(k):
                 return {r[0]:r[1] for r in self.db.execute(base+'SELECT '+k+',COUNT(*) FROM records'+where+' GROUP BY '+k,args) if r[0] is not None}
-            phases=counts('phase');results=counts('result')
+            phases=counts('phase');results=counts('result');register_states=counts('registerState')
             feedback={k:counts(k) for k in ('selection','lead','turn','adherence','plan')}
             page=self.db.execute(base+'SELECT id FROM records'+where+' ORDER BY availableAt DESC,id LIMIT ? OFFSET ?',args+[limit,offset]).fetchall()
             rows=[]
             for (sid,) in page:
                 e=self._read(sid);p=e['preview'];i=p['body']['input'];f=e.get('feedback',{}).get('body',{})
+                rh=self._register_read(sid,e);latest=rh[-1]['body'] if rh else {};d=latest.get('draft',{})
                 rows.append({'id':sid,'availableAt':p['availableAt'],'team':i['draft']['name'],'season':i['season'],'revision':p['body']['preview']['revision'],
                   'phase':'feedback' if 'feedback' in e else 'reveal' if 'reveal' in e else 'preview','result':f.get('result','pending'),
-                  'rivals':i['rivals'],'selection':f.get('selection'),'lead':f.get('lead'),'turn':f.get('turn'),'adherence':f.get('adherence'),'plan':f.get('plan')})
+                  'rivals':i['rivals'],'selection':f.get('selection'),'lead':f.get('lead'),'turn':f.get('turn'),'adherence':f.get('adherence'),'plan':f.get('plan'),
+                  'registerState':latest.get('kind','none'),'registerRevision':len(rh),'registerTurns':len(d.get('turns',[])),
+                  'actualSelectionConfirmed':len(d.get('actualBring',[]))==4 and len(d.get('actualLead',[]))==2})
             breakdown=None
             if analytics:
                 # Use the same filtered session set, not just the visible page.
@@ -347,8 +360,12 @@ class NativeJournal:
                     LEFT JOIN native_events r ON r.session=selected.id AND r.phase='reveal'
                     ORDER BY selected.availableAt DESC,selected.id""",args)
                 breakdown=product_breakdown(records,count)
+                quality=self.db.execute(base+'''SELECT COALESCE(SUM(CASE WHEN registerTurns>0 THEN 1 ELSE 0 END),0),
+                    COALESCE(SUM(CASE WHEN confirmedBring=4 AND confirmedLead=2 THEN 1 ELSE 0 END),0),
+                    COALESCE(SUM(CASE WHEN manualObservations>0 THEN 1 ELSE 0 END),0) FROM records'''+where,args).fetchone()
+                breakdown['registerQuality']={'withTimeline':quality[0],'confirmedSelection':quality[1],'withManualObservations':quality[2],'states':register_states}
         return {'source':'native-journal-descriptive','total':total,'matched':count,'offset':offset,'nextOffset':offset+len(rows) if offset+len(rows)<count and rows else None,
-                'filters':choices,'rows':rows,'phases':phases,'results':results,'feedback':feedback,'visiblePageIntegrityVerified':True,'allRecordsIntegrityVerified':False,'rankingActive':False,
+                'filters':choices,'rows':rows,'phases':phases,'results':results,'feedback':feedback,'registerStates':register_states,'visiblePageIntegrityVerified':True,'allRecordsIntegrityVerified':False,'rankingActive':False,
                 **({'analytics':breakdown} if analytics else {})}
     def detail(self,value):
         if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected session id')

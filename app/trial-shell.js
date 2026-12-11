@@ -277,18 +277,20 @@ function initTrialShell(state){
   trialShell.spriteManifestReady=true;for(const n of document.querySelectorAll('[data-sprite]'))attachTrialSprite(n);updateTrialSpriteStatus();
  });
 }
+const registerLabels={none:'Sin Register',draft:'Borrador',final:'Finalizado',correction:'Corregido'};
 const trialLabels={preview:'Preview',reveal:'Reveal sin feedback',feedback:'Feedback registrado',win:'Victoria',loss:'Derrota',unknown:'Sin evaluar',pending:'Sin feedback',yes:'Sí',partial:'Parcial',no:'No',primary:'Principal',alternative:'Alternativa',own:'Propio'};
 function initTrialHistoryFilters(view){
  const root=$('trial-'+view+'-filters');
  for(const [key,label] of [['team','Equipo (nombre registrado)'],['season','Season'],['revision','Motor']])nativeSelect(root,label,'trial-'+view+'-'+key,[{value:'',label:'Todos'}]);
  if(view==='log'){
   nativeSelect(root,'Estado','trial-log-phase',['preview','reveal','feedback'].map(value=>({value,label:trialLabels[value]})));
+  nativeSelect(root,'Register','trial-log-registerState',['none','draft','final','correction'].map(value=>({value,label:registerLabels[value]})));
   nativeSelect(root,'Resultado','trial-log-result',['win','loss','unknown','pending'].map(value=>({value,label:trialLabels[value]})));
   root.addEventListener('change',()=>loadTrialLog(0));
  }else root.addEventListener('change',()=>loadTrialStats());
 }
 function trialFilters(view){
- return Object.fromEntries((view==='log'?['team','season','revision','phase','result']:['team','season','revision']).map(k=>[k,$('trial-'+view+'-'+k).value]));
+ return Object.fromEntries((view==='log'?['team','season','revision','phase','result','registerState']:['team','season','revision']).map(k=>[k,$('trial-'+view+'-'+k).value]));
 }
 function trialFilterChoices(view,report){
  for(const k of ['team','season','revision']){
@@ -317,10 +319,10 @@ async function loadTrialLog(offset){
   trialFilterChoices('log',r);s.logOffset=offset;
   status.textContent=r.matched+' de '+r.total+' sesiones nativas · '+(r.rows.length?offset+1+'–'+(offset+r.rows.length):'sin registros')+' · sin mezclar legacy';
   const table=element('table'),head=element('thead'),tr=element('tr'),body=element('tbody');
-  for(const name of ['Fecha / Season','Equipo / Motor','Rivales','Estado','Resultado','S / L / T','Detalle'])tr.append(element('th',name));head.append(tr);table.append(head,body);
+  for(const name of ['Fecha / Season','Equipo / Motor','Rivales','Estado','Register','Resultado','S / L / T','Detalle'])tr.append(element('th',name));head.append(tr);table.append(head,body);
   for(const row of r.rows){
    const t=element('tr');
-   for(const value of [row.availableAt.slice(0,16).replace('T',' ')+' UTC / '+row.season,row.team+' · '+row.revision,row.rivals.join(' / '),trialLabels[row.phase],trialLabels[row.result],[row.selection,row.lead,row.turn].map(k=>trialLabels[k]??'—').join(' / ')])t.append(element('td',value));
+   for(const value of [row.availableAt.slice(0,16).replace('T',' ')+' UTC / '+row.season,row.team+' · '+row.revision,row.rivals.join(' / '),trialLabels[row.phase],(registerLabels[row.registerState]??'Sin Register')+(row.registerRevision?' · r'+row.registerRevision+' · '+row.registerTurns+' T'+(row.actualSelectionConfirmed?' · selección confirmada':''):''),trialLabels[row.result],[row.selection,row.lead,row.turn].map(k=>trialLabels[k]??'—').join(' / ')])t.append(element('td',value));
    const cell=element('td'),button=shellButton(null,'Ver',()=>{
     const select=$('native-history');if(!Array.from(select.options).some(o=>o.value===row.id))select.append(new Option(row.team+' · '+row.availableAt,row.id));
     select.value=row.id;$('native-review-session').click();$('native-review-result').scrollIntoView({block:'start'});
@@ -360,6 +362,7 @@ async function loadTrialStats(){
    const labels=k==='plan'?['primary','alternative','own','unknown']:['yes','partial','no','unknown'],rows=trialCounts(v,labels);
    trialStatCard(root,{selection:'SelectionWorked',lead:'LeadWorked',turn:'TurnWorked',adherence:'Adherencia',plan:'Plan usado'}[k],rows,rows);
   }
+  if(native.analytics?.registerQuality){const q=native.analytics.registerQuality;trialStatCard(root,'Register · calidad de evidencia',[['Con timeline',q.withTimeline],['Bring/Lead confirmados',q.confirmedSelection],['Observación manual rival',q.withManualObservations],...Object.entries(q.states).map(([k,v])=>[registerLabels[k]??k,v])]);}
   renderTrialAnalytics(native.analytics);
   if(legacy){
    for(const k of ['team','season']){

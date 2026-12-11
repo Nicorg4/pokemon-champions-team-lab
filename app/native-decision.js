@@ -38,6 +38,7 @@ function invalidateNativeDecision(){
  nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeQuartetComparison=null;clearNativeRefinement();nativeDecisionEl('quartet-result').replaceChildren();nativeDecisionInput=null;nativeDecisionSerial++;
  nativeRecordedId=null;nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
  if(typeof registerUnmount==='function')registerUnmount($('native-register-live'));
+ if(typeof registerUnbindFeedback==='function')registerUnbindFeedback($('native-feedback-panel'));
  if(nativeJournalEnabled){for(const id of ['selection','lead','turn','plan','adherence','result'])nativeDecisionEl('feedback-'+id).value='unknown';nativeDecisionEl('feedback-notes').value='';}
  for(const id of ['journal-status','prior-evidence','feedback-status','live-evidence'])nativeDecisionEl(id).replaceChildren();
  nativeDecisionEl('analysis-result').hidden=true;nativeDecisionEl('live-result').replaceChildren();nativeBusy(false);
@@ -360,7 +361,10 @@ nativeDecisionEl('save-reveal').onclick=()=>{
   const r=await api('native/journal/reveal',{id:nativeRecordedId,live:nativeLive});
   if(serial!==nativeDecisionSerial)return;
   nativeRevealRecorded=true;nativeDecisionEl('feedback-status').textContent='Reveal registrado · '+r.availableAt+' · la sesión no se reescribe.';
-  if(nativeTrialEnabled&&typeof registerMount==='function')registerMount($('native-register-live'),r.session);
+  if(nativeTrialEnabled&&typeof registerMount==='function'){
+   registerMount($('native-register-live'),r.session);
+   registerBindFeedback($('native-feedback-panel'),r.session,Object.fromEntries(['selection','lead','turn','plan','adherence','result'].map(k=>[k,nativeDecisionEl('feedback-'+k)])),nativeDecisionEl('feedback-notes'),nativeDecisionEl('save-feedback'));
+  }
   const prior=await api('native/journal/live-evidence',{id:r.session});
   if(serial===nativeDecisionSerial)renderLiveEvidence(prior);
  },nativeDecisionEl('feedback-status'));
@@ -539,6 +543,7 @@ nativeDecisionEl('history').addEventListener('change',()=>{
 nativeDecisionEl('review-session').onclick=async()=>{
  const id=nativeDecisionEl('history').value;if(!id)return;
  const serial=++nativeReviewSerial,root=nativeDecisionEl('review-result');
+ if(typeof registerUnbindFeedback==='function')registerUnbindFeedback(root);
  root.hidden=false;root.textContent='Recuperando sesión registrada…';
  try{
   const r=await api('native/journal/detail',{id});
@@ -565,6 +570,7 @@ nativeDecisionEl('review-session').onclick=async()=>{
   const noteLabel=element('label','Observaciones de la partida (opcional)'),notes=element('textarea');notes.id='native-review-notes';notes.maxLength=2000;notes.rows=4;noteLabel.append(notes);root.append(noteLabel);
   const button=element('button','Guardar feedback pendiente');button.id='native-review-save';
   const status=element('p');status.id='native-review-status';status.setAttribute('role','status');root.append(button,status);
+  if(nativeTrialEnabled&&typeof registerBindFeedback==='function')registerBindFeedback(root,id,selects,notes,button);
   button.onclick=async()=>{
    if(button.disabled||serial!==nativeReviewSerial)return;button.disabled=true;
    try{

@@ -118,6 +118,23 @@ class NativeJournalTests(unittest.TestCase):
         self.j.feedback({**feedback(sid,selection='unknown',lead='unknown',turn='unknown',plan='own',adherence='no'),
                          'register':{'expectedRevision':0,'draft':d}})
         self.assertTrue(self.j.register_get({'id':sid})['selectionConflicts']['bring'])
+    def test_feedback_draft_is_not_final_evidence_and_history_quality_is_filtered(self):
+        sid=self.j.preview(fixture())['session'];self.j.reveal(revealed(sid))
+        d=self.j.register_get({'id':sid})['draft'];d['feedbackDraft']['result']='win';d['feedbackDraft']['notes']='pending'
+        d['actualBring']=[1,2,3,4];d['actualLead']=[1,2];d['turns']=[{'turn':1}]
+        self.j.register_save({'id':sid,'expectedRevision':0,'draft':d})
+        self.assertNotIn('feedback',self.j.read(sid))
+        h=self.j.product_history({'registerState':'draft','analytics':True})
+        self.assertEqual(h['matched'],1);self.assertEqual(h['results'],{'pending':1});self.assertEqual(h['rows'][0]['registerTurns'],1)
+        self.assertEqual(h['analytics']['registerQuality']['confirmedSelection'],1)
+        self.assertEqual(self.j.register_get({'id':sid})['draft']['feedbackDraft']['notes'],'pending')
+        self.j.feedback({**feedback(sid,result='loss'),'register':{'expectedRevision':1,'draft':d}})
+        self.assertEqual(self.j.register_get({'id':sid})['draft']['feedbackDraft']['result'],'loss')
+        self.assertEqual(self.j.product_history({'registerState':'draft'})['matched'],0)
+        self.assertEqual(self.j.product_history({'registerState':'final'})['matched'],1)
+        self.j.register_save({'id':sid,'expectedRevision':2,'draft':d,'reason':'Correct observations'})
+        self.assertEqual(self.j.register_get({'id':sid})['draft']['feedbackDraft']['result'],'loss')
+        self.assertEqual(self.j.product_history({'registerState':'correction'})['matched'],1)
     def test_manual_rival_observations_are_distinct_and_unknown_turns_remain_unknown(self):
         sid=self.j.preview(fixture())['session'];self.j.reveal(revealed(sid))
         d=self.j.register_get({'id':sid})['draft']

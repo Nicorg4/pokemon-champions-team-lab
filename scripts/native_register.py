@@ -10,11 +10,23 @@ ACTOR_FLAGS=('mega','fainted','itemConsumed')
 FIELD_FLAGS=('ourTailwind','rivalTailwind','trickRoom','ourReflect','ourLightScreen','rivalReflect','rivalLightScreen')
 FIELD_TEXT=('weather','terrain')
 ACTOR_KEYS={'slot','actionType','switchTo','noActionReason','order',*ACTOR_TEXT,*ACTOR_FLAGS}
-DRAFT_KEYS={'actualBring','actualLead','turns','date','rank','matchType','mvp','archetype','comment','rivalBack','rivalObservations','outcomeCause','outcomeCause2'}
+DRAFT_KEYS={'actualBring','actualLead','turns','date','rank','matchType','mvp','archetype','comment','rivalBack','rivalObservations','outcomeCause','outcomeCause2','feedbackDraft'}
 OUTCOME_CAUSES=('', 'Recomendación','Matchup / equipo','Ejecución propia','Error propio','Error rival','Ejecución rival','RNG','AFK / timeout')
 
+def blank_feedback():
+    return {**{k:'unknown' for k in ('selection','lead','turn','plan','adherence','result')},'notes':''}
+
+def normalize_feedback_draft(raw):
+    if not isinstance(raw,dict) or set(raw)-set(blank_feedback()):raise ValueError('Invalid feedback draft')
+    d={**blank_feedback(),**raw}
+    for k in ('selection','lead','turn','adherence'):
+        if d[k] not in ('yes','partial','no','unknown'):raise ValueError('Invalid draft feedback label')
+    if d['plan'] not in ('primary','alternative','own','unknown') or d['result'] not in ('win','loss','unknown'):raise ValueError('Invalid draft plan/result')
+    d['notes']=text(d['notes'],2000)
+    return d
+
 def blank_register():
-    return {'actualBring':[],'actualLead':[],'turns':[],'date':'','rank':'','matchType':'unknown','mvp':None,'archetype':'','comment':'','rivalBack':[],'rivalObservations':[],'outcomeCause':'','outcomeCause2':''}
+    return {'actualBring':[],'actualLead':[],'turns':[],'date':'','rank':'','matchType':'unknown','mvp':None,'archetype':'','comment':'','rivalBack':[],'rivalObservations':[],'outcomeCause':'','outcomeCause2':'','feedbackDraft':blank_feedback()}
 
 def text(value,limit=100):
     if not isinstance(value,str) or len(value)>limit:raise ValueError('Invalid register text')
@@ -58,6 +70,7 @@ def actor(raw,allowed):
 def normalize_register(raw,preview,live):
     if not isinstance(raw,dict) or set(raw)-DRAFT_KEYS:raise ValueError('Unexpected register fields')
     d=blank_register();d.update(raw)
+    d['feedbackDraft']=normalize_feedback_draft(d['feedbackDraft'])
     d['actualBring']=selection(d['actualBring'],4);d['actualLead']=selection(d['actualLead'],2)
     if d['actualBring'] and not set(d['actualLead'])<=set(d['actualBring']):raise ValueError('Actual lead outside Bring')
     own=set(d['actualBring'] or range(1,7));opp=set(range(1,7))

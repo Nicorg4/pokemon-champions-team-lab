@@ -2,7 +2,7 @@
 // I5b Register + Quick T1 + Timeline, bound to the recorded reveal.
 // Never copies plan actions or hypothetical field state into observations.
 const registerCache=new Map(),registerLoads=new Map();
-const registerMounts=new Map();
+const registerMounts=new Map(),registerFeedbackBindings=new Map();
 const registerClone=x=>JSON.parse(JSON.stringify(x));
 const registerFields=['move','attemptedMove','target','megaForm','hp','status','ability','item'];
 const registerFlags=['mega','fainted','itemConsumed'];
@@ -62,6 +62,7 @@ async function registerMount(root,id){
 }
 function registerUnmount(root){if(!root)return;root.dataset.registerToken=String(Number(root.dataset.registerToken||0)+1);registerMounts.delete(root);root.replaceChildren();}
 function registerRenderAll(s){
+ registerSyncFeedback(s);
  for(const [root,state] of registerMounts){if(!root.isConnected){registerMounts.delete(root);continue;}if(state===s)registerRender(root,s);}
 }
 function registerNewTurn(s){
@@ -211,12 +212,12 @@ function registerPayloadFor(s){
  return {expectedRevision:s.revision,draft};
 }
 async function registerSave(s){
- if(s.busy||nativeSaving)return false;
+ if(s.busy||nativeSaving){registerStatus(s,'Hay un guardado en curso.');return false;}
  s.busy=true;registerRenderAll(s);
  try{
   const payload={id:s.id,...registerPayloadFor(s)};
   if(s.finalized)payload.reason=s.reason;
-  registerFromServer(s,await api('native/register/save',payload));s.busy=false;registerRenderAll(s);return true;
+  registerFromServer(s,await api('native/register/save',payload));s.busy=false;registerRenderAll(s);if(typeof refreshTrialLogAfterJournal==='function')refreshTrialLogAfterJournal();return true;
  }catch(e){s.busy=false;registerRenderAll(s);registerStatus(s,e.message+' · El borrador local se conserva.');return false;}
 }
 async function registerReload(s){
@@ -226,9 +227,32 @@ async function registerReload(s){
  try{registerFromServer(s,await api('native/register/get',{id:s.id}));s.busy=false;registerRenderAll(s);}
  catch(e){s.busy=false;registerRenderAll(s);registerStatus(s,e.message);}
 }
+function registerUnbindFeedback(root){
+ const binding=registerFeedbackBindings.get(root);if(!binding)return;binding.abort.abort();binding.save?.remove();registerFeedbackBindings.delete(root);
+}
+function registerSyncFeedback(s){
+ for(const [root,b] of registerFeedbackBindings){
+  if(!root.isConnected){registerUnbindFeedback(root);continue;}
+  if(b.state!==s)continue;
+  for(const [key,control] of Object.entries(b.controls)){control.value=s.draft.feedbackDraft[key]??'unknown';control.disabled=s.busy||s.finalized;}
+  b.notes.value=s.draft.feedbackDraft.notes??'';b.notes.disabled=s.busy||s.finalized;b.save.disabled=s.busy||s.finalized;
+ }
+}
+async function registerBindFeedback(root,id,controls,notes,before){
+ registerUnbindFeedback(root);const abort=new AbortController(),b={id,controls,notes,abort,state:null,save:null};registerFeedbackBindings.set(root,b);
+ for(const control of [...Object.values(controls),notes])control.disabled=true;
+ try{
+  const s=await registerLoad(id);if(registerFeedbackBindings.get(root)!==b||!root.isConnected)return;
+  b.state=s;const save=registerButton('Guardar feedback como borrador',()=>registerSave(s));b.save=save;before.before(save);
+  const update=(key,value)=>{s.draft.feedbackDraft[key]=value;registerStatus(s);for(const [other,x] of registerFeedbackBindings)if(other!==root&&x.state===s){if(key==='notes')x.notes.value=value;else x.controls[key].value=value;}};
+  for(const [key,control] of Object.entries(controls))control.addEventListener('change',()=>update(key,control.value),{signal:abort.signal});
+  notes.addEventListener('input',()=>update('notes',notes.value),{signal:abort.signal});registerSyncFeedback(s);
+ }catch(e){if(registerFeedbackBindings.get(root)===b){registerUnbindFeedback(root);for(const control of [...Object.values(controls),notes])control.disabled=false;}}
+}
 async function registerFinalPayload(id,feedback){
  const s=await registerLoad(id);if(s.busy)throw Error('Esperá a que termine el guardado del Register.');
  const payload=registerPayloadFor(s),d=payload.draft,live=s.record.events.reveal.body;
+ d.feedbackDraft={...Object.fromEntries(['selection','lead','turn','plan','adherence','result'].map(k=>[k,feedback[k]])),notes:feedback.notes??''};
  const diff=(a,b)=>a.length&&[...a].sort().join()!==[...b].sort().join(),bring=diff(d.actualBring,live.bring),lead=diff(d.actualLead,live.lead);
  if(bring&&feedback.selection!=='unknown'||(bring||lead)&&(feedback.lead!=='unknown'||feedback.turn!=='unknown'||!['own','unknown'].includes(feedback.plan)||feedback.adherence==='yes'))throw Error('La selección confirmada difiere de Live: dejá las etiquetas incompatibles sin evaluar.');
  s.busy=true;s.finalizing=true;registerRenderAll(s);return payload;

@@ -258,6 +258,10 @@ def main():
                             direct.get_by_label('Item observado').fill('Observed item')
                             register.get_by_role('button',name='Guardar borrador / Turno 1').click()
                             expect(register.locator('.register-status')).to_contain_text('Revisión 3 guardada')
+                            page.select_option('#native-feedback-turn','partial')
+                            page.fill('#native-feedback-notes','Pending draft note')
+                            page.locator('#native-feedback-panel').get_by_role('button',name='Guardar feedback como borrador').click()
+                            expect(register.locator('.register-status')).to_contain_text('Revisión 4 guardada')
                             shot(page,'08b-register')
                         else:
                             page.locator('#trial-team-library [data-source=saved]').first.click()
@@ -283,7 +287,9 @@ def main():
                             page.locator('#trial-log-table').get_by_role('button',name='Ver').click()
                             expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
                             register=page.locator('#native-register-review')
-                            expect(register.locator('.register-status')).to_contain_text('Revisión 3 guardada')
+                            expect(register.locator('.register-status')).to_contain_text('Revisión 4 guardada')
+                            expect(page.locator('#native-review-field-turn')).to_have_value('partial')
+                            expect(page.locator('#native-review-notes')).to_have_value('Pending draft note')
                             register.get_by_role('button',name='T1',exact=True).click()
                             expect(register.locator('.register-timeline-actors .register-actor').first.get_by_label('Movimiento ejecutado')).to_have_value('hit')
                             expect(register).to_contain_text('attemptedMove: protect')
@@ -297,7 +303,7 @@ def main():
                             with page.expect_download() as ev:page.click('#native-export-session')
                             r=json.loads(Path(ev.value.path()).read_text())
                             assert r['events']['feedback']['body']['turn']=='partial'
-                            assert len(r['register']['revisions'])==4
+                            assert len(r['register']['revisions'])==5
                             assert r['register']['revisions'][-1]['body']['draft']['rivalBack']==[3]
                             assert r['register']['revisions'][-1]['body']['draft']['rivalObservations'][0]['moves']==['wave']
                             assert r['register']['revisions'][-1]['body']['kind']=='final'
@@ -311,6 +317,7 @@ def main():
                             expect(page.locator('#trial-native-breakdown')).to_contain_text('1 previews · 1 selecciones registradas')
                             expect(page.locator('#trial-native-breakdown')).to_contain_text('Pokémon propios')
                             expect(page.locator('#trial-native-breakdown')).to_contain_text('Synthetic backup')
+                            expect(page.locator('#trial-stats-grid')).to_contain_text('Register · calidad de evidencia')
                             shot(page,'10-native-breakdown')
                             # Re-run identical inputs with four real browser
                             # workers and compare full semantic snapshots.
