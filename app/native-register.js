@@ -237,8 +237,15 @@ function registerQuickActor(s,side,slot,root){
   const names=[...new Set([...ownMoves,...(a.move?[a.move]:[])])].filter(Boolean);
   registerSelect(controls,'Movimiento ejecutado',[{value:'',label:'Move usado…'},...names.map(v=>({value:v,label:v}))],a.move,v=>{const x=registerQuickAction(s,side,slot,v?'move':'unknown');x.move=v;x.targetRef=null;x.target='';registerChange(s,true);});
  }else{
-  const input=registerText(controls,'Movimiento ejecutado',a.move,v=>{const x=registerQuickAction(s,side,slot,v?'move':'unknown');x.move=v;registerChange(s);},{list:moveOptions.map(m=>m.name)});
-  input.placeholder='Move rival…';input.onchange=()=>registerChange(s,true);
+  const input=registerText(controls,'Movimiento ejecutado',a.move,v=>{
+   const x=registerQuickAction(s,side,slot,v?'move':'unknown');
+   if(x.move!==v){x.targetRef=null;x.target='';}
+   x.move=v;kind.value=x.actionType;
+   const targetControl=controls.querySelector('[data-quick-target]');
+   if(targetControl){targetControl.value=x.targetRef??'';targetControl.disabled=x.actionType!=='move';}
+   registerChange(s);
+  },{list:moveOptions.map(m=>m.name)});
+  input.placeholder='Move rival…';
  }
  const fixed={self:'Self',allAdjacentFoes:'Ambos rivales',allAdjacent:'Spread',all:'Campo',allySide:'Campo propio',foeSide:'Campo rival',allyTeam:'Equipo propio'};
  const target=moveOptions.find(m=>m.name===a.move)?.target;
@@ -248,7 +255,7 @@ function registerQuickActor(s,side,slot,root){
   const choices=registerQuickTargetChoices(s,side);
   if(a.targetRef&&!choices.some(x=>x.value===a.targetRef))choices.push({value:a.targetRef,label:a.targetRef+' · guardado'});
   const select=registerSelect(controls,'Objetivo por lado / slot',choices,a.targetRef,v=>{registerQuickEnsure(s,side,slot).targetRef=v||null;registerChange(s);});
-  select.disabled=a.actionType!=='move';
+  select.dataset.quickTarget='1';select.disabled=a.actionType!=='move';
  }
  root.append(row);
 }

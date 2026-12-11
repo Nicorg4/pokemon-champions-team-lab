@@ -238,6 +238,10 @@ def main():
                             quick_own=register.locator('.register-quick-side[data-side=our] .register-quick-actor').first
                             quick_own.get_by_label('Movimiento ejecutado').select_option('hit')
                             quick_own.get_by_label('Objetivo por lado / slot').select_option('r1')
+                            quick_rival=register.locator('.register-quick-side[data-side=opp] .register-quick-actor').first
+                            quick_rival.get_by_label('Movimiento ejecutado').fill('wave')
+                            expect(quick_rival.get_by_label('Acción observada')).to_have_value('move')
+                            quick_rival.get_by_label('Objetivo por lado / slot').select_option('o'+quick_own.get_attribute('data-slot'))
                             expect(page.locator('#trial-register-view')).to_be_visible()
                             expect(page.locator('#trial-briefing-view')).to_be_hidden()
                             page.set_viewport_size({'width':1366,'height':768})
@@ -264,7 +268,7 @@ def main():
                             own.get_by_text('Objetivo observado en texto',exact=False).click()
                             own.get_by_label('Objetivo observado',exact=True).fill('Rival observado')
                             rival=register.locator('.register-timeline-actors .register-actor').nth(2)
-                            rival.get_by_label('Pokémon activo').select_option('1')
+                            expect(rival.get_by_label('Movimiento ejecutado')).to_have_value('wave')
                             rival.get_by_label('Acción observada').select_option('none')
                             rival.get_by_text('Detalles observados',exact=False).click()
                             rival.get_by_label('Movimiento intentado (no implica ejecutado)').fill('protect')

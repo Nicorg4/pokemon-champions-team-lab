@@ -295,3 +295,5 @@
 @media(max-width:750px){.register-quick-grid{grid-template-columns:1fr}.register-quick-actions{align-items:stretch}.register-quick-buttons{justify-content:flex-end}}
 
 .trial-register-plan-action{display:inline-flex;align-items:center;gap:5px}.trial-register-plan-action .trial-reveal-art{width:29px;height:29px;margin:0}
+
+#trial-register-view:has(#native-register-live[data-register-mode=quick]) #trial-register-journal-status{display:none}
