@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes} from '../src/engine/native-threat-coverage.mjs';
+import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses} from '../src/engine/native-threat-coverage.mjs';
 import {initializeBoard,simulateTurn,createDamageOracle} from '../src/engine/native-turn.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 function setup(){
@@ -68,4 +68,37 @@ test('mode outcomes distinguish cancelled setup, actual board and shared TR togg
  const room=[{actor:'o2',kind:'trickroom',move:'trickroom',target:null},{actor:'r4',kind:'trickroom',move:'trickroom',target:null}];
  const rr=resolvedModeOutcomes(b,room,simulateTurn(b,room,o));
  assert.equal(rr.length,2);assert.ok(rr.every(x=>x.acted&&!x.endActive));
+});
+
+function mixedFixture(){
+ const {catalog,draft}=tacticalFixture(),sample=catalog.moves.find(m=>m.id==='hit');
+ for(const type of ['Ground','Ice','Ghost','Fighting','Fire','Electric','Grass']){const id=type.toLowerCase()+'hit';catalog.moves.push({...sample,id,name:id,type});for(const s of catalog.species)s.learnset.push(id);}
+ for(const id of ['levitate','intimidate','prankster','drought'])catalog.abilities.push({id,name:id,nonstandard:null,explicitBan:false});
+ catalog.species.slice(0,6).forEach(s=>s.abilities.push('levitate','intimidate','prankster','drought'));
+ for(const id of ['focussash','choicescarf','choiceband','choicespecs','assaultvest','airballoon'])catalog.items.push({id,name:id,nonstandard:null,explicitBan:false,megaStone:{}});
+ const k=createNativeCatalog(catalog);return {k,draft,names:draft.members.map(m=>m.name)};
+}
+test('mixed coverage expands offense, ability and items independently under same cap',()=>{
+ const {k,draft,names}=mixedFixture(),defenders=k.decisionRoster(draft).slice(0,4);
+ const h=mixedThreatHypotheses(k,names,[3,4],defenders),old=expandedThreatHypotheses(k,names,[3,4]);
+ assert.deepEqual(h.baseline,old.baseline);assert.ok(h.added.length+h.baseline.length<=96);
+ const axes=new Set(h.added.map(s=>s.assumptions[0].axis));
+ for(const axis of ['offense','ability','item'])assert.ok(axes.has(axis),axis);
+ const base=h.baseline.find(s=>s.id.includes('|1|base'));
+ for(const s of h.added){
+  const a=s.assumptions[0],changed=s.pair.find(m=>m.slot===a.slot),original=base.pair.find(m=>m.slot===a.slot);
+  assert.equal(changed.moves.length,4);
+  assert.equal(Number(changed.ability!==original.ability)+Number(changed.item!==original.item)+Number(changed.moves.map(x=>x.id).join()!==original.moves.map(x=>x.id).join()),1);
+  assert.deepEqual(s.pair.find(m=>m.slot!==a.slot),base.pair.find(m=>m.slot!==a.slot));
+ }
+ assert.ok(h.rows.every(r=>r.axes.offense.remaining.length<r.axes.offense.missing.length));
+ const known=mixedThreatHypotheses(k,names,[3,4],defenders,{rivalDraft:draft});
+ assert.equal(known.added.length,0);
+ assert.ok(known.rows.every(r=>Object.values(r.axes).every(a=>a.missing.length===0)));
+});
+test('mixed audit does not rewrite locked selection or infer a rival build',()=>{
+ const {k,draft,names}=mixedFixture(),selection={bring:[1,2,3,4],lead:[1,2],mega:null},p=[{actor:'o1',kind:'damage',move:'hit',target:'r3'},{actor:'o2',kind:'damage',move:'hit',target:'r3'}],before=JSON.stringify([draft,names,selection,p]);
+ const r=auditThreatPlans(k,draft,names,[3,4],selection,[p],{variantMode:'mixed',responseCap:4});
+ assert.equal(r.scope,'mixed-factor-coverage-stress-v1');assert.equal(r.rankingActive,false);
+ assert.ok(r.additional.plans[0].branches>0);assert.equal(JSON.stringify([draft,names,selection,p]),before);
 });

@@ -2,7 +2,8 @@
 // Stress variants are possible moves, never observed or statistically likely
 // sets. Existing M16/M23 hypothesis generator and snapshots stay unchanged.
 import {compareResolvedOpenings,resolvedContinuation} from './native-decision.mjs';
-import {moveCapability} from './native-capabilities.mjs';
+import {moveCapability,abilityCoverage,itemCoverage,IMMUNE_ABILITIES,PRIORITY_BLOCKERS,WEATHER_ABILITIES,TERRAIN_ABILITIES} from './native-capabilities.mjs';
+import {eff} from '../domain/types.mjs';
 import {opponentScenarios,revealScenarios,expandReserveScenarios} from './native-opponent.mjs';
 import {initializeBoard,actionCandidates,createDamageOracle,simulateTurn,boardValue,actionThreat} from './native-turn.mjs';
 
@@ -81,6 +82,110 @@ export function expandedThreatHypotheses(knowledge,names,reveal,{rivalDraft=null
   baseline:baseline.scenarios,added:expanded.scenarios,rows:before.map(r=>({...r,addedFamilies:added.filter(s=>s.assumptions[0].slot===r.slot).length,remaining:r.missing.filter(k=>!represented.get(r.slot).has(k))})),
   limits:['Unweighted source-possibility stress, not an observed or validated joint set. One move replacement only. All six reserve pairs retained for each included profile. No omitted ability/item/late-Mega coverage claim.']};
 }
+// I5b tacticalRivalMovePool / rivalAbilityResponseRisk intent: match
+// offensive possibilities to the actual locked Bring 4, plus separate
+// single-factor ability/item stress. No imported usage weights.
+const mixedAxes=['control','offense','ability','item'];
+const itemStress=['focussash','choicescarf','choiceband','choicespecs','assaultvest','covertcloak','airballoon','clearamulet','safetygoggles','sitrusberry','lifeorb'];
+const ordinary=m=>{const x=moveCapability(m,{reserveMode:true});return x.kind==='damage'&&x.supported?x:null;};
+const offenseKey=m=>m.type+':'+m.category;
+function pressure(move,attacker,defenders){
+ const m=ordinary(move);if(!m)return 0;
+ return Math.max(0,...defenders.map(d=>{
+  if(IMMUNE_ABILITIES[d.ability]===m.type||m.type==='Ground'&&d.item==='airballoon')return 0;
+  const attack=m.category==='Physical'?'Atk':'SpA',defense=m.category==='Physical'?'Def':'SpD';
+  return m.power*(m.accuracy===true?1:m.accuracy/100)*(attacker.types.includes(m.type)?1.5:1)*eff(m.type,d.types)*attacker.stats[attack]/Math.max(1,d.stats[defense])*(['allAdjacent','allAdjacentFoes'].includes(m.target)?.75:1);
+ }));
+}
+function abilityRelevance(id,defenders){
+ const attacks=defenders.flatMap(d=>d.moves.map(ordinary).filter(Boolean));
+ return Number(attacks.some(m=>IMMUNE_ABILITIES[id]===m.type))*4+
+  Number(PRIORITY_BLOCKERS.has(id)&&attacks.some(m=>m.priority>0))*3+
+  Number(!!WEATHER_ABILITIES[id]||!!TERRAIN_ABILITIES[id])*2;
+}
+function relevantItem(id,source,defenders){
+ const attacks=source.moves.map(ordinary).filter(Boolean),incoming=defenders.flatMap(d=>d.moves.map(ordinary).filter(Boolean));
+ if(id==='choiceband')return attacks.some(m=>m.category==='Physical');
+ if(id==='choicespecs')return attacks.some(m=>m.category==='Special');
+ if(id==='assaultvest')return attacks.length>0&&incoming.some(m=>m.category==='Special');
+ if(id==='airballoon')return incoming.some(m=>m.type==='Ground')&&eff('Ground',source.types)>0&&IMMUNE_ABILITIES[source.ability]!=='Ground';
+ if(id==='covertcloak')return incoming.some(m=>m.flinch||m.secondary?.length);
+ if(id==='clearamulet')return defenders.some(d=>d.ability==='intimidate'||d.moves.some(m=>{const x=moveCapability(m,{reserveMode:true});return x.kind==='parting'||Object.values(x.targetBoosts??{}).some(v=>v<0)||x.secondary?.some(s=>Object.values(s.boosts??{}).some(v=>v<0));}));
+ if(id==='safetygoggles')return defenders.some(d=>d.moves.some(m=>moveCapability(m,{reserveMode:true}).powder));
+ return attacks.length>0||['focussash','choicescarf','sitrusberry'].includes(id);
+}
+export function mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDraft=null,maxBoards=96}={}){
+ if(!Number.isInteger(maxBoards)||maxBoards<6||maxBoards>96)throw Error('Invalid threat board bound');
+ if(!Array.isArray(defenders)||defenders.length!==4||defenders.some(d=>!d.stats||!d.types||!d.moves))throw Error('Expected four locked defenders');
+ const facts=knowledge.previewFacts(names),initial=revealScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}),reveal),base=expandReserveScenarios(initial);
+ if(base.scenarios.length>maxBoards)throw Error('Baseline exceeds board bound; no silent pruning');
+ const seed=initial.scenarios.find(s=>s.mega===null&&s.id.endsWith('|1|base'))??initial.scenarios.find(s=>s.mega===null);
+ const sourceItems=new Set(knowledge.lists().items.filter(i=>!Object.keys(i.megaStone??{}).length&&itemCoverage(i.id)==='partial').map(i=>i.id));
+ const rows=[],pools=[],added=[];
+ for(const f of facts.filter(f=>reveal.includes(f.slot))){
+  const represented=initial.scenarios.flatMap(s=>s.pair.filter(m=>m.slot===f.slot)),source=seed?.pair.find(m=>m.slot===f.slot);
+  const actualMoves=represented.flatMap(m=>m.moves),poolMoves=rivalDraft?actualMoves:f.moves;
+  const control=uncovered({...f,moves:poolMoves},initial.scenarios);
+  const actualOffense=new Set(actualMoves.map(ordinary).filter(Boolean).map(offenseKey));
+  const possibleOffense=[...new Set(poolMoves.map(ordinary).filter(Boolean).map(offenseKey))].sort();
+  const abilities=[...new Set(represented.map(m=>m.ability).filter(Boolean))].sort();
+  const possibleAbilities=rivalDraft?abilities:f.abilities.map(a=>a.id).filter(id=>abilityCoverage(id)==='partial').sort();
+  const missingAbilities=possibleAbilities.filter(id=>!abilities.includes(id));
+  const possibleItems=!rivalDraft&&source&&!source.item&&!f.species.requiredItems?.length?itemStress.filter(id=>sourceItems.has(id)&&relevantItem(id,source,defenders)):[];
+  const axes={control:{possible:control.possible,represented:control.represented,missing:control.missing},
+   offense:{possible:possibleOffense,represented:[...actualOffense].sort(),missing:possibleOffense.filter(k=>!actualOffense.has(k))},
+   ability:{possible:possibleAbilities,represented:abilities,missing:missingAbilities},
+   item:{possible:possibleItems,represented:[],missing:[...possibleItems]}};
+  const row={...control,axes,addedFamilies:0};rows.push(row);
+  if(rivalDraft||!source)continue;
+  const seen=new Set(source.moves.map(m=>m.id)),moves=f.moves.filter(m=>!seen.has(m.id));
+  const choices=[];
+  for(const m of moves){
+   const keys=threatKeys(m).filter(k=>control.missing.includes(k)),o=ordinary(m);
+   if(keys.length)choices.push({axis:'control',key:m.id,mechanisms:keys,move:m,score:keys.length});
+   if(o&&axes.offense.missing.includes(offenseKey(o)))choices.push({axis:'offense',key:m.id,mechanisms:[offenseKey(o)],move:m,score:pressure(m,source,defenders)});
+  }
+  for(const id of missingAbilities)choices.push({axis:'ability',key:id,mechanisms:[id],ability:id,score:abilityRelevance(id,defenders)});
+  for(const id of possibleItems)choices.push({axis:'item',key:id,mechanisms:[id],item:id,score:itemStress.length-itemStress.indexOf(id)});
+  for(const axis of mixedAxes)pools.push({axis,row,source,choices:choices.filter(c=>c.axis===axis),seen:new Set(axes[axis].represented)});
+ }
+ // Interleave factor classes and both slots. One independent change from
+ // a named baseline; no cross product, no invented joint usage set.
+ // Rotate axes across slots so a tight budget is not consumed by slot 1.
+ const ordered=mixedAxes.flatMap((axis,i)=>{const lane=pools.filter(p=>p.axis===axis);return i%2?lane.reverse():lane;});
+ const addedMoves=new Map();
+ let progress=true;
+ while(progress&&base.scenarios.length+6*(added.length+1)<=maxBoards){
+  progress=false;
+  for(const q of ordered){
+   if(base.scenarios.length+6*(added.length+1)>maxBoards)break;
+   const eligible=q.choices.filter(c=>c.mechanisms.some(k=>!q.seen.has(k))&&(!c.move||!addedMoves.get(q.row.slot)?.has(c.key))).sort((a,b)=>b.score-a.score||a.key.localeCompare(b.key,'en'));
+   const choice=eligible[0];if(!choice)continue;
+   let replacement={...q.source},change;
+   if(choice.move){
+    const indices=q.source.moves.map((m,i)=>({m,i})).filter(x=>!ordinary(x.m)),index=indices.at(-1)?.i??q.source.moves.length-1;
+    replacement.moves=q.source.moves.map((m,i)=>i===index?choice.move:m);
+    change={addedMove:choice.key,replacedMove:q.source.moves[index].id};
+    if(!addedMoves.has(q.row.slot))addedMoves.set(q.row.slot,new Set());addedMoves.get(q.row.slot).add(choice.key);
+   }else if(choice.axis==='ability'){replacement.ability=choice.ability;change={ability:choice.ability,previousAbility:q.source.ability};}
+   else {replacement.item=choice.item;change={item:choice.item,previousItem:q.source.item};}
+   replacement.assumption={...q.source.assumption,kind:'single-factor-mixed-stress',moves:replacement.moves.map(m=>m.id),ability:replacement.ability,item:replacement.item};
+   const assumption={slot:q.row.slot,axis:q.axis,mechanisms:choice.mechanisms,...change};
+   added.push({...seed,id:seed.id+'|mixed|'+q.row.slot+'|'+q.axis+'|'+choice.key,pair:seed.pair.map(m=>m.slot===q.row.slot?replacement:m),evidence:'source-possibility-single-factor',assumptions:[assumption]});
+   q.row.addedFamilies++;progress=true;
+   for(const lane of pools.filter(l=>l.row.slot===q.row.slot)){
+    const keys=lane.axis==='control'?signature(replacement.moves):lane.axis==='offense'?replacement.moves.map(ordinary).filter(Boolean).map(offenseKey):lane.axis==='ability'?[replacement.ability]:[replacement.item];
+    for(const k of keys)if(k)lane.seen.add(k);
+   }
+  }
+ }
+ for(const row of rows){
+  for(const axis of mixedAxes){const lane=pools.find(p=>p.row===row&&p.axis===axis),a=row.axes[axis];a.remaining=a.missing.filter(k=>!lane?.seen.has(k));a.addedFamilies=added.filter(s=>s.assumptions[0].slot===row.slot&&s.assumptions[0].axis===axis).length;}
+  row.remaining=row.axes.control.remaining;
+ }
+ return {scope:'mixed-factor-coverage-stress-v1',rankingActive:false,probabilities:null,evidence:base.coverage.kind,baseline:base.scenarios,added:expandReserveScenarios({...initial,scenarios:added}).scenarios,rows,
+  limits:['Single-factor substitutions on non-Mega bulk baseline; no joint ability/item/move or late Mega coverage.','Offensive type/category classes are not all moves; rough pressure against locked Bring 4 prioritizes representative attacks, not a calibrated damage or usage probability.','Item shortlist limited to modeled, source-available and mechanically applicable items; no item prediction.','Supplied builds never augmented; all six reserve siblings retained per family.']};
+}
 const actionKey=a=>[a.actor,a.kind,a.move??'',a.target??'',a.replacement??''].join('|');
 function responses(b,oracle,cap){
  const lists=b.actors.filter(a=>a.side==='rival').map(a=>actionCandidates(b,a));
@@ -95,10 +200,13 @@ function responses(b,oracle,cap){
  }
  return {plans:selected,total:rows.length,actionsAvailable:new Set(rows.flatMap(r=>r.plan.map(actionKey))).size,actionsCovered:seen.size};
 }
-function lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards}){
+function lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards,variantMode='control'}){
  const {bring,lead,mega}=selection,roster=knowledge.decisionRoster(draft);
  if(!Array.isArray(bring)||bring.length!==4||new Set(bring).size!==4||bring.some(x=>!roster.some(m=>m.slot===x))||!Array.isArray(lead)||lead.length!==2||new Set(lead).size!==2||lead.some(x=>!bring.includes(x))||mega!==null&&(!lead.includes(mega)||!roster.find(m=>m.slot===mega)?.mega))throw Error('Invalid locked selection');
- const h=expandedThreatHypotheses(knowledge,names,reveal,{rivalDraft,maxBoards}),own=lead.map(s=>roster.find(m=>m.slot===s)),reserve=bring.filter(s=>!lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
+ const own=lead.map(s=>roster.find(m=>m.slot===s)),reserve=bring.filter(s=>!lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
+ if(!['control','mixed'].includes(variantMode))throw Error('Invalid threat variant mode');
+ const defenders=[...own,...reserve].map(m=>m.slot===mega?{...m,types:m.mega.types,stats:m.mega.stats,ability:m.mega.ability}:m);
+ const h=variantMode==='mixed'?mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDraft,maxBoards}):expandedThreatHypotheses(knowledge,names,reveal,{rivalDraft,maxBoards});
  return {h,boards:scenarios=>scenarios.map(s=>({id:s.id,board:initializeBoard(own,s.pair,mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve})}))};
 }
 function validatePlans(plans,lead,responseCap){
@@ -149,11 +257,11 @@ function evaluateBoards(boards,plans,oracle,responseCap){
   return {hypotheses:boards.length,covered,responseCoverage,plans:rows};
  }
 
-export function auditThreatPlans(knowledge,draft,names,reveal,selection,plans,{rivalDraft=null,maxBoards=96,responseCap=16}={}){
- const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards});
+export function auditThreatPlans(knowledge,draft,names,reveal,selection,plans,{rivalDraft=null,maxBoards=96,responseCap=16,variantMode='control'}={}){
+ const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards,variantMode});
  validatePlans(plans,selection.lead,responseCap);
  const oracle=createDamageOracle(),group=scenarios=>evaluateBoards(boards(scenarios),plans,oracle,responseCap);
- return {scope:h.scope,rankingActive:false,probabilities:null,responseCap,rows:h.rows,baseline:group(h.baseline),additional:group(h.added),limits:[...h.limits,'All-hit adverse rolls, bounded common opponent response pool. Fixed plans only; no reselection, no independent gameplay result. Unsupported plans counted, not interpreted as neutral.']};
+ return {scope:h.scope,variantMode,rankingActive:false,probabilities:null,responseCap,rows:h.rows,baseline:group(h.baseline),additional:group(h.added),limits:[...h.limits,'All-hit adverse rolls, bounded common opponent response pool. Fixed plans only; no reselection, no independent gameplay result. Unsupported plans counted, not interpreted as neutral.']};
 }
  
 // Paired T2 inspection of the union of the two held-out worst T1 witnesses.
@@ -182,15 +290,16 @@ function pairedContinuation(boards,plans,group,oracle){
 
 // Shadow selection only. Split by complete move-substitution family BEFORE
 // candidate selection; no reserve sibling of a withheld variant can train it.
-export function searchThreatCandidate(knowledge,draft,names,reveal,selection,original,{rivalDraft=null,maxBoards=96,responseCap=16}={}){
- const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards});
+export function searchThreatCandidate(knowledge,draft,names,reveal,selection,original,{rivalDraft=null,maxBoards=96,responseCap=16,variantMode='control'}={}){
+ const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards,variantMode});
  validatePlans([original],selection.lead,responseCap);
  const family=s=>s.id.split('|reserve|')[0],families=[...new Set(h.added.map(family))];
- const common={scope:'threat-shadow-candidate-v1',rankingActive:false,probabilities:null,selectionUsedHoldout:false,independentGameEvidence:false,automaticPromotion:false};
+ const common={scope:'threat-shadow-candidate-v1',variantMode,rankingActive:false,probabilities:null,selectionUsedHoldout:false,independentGameEvidence:false,automaticPromotion:false};
  if(families.length<2)return {...common,status:'insufficient-variant-families',families:families.length,candidate:null};
  const heldIds=new Set();
  // Stratify by rival slot where enough families exist. Never split reserve siblings.
- for(const row of h.rows){const fs=families.filter(id=>h.added.some(s=>family(s)===id&&s.assumptions[0].slot===row.slot));
+ const strata=variantMode==='mixed'?mixedAxes.map(axis=>families.filter(id=>h.added.some(s=>family(s)===id&&s.assumptions[0].axis===axis))):h.rows.map(row=>families.filter(id=>h.added.some(s=>family(s)===id&&s.assumptions[0].slot===row.slot)));
+ for(const fs of strata){
   if(fs.length>=2){const chosen=fs.filter((_,i)=>i%3===2);for(const id of chosen.length?chosen:[fs.at(-1)])heldIds.add(id);}}
  if(!heldIds.size)heldIds.add(families.at(-1));
  const fit=h.added.filter(s=>!heldIds.has(family(s))),held=h.added.filter(s=>heldIds.has(family(s)));
