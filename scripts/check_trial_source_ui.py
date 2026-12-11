@@ -66,6 +66,13 @@ def main():
     if capture:capture.mkdir(parents=True,exist_ok=True)
     def shot(page,name):
         if capture:page.screenshot(path=str(capture/(name+'.png')),full_page=True)
+    def layout(page,name,selectors):
+        for width,height in ((1366,768),(390,844)):
+            page.set_viewport_size({'width':width,'height':height})
+            assert page.evaluate('()=>document.documentElement.scrollWidth<=innerWidth+1'),page.evaluate("()=>Array.from(document.querySelectorAll('body *')).filter(x=>x.getClientRects().length&&x.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(x=>[x.tagName,x.id,x.className,x.getBoundingClientRect().right])")
+            for selector in selectors:expect(page.locator(selector)).to_be_visible()
+            shot(page,name+'-'+str(width))
+        page.set_viewport_size({'width':1600,'height':900})
     def start():
         return subprocess.Popen([*prefix,'run','--no-browser'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     with sync_playwright() as p:
@@ -87,6 +94,7 @@ def main():
                         page.locator('#trial-team-library [data-source=legacy]').click()
                         expect(page.locator('#native-result')).to_contain_text('Copia de builds')
                         shot(page,'01-real-catalog-team')
+                        layout(page,'01-real-catalog-team',['#trial-roster','#trial-continue'])
                         page.click('#trial-edit-0')
                         expect(page.locator('#trial-editor')).to_be_visible()
                         shot(page,'02-real-catalog-editor')
@@ -107,12 +115,14 @@ def main():
                         page.click('#trial-nav-battle')
                         page.click('#trial-step-1')
                         shot(page,'03-real-catalog-preview')
+                        layout(page,'03-real-catalog-preview',['#native-rivals','#trial-rival-read','#native-analyze'])
                         t=time.perf_counter();page.click('#native-analyze')
                         expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
                         preview_ms=round((time.perf_counter()-t)*1000)
                         expect(page.locator('#native-adapt')).to_be_disabled()
                         expect(page.locator('#trial-reveal-1')).to_be_disabled()
                         shot(page,'04-real-catalog-recommendation')
+                        layout(page,'04-real-catalog-recommendation',['#trial-bring-cards','#trial-option-0','#native-read-picker'])
                         page.click('#native-save-preview')
                         expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
                         page.click('#trial-reveal-1');page.click('#trial-reveal-2')
@@ -149,9 +159,15 @@ def main():
                         page.click('#trial-nav-stats')
                         expect(page.locator('#trial-stats-status')).to_contain_text('Fuentes separadas')
                         expect(page.locator('#trial-legacy-stats-grid')).to_contain_text('6 / 6')
+                        expect(page.locator('#trial-legacy-breakdown')).to_contain_text('6 Bring completos')
+                        expect(page.locator('#trial-legacy-breakdown')).to_contain_text('Leads propios · p1/p2')
+                        page.select_option('#trial-legacy-stats-matchType','ranked')
+                        expect(page.locator('#trial-legacy-stats-grid')).to_contain_text('0 / 6')
+                        page.select_option('#trial-legacy-stats-matchType','')
                         shot(page,'07-real-catalog-stats')
                         page.select_option('#trial-legacy-stats-season','M-9')
                         expect(page.locator('#trial-legacy-stats-grid')).to_contain_text('4 / 6')
+                        expect(page.locator('#trial-legacy-breakdown')).to_contain_text('4 Bring completos')
                         expect(page.locator('#trial-stats-grid')).to_contain_text('Native · resultados registrados')
                         page.click('#trial-nav-damage');shot(page,'08-real-catalog-damage')
                         page.click('#trial-nav-settings');shot(page,'09-real-catalog-settings')
@@ -178,7 +194,7 @@ def main():
     replay=json.loads(run(['node','scripts/replay_native.mjs',str(catalog),str(record_path)],timeout=90))
     assert replay['status']=='PASS' and replay['previewMatch'] and replay['liveMatch']
     assert not failures,failures
-    print(json.dumps({'status':'PASS','actualCatalog':True,'sourceOnlyPackage':True,'unknownRivalDraft':True,
+    print(json.dumps({'status':'PASS','actualCatalog':True,'sourceOnlyPackage':True,'responsiveRealCatalog':True,'legacyAnalytics':True,'unknownRivalDraft':True,
       'trialVersion':report['trialVersion'],'catalogSha256':sha,'ownMegaCandidates':2,'previewMs':preview_ms,'liveMs':live_ms,
       'previewBranches':pre['body']['preview']['metrics']['branches'],'coverage':pre['body']['preview']['top']['coverage'],
       'liveCoverage':live['body']['read']['coverage'],'replay':True,'realRestart':True,'feedback':True,'sourceBytesPreserved':True,

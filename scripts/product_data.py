@@ -1,5 +1,5 @@
 """Read-only legacy history and local JSON exports; no learning import."""
-from collections import Counter
+from collections import Counter, defaultdict
 from copy import deepcopy
 
 MAX_PAGE=50
@@ -21,9 +21,76 @@ def summary(index,row):
             'hasTimeline':bool(row.get('battleTimeline')),
             'hasSnapshot':bool(row.get('recommended') or row.get('candidateSnapshot'))}
 
+def match_kind(row):
+    if not isinstance(row,dict):return 'unknown'
+    kind=field(row,'matchType').strip().casefold()
+    rank=field(row,'rank').strip().casefold()
+    if kind=='calibration' or rank in ('unranked','casual','calibration'):return 'calibration'
+    if kind=='ranked' or rank.startswith(('champions','master','ultra','great','super','poke','poké')):return 'ranked'
+    return 'unknown'
+
+def legacy_breakdown(data,matched):
+    """I5b raw fields only; do not run migrations or infer missing rivals."""
+    def bucket():return {'count':0,'win':0,'loss':0,'unknown':0}
+    teams=defaultdict(bucket);own=defaultdict(lambda:{**bucket(),'lead':0,'back':0,'mvp':0})
+    leads=defaultdict(bucket);rivals=defaultdict(lambda:{**bucket(),'revealed':0})
+    rank=defaultdict(bucket);archetypes=defaultdict(bucket)
+    recent=[];kinds=Counter();preview_count=0;valid=0;lead_count=0;bring_count=0
+    def outcome(row,result):
+        row['count']+=1;row[result]+=1
+    def name(value):
+        if isinstance(value,dict):value=value.get('name')
+        return value.strip() if isinstance(value,str) and value.strip() and len(value)<=100 else ''
+    def names(values):
+        return set(filter(None,(name(v) for v in values))) if isinstance(values,list) else set()
+    for i in matched:
+        row=logs(data)[i]
+        kinds[match_kind(row)]+=1
+        if not isinstance(row,dict):continue
+        valid+=1
+        result={'Victoria':'win','Derrota':'loss'}.get(field(row,'result'),'unknown')
+        if len(recent)<30:recent.append(result)
+        key=field(row,'team')
+        if key:outcome(teams[key],result)
+        if field(row,'rank'):outcome(rank[field(row,'rank')],result)
+        if field(row,'archetype'):outcome(archetypes[field(row,'archetype')],result)
+        # The original register explicitly orders p1/p2 as lead and p3/p4
+        # as back. Partial rows are not fabricated into complete lineups.
+        first=[name(row.get(k)) for k in ('p1','p2')]
+        back=[name(row.get(k)) for k in ('p3','p4')]
+        chosen=set(filter(None,first+back))
+        if len(chosen)==4:bring_count+=1
+        for n in chosen:outcome(own[n],result)
+        for n in set(filter(None,first)):own[n]['lead']+=1
+        for n in set(filter(None,back))-set(first):own[n]['back']+=1
+        mvp=name(row.get('mvp'))
+        if mvp in chosen:own[mvp]['mvp']+=1
+        if all(first) and len(set(first))==2:lead_count+=1;outcome(leads[tuple(sorted(first))],result)
+        observed=names(row.get('rivals'))
+        explicit_lead=names(row.get('rivalLead'))
+        # rivalLead is persisted by I5b (older migrations may have derived
+        # it). Never derive it ourselves from a preview or recommendation.
+        for n in observed|explicit_lead:outcome(rivals[n],result)
+        for n in explicit_lead:rivals[n]['revealed']+=1
+        if len(names(row.get('previewRivals')))==6:preview_count+=1
+    def ranked(values):
+        ordered=sorted(values.items(),key=lambda x:(-x[1]['count'],str(x[0])))
+        return {'distinct':len(ordered),'rows':[{'name':list(k) if isinstance(k,tuple) else k,**v} for k,v in ordered[:50]]}
+    stored_teams=data.get('teams',{})
+    team_rows=ranked(teams)
+    for row in team_rows['rows']:
+        info=stored_teams.get(row['name']) if isinstance(stored_teams,dict) else None
+        row['label']=field(info,'name') if isinstance(info,dict) else ''
+    return {'scope':'legacy-raw-descriptive','valid':valid,'matched':len(matched),'fullBring':bring_count,
+            'fullLead':lead_count,'fullPreview':preview_count,'matchKinds':dict(kinds),'teams':team_rows,
+            'own':ranked(own),'leads':ranked(leads),'rivals':ranked(rivals),'rank':ranked(rank),
+            'archetypes':ranked(archetypes),'recentStorageOrder':list(reversed(recent))}
+
 def history_page(data,request):
-    if not isinstance(request,dict) or set(request)-{'offset','limit','team','season','result','query'}:
+    if not isinstance(request,dict) or set(request)-{'offset','limit','team','season','result','query','analytics','matchType'}:
         raise ValueError('Unexpected history filters')
+    analytics=request.get('analytics',False);match_type=request.get('matchType','')
+    if type(analytics) is not bool or match_type not in ('','ranked','calibration','unknown'):raise ValueError('Invalid history analytics filter')
     offset,limit=request.get('offset',0),request.get('limit',25)
     if type(offset) is not int or offset<0 or type(limit) is not int or not 1<=limit<=MAX_PAGE:
         raise ValueError('Invalid history pagination')
@@ -38,6 +105,7 @@ def history_page(data,request):
             for key in values:
                 if row[key]:values[key].add(row[key])
         if any(filters[k] and row.get(k)!=filters[k] for k in values):continue
+        if match_type and match_kind(rows[i])!=match_type:continue
         q=filters['query'].strip().casefold()
         hay=' '.join([str(row.get(k,'')) for k in ('id','date','team','season','archetype','rank','result')]+row.get('bring',[])).casefold()
         if q and q not in hay:continue
@@ -48,7 +116,8 @@ def history_page(data,request):
             'offset':offset,'nextOffset':end if end<len(matched) else None,
             'rows':matched[offset:end],'results':dict(counts),
             'feedback':{k:dict(v) for k,v in feedback.items()},
-            'filters':{k:sorted(v) for k,v in values.items()}}
+            'filters':{k:sorted(v) for k,v in values.items()},
+            **({'analytics':legacy_breakdown(data,[r['index'] for r in matched])} if analytics else {})}
 
 def history_detail(data,request):
     if not isinstance(request,dict) or set(request)!={'index'} or type(request['index']) is not int:

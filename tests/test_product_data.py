@@ -24,6 +24,28 @@ class ProductDataTests(unittest.TestCase):
         self.assertEqual(r['matched'],1);self.assertEqual(r['rows'][0]['id'],'c')
         self.assertEqual(r['rows'][0]['selectionWorked'],'Sí');self.assertEqual(r['rows'][0]['leadWorked'],'')
         self.assertEqual(r['results'],{'Victoria':1});self.assertEqual(r['feedback']['selectionWorked'],{'Sí':1});self.assertEqual(r['filters']['season'],['S1','S2'])
+    def test_legacy_analytics_raw_slots_and_explicit_rival_evidence(self):
+        row=self.source['state']['logs'][0]
+        row.update(p1='A',p2='B',p3='C',p4='D',rank='Master Ball 2',matchType='Ranked',mvp='A',
+                   rivals=[{'name':'X'},{'name':'X'},{'name':'Y'}],rivalLead=['Y','Z'],
+                   previewRivals=['X','Y','Z','U','V','W'],recommended={'lead':['C','D']})
+        self.source['state']['logs'][1].update(rank='Unranked',p2='D',rivals=[{'name':'Q'}])
+        before=deepcopy(self.source)
+        r=history_page(self.source,{'analytics':True,'limit':1})
+        a=r['analytics'];self.assertEqual(a['matched'],4);self.assertEqual(a['valid'],3)
+        self.assertEqual(a['fullBring'],1);self.assertEqual(a['fullLead'],2);self.assertEqual(a['fullPreview'],1)
+        self.assertEqual(a['matchKinds'],{'unknown':2,'ranked':1,'calibration':1})
+        own={x['name']:x for x in a['own']['rows']}
+        self.assertEqual((own['A']['lead'],own['A']['mvp']),(1,1))
+        self.assertEqual(own['C']['back'],1)
+        rivals={x['name']:x for x in a['rivals']['rows']}
+        self.assertEqual((rivals['X']['count'],rivals['X']['revealed']),(1,0))
+        self.assertEqual(rivals['Z']['revealed'],1)
+        self.assertNotIn('U',rivals);self.assertEqual(rivals['Q']['revealed'],0)
+        ranked=history_page(self.source,{'analytics':True,'matchType':'ranked'})['analytics']
+        self.assertEqual(ranked['valid'],1);self.assertEqual(ranked['leads']['rows'][0]['name'],['A','B'])
+        self.assertEqual(self.source,before)
+        with self.assertRaises(ValueError):history_page(self.source,{'matchType':'wrong'})
     def test_detail_detached_and_preserves_unknown_fields(self):
         before=deepcopy(self.source);d=history_detail(self.source,{'index':0})
         self.assertEqual(d['record'],before['state']['logs'][0])
