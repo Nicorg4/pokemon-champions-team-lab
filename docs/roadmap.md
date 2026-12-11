@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M31.4 verified / M31.5 experimental / Trial 0.1.0-rc.1, 2026-12-11)
+## Current checkpoint (M31.9 public/package verified / Trial 0.1.0-rc.1, 2026-12-11)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -36,7 +36,7 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M29.1–10 | I5b-informed roster, dirty draft guard, evidence-aware preview, original recommendation vs chosen Live quartet, native analytics, automatic sprites with local fallback; private parity pending |
 | M30.1–8 | Source-first battle lifecycle: immutable decisions, observed timeline, opponent facts, preview resume, persistent feedback drafts, register workspace, verified fresh-db restore and exact target comparison; public and clean-package gates pass; private replay pending |
 
-| M31.1–5 | Source-first build interactions, threat coverage and stress audit, cutoff-bound opponent intelligence, optional UI diagnostics; shadow candidate with withheld threat families experimental; M23 active unchanged |
+| M31.1–9 | Source-first build interactions, threat coverage and stress audit, cutoff-bound opponent intelligence, optional UI diagnostics; balanced threat families, feedback corroboration, optional shadow candidate and paired T2; public/package PASS; M23 active unchanged |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
@@ -155,3 +155,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M31.4: functional UI integration of opponent threat coverage and optional post-reveal fixed-plan stress audit, with exact snapshot preservation check. Visual polish deferred by user.
 
 - M31.5: experimental shadow search on expanded variants; withhold whole move-substitution families before selection. Private legacy adapter differential checks pass using exact I5b + older available backup. See [checkpoint and limits](m31-tactical-parity.md). No private tactical replay certification or automatic promotion.
+
+- M31.6–9: real engine action-category adherence fix; balanced threat expansion; temporally scoped corroboration of declared feedback; optional shadow candidate UI/export; paired held witness T2; legacy Top5 witness audit. M31.9 public/package PASS, latest independent pinned catalog PENDING at checkpoint; M31.8 expanded three-team cold-start PASS. No automatic promotion. See [M31 Round 2 checkpoint](m31-tactical-parity.md).
