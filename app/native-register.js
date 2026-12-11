@@ -40,7 +40,7 @@ function registerStatus(s,message){
 }
 function registerChange(s,structural=false){if(structural)registerRenderAll(s);else registerStatus(s);}
 function registerFromServer(s,data){
- s.revision=data.revision;s.draft=registerClone(data.draft);s.clean=JSON.stringify(registerCompact(s.draft));s.finalized=data.finalized;s.facts=data.facts;s.history=data.history;s.reason='';
+ s.revision=data.revision;s.draft=registerClone(data.draft);s.clean=JSON.stringify(registerCompact(s.draft));s.finalized=data.finalized;s.facts=data.facts;s.history=data.history;s.adherence=data.adherence;s.reason='';
  s.turnIndex=Math.min(s.turnIndex??0,Math.max(0,s.draft.turns.length-1));return s;
 }
 async function registerLoad(id){
@@ -126,6 +126,13 @@ function registerTurn(s,root){
  const bar=registerNode('div','register-turn-bar');
  for(const [i,turn] of s.draft.turns.entries()){const b=registerButton('T'+turn.turn,()=>{s.turnIndex=i;registerRenderAll(s);});b.setAttribute('aria-pressed',String(i===s.turnIndex));bar.append(b);}
  bar.append(registerButton('+ Turno',()=>registerNewTurn(s)));root.append(bar);
+ if(s.turnIndex>0&&!t.our.filter(Boolean).length&&!t.opp.filter(Boolean).length){
+  root.append(registerButton('Confirmar activos sugeridos del turno anterior',()=>{
+   const prev=s.draft.turns[s.turnIndex-1];
+   for(const side of ['our','opp'])t[side]=prev[side].filter(a=>a?.slot).flatMap(a=>a.actionType==='switch'&&a.switchTo?[registerActor(a.switchTo)]:a.fainted===true?[]:[registerActor(a.slot)]);
+   registerChange(s,true);
+  }));
+ }
  const grid=registerNode('div','register-actors');
  for(const side of ['our','opp'])for(let i=0;i<2;i++)registerActorCard(s,t,side,i,grid);
  root.append(grid);
@@ -153,6 +160,10 @@ function registerRender(root,s){
  registerText(details,'Comentario',d.comment,v=>{d.comment=v;registerChange(s);},{max:2000,rows:3});root.append(details);
  if(s.facts?.length){const facts=element('details');facts.append(element('summary','Observaciones rivales guardadas · '+s.facts.length));for(const x of s.facts)facts.append(element('p','T'+x.turn+' · '+x.name+' · '+Object.entries(x).filter(([k])=>!['turn','slot','name'].includes(k)).map(([k,v])=>k+': '+v).join(' · ')));root.append(facts);}
  if(s.history?.length){const history=element('details');history.append(element('summary','Revisiones · '+s.history.length));for(const x of s.history)history.append(element('p','#'+x.revision+' · '+x.kind+' · '+x.availableAt+(x.reason?' · '+x.reason:'')));root.append(history);}
+ if(s.adherence){const diag=element('details');diag.append(element('summary','Comparación T1 guardado vs planes · no modifica feedback'));
+  for(const [key,v] of Object.entries(s.adherence)){diag.append(element('strong',key==='primary'?'Principal':'Alternativa'),element('p',v.matched+' coincidencias · '+v.mismatch+' discrepancias · '+v.unknown+' sin verificar'));for(const a of v.actions)diag.append(element('p',a.actor+' · '+a.status+' · '+a.reason));}
+  root.append(diag);
+ }
  if(s.finalized)registerText(root,'Motivo de corrección (obligatorio)',s.reason,v=>{s.reason=v;},{max:500});
  const actions=registerNode('div','register-actions');root.append(actions);
  actions.append(registerButton(s.finalized?'Guardar corrección':'Guardar borrador / Turno 1',()=>registerSave(s),'trial-primary'),registerButton('Recargar guardado',()=>registerReload(s)));
@@ -189,11 +200,13 @@ async function registerFinalPayload(id,feedback){
  const payload=registerPayloadFor(s),d=payload.draft,live=s.record.events.reveal.body;
  const diff=(a,b)=>a.length&&[...a].sort().join()!==[...b].sort().join(),bring=diff(d.actualBring,live.bring),lead=diff(d.actualLead,live.lead);
  if(bring&&feedback.selection!=='unknown'||(bring||lead)&&(feedback.lead!=='unknown'||feedback.turn!=='unknown'||!['own','unknown'].includes(feedback.plan)||feedback.adherence==='yes'))throw Error('La selección confirmada difiere de Live: dejá las etiquetas incompatibles sin evaluar.');
- return payload;
+ s.busy=true;s.finalizing=true;registerRenderAll(s);return payload;
 }
+function registerReleaseFinal(id){const s=registerCache.get(id);if(s?.finalizing){s.finalizing=false;s.busy=false;registerRenderAll(s);}}
+function registerCanLeave(id){const s=registerCache.get(id);return !s||!s.busy&&(!registerDirty(s)||window.confirm('Hay observaciones sin guardar. Permanecen en esta pestaña, pero no sobrevivirán al cierre. ¿Continuar?'));}
 async function registerAfterFeedback(id){
  const s=registerCache.get(id);if(!s)return;
  s.finalized=true;try{registerFromServer(s,await api('native/register/get',{id}));}catch(e){registerStatus(s,'Feedback guardado. Recargá Register para obtener la revisión final.');return;}
- registerRenderAll(s);
+ registerReleaseFinal(id);registerRenderAll(s);
 }
 window.addEventListener('beforeunload',e=>{if([...registerCache.values()].some(registerDirty)){e.preventDefault();e.returnValue='';}});

@@ -116,3 +116,43 @@ def validate_feedback_context(draft,live,feedback):
     if c['bring'] and feedback['selection']!='unknown' or (c['bring'] or c['lead']) and (
        feedback['lead']!='unknown' or feedback['turn']!='unknown' or feedback['plan'] not in ('own','unknown') or feedback['adherence']=='yes'):
         raise ValueError('Actual selection differs from recorded Live; leave conflicting attribution unknown')
+
+
+def action_comparison(draft,live):
+    """Strict descriptive comparison, never a feedback label or rank input.
+
+    Stable actor IDs (o1..o6) identify the own roster slot. Move names
+    compare case-insensitively without guessing aliases. Target labels
+    alone cannot verify side/slot identity, so remain unverified when a
+    specific target is expected. Switch replacement IDs are exact.
+    """
+    if not draft['turns']:return {}
+    observed={a['slot']:a for a in draft['turns'][0]['our']}
+    out={}
+    for label,key in (('primary','best'),('alternative','alternative')):
+        plan=live['read'].get(key)
+        if not isinstance(plan,dict) or not isinstance(plan.get('actions'),list):continue
+        rows=[]
+        for expected in plan['actions']:
+            if not isinstance(expected,dict):continue
+            identity=expected.get('actor','')
+            if not isinstance(identity,str) or len(identity)!=2 or identity[0]!='o' or identity[1] not in '123456':continue
+            a=observed.get(int(identity[1]));kind=expected.get('kind')
+            status,reason='unknown','Sin acción observada'
+            if a and a['actionType']!='unknown':
+                if a['actionType']!=kind:status,reason='mismatch','Tipo de acción distinto'
+                elif kind=='switch':
+                    if a['switchTo'] is not None:
+                        status='matched' if expected.get('replacement')=='o'+str(a['switchTo']) else 'mismatch'
+                        reason='Identidad del reemplazo coincide' if status=='matched' else 'Reemplazo distinto'
+                elif kind=='move' and a['move']:
+                    name=expected.get('moveName')
+                    if not isinstance(name,str):reason='Movimiento esperado no identificado'
+                    elif a['move'].strip().casefold()!=name.strip().casefold():status,reason='mismatch','Movimiento ejecutado distinto'
+                    elif expected.get('target'):
+                        if a['target'] and expected.get('targetName') and a['target'].strip().casefold()!=str(expected['targetName']).strip().casefold():status,reason='mismatch','Etiqueta de objetivo distinta'
+                        else:reason='Movimiento coincide; objetivo exacto sin verificar'
+                    else:status,reason='matched','Movimiento coincide; sin objetivo específico en el plan'
+            rows.append({'actor':identity,'status':status,'reason':reason})
+        if rows:out[label]={'actions':rows,**{k:sum(r['status']==k for r in rows) for k in ('matched','mismatch','unknown')}}
+    return out

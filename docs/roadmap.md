@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M30.2 / Trial 0.1.0-rc.1, 2026-12-11)
+## Current checkpoint (M30.3 / Trial 0.1.0-rc.1, 2026-12-11)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -128,3 +128,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M30.1: additive journal DB migration to v2, session-bound observational register revision chain, optimistic concurrency, atomic finalization with original feedback event, retrospective corrections, no ranking/learning changes. Source anchors: I5b Register/Timeline. Browser UI integration next.
 
 - M30.2: source-first Quick T1/Timeline/Register UI, session-keyed draft cache, explicit actual Bring/Lead confirmation, optional observations and metadata, Battle→Log continuity, restart recovery and atomic finalization. Historical correction UI uses revision reason. No simulated values copied. Browser controls pending.
+
+- M30.3: resume stored preview by replaying exact input/catalog/policy in new worker and verifying semantic equality before enabling Live. T1 comparison is descriptive, strict on actor IDs and switch replacements; text-only target labels do not certify exact adherence. No feedback auto-fill. Finalization locks Register editor. CI pending.

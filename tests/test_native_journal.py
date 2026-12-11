@@ -118,6 +118,19 @@ class NativeJournalTests(unittest.TestCase):
         self.j.feedback({**feedback(sid,selection='unknown',lead='unknown',turn='unknown',plan='own',adherence='no'),
                          'register':{'expectedRevision':0,'draft':d}})
         self.assertTrue(self.j.register_get({'id':sid})['selectionConflicts']['bring'])
+    def test_observation_comparison_never_infers_targets_or_attempted_moves(self):
+        sid=self.j.preview(fixture())['session']
+        plan={'actions':[{'actor':'o1','kind':'move','moveName':'Hit','target':'r3','targetName':'c'},
+                         {'actor':'o2','kind':'switch','replacement':'o4'}]}
+        self.j.reveal(revealed(sid,read={'best':plan,'alternative':None}))
+        d=self.j.register_get({'id':sid})['draft']
+        d['turns']=[{'turn':1,'our':[{'slot':1,'actionType':'move','move':'hit','target':'c'},
+                                      {'slot':2,'actionType':'switch','switchTo':4}]}]
+        result=self.j.register_save({'id':sid,'expectedRevision':0,'draft':d})['adherence']['primary']
+        self.assertEqual((result['matched'],result['unknown'],result['mismatch']),(1,1,0))
+        d['turns'][0]['our'][0]={'slot':1,'actionType':'none','attemptedMove':'hit'}
+        result=self.j.register_save({'id':sid,'expectedRevision':1,'draft':d})['adherence']['primary']
+        self.assertEqual((result['matched'],result['unknown'],result['mismatch']),(1,0,1))
     def test_register_migrates_v1_without_rewriting_events(self):
         sid=self.j.preview(fixture())['session'];self.j.reveal(revealed(sid));before=self.j.read(sid)
         with self.j.db:

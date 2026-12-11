@@ -198,6 +198,18 @@ def main():
                             expect(page.locator('#trial-bring-cards > article')).to_have_count(4)
                             page.click('#native-save-preview')
                             expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
+                            with page.expect_download() as ev:page.click('#native-export-analysis')
+                            original_preview=json.loads(Path(ev.value.path()).read_text())
+                            page.reload(wait_until='domcontentloaded')
+                            expect(page.locator('#status')).to_contain_text('Listo.')
+                            page.click('#trial-nav-log')
+                            expect(page.locator('#trial-log-table')).to_contain_text('Synthetic backup')
+                            page.locator('#trial-log-table').get_by_role('button',name='Ver').click()
+                            page.click('#native-resume-preview')
+                            expect(page.locator('#native-journal-status')).to_contain_text('recuperado sin reescritura',timeout=90000)
+                            with page.expect_download() as ev:page.click('#native-export-analysis')
+                            resumed=json.loads(Path(ev.value.path()).read_text())
+                            assert resumed['preview']==original_preview['preview'] and resumed['input']==original_preview['input']
                             page.click('#trial-reveal-1');page.click('#trial-reveal-2')
                             expect(page.locator('#trial-reveal-1')).to_have_attribute('aria-pressed','true')
                             expect(page.locator('#trial-reveal-count')).to_contain_text('2/2')
@@ -325,5 +337,5 @@ def main():
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'serializedDraftOperations':True,'cancelDirtyReplacement':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'registerTimelineRecovery':True,'registerAtomicFinalize':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'serializedDraftOperations':True,'cancelDirtyReplacement':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'registerTimelineRecovery':True,'savedPreviewResume':True,'registerAtomicFinalize':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

@@ -4,7 +4,7 @@ Client-reported decisions, not a signed or independently recomputed engine
 record. Availability comes from the local server, not client timestamps.
 """
 from collections import defaultdict
-from native_register import normalize_register,blank_register,opponent_facts,selection_conflicts,validate_feedback_context
+from native_register import normalize_register,blank_register,opponent_facts,selection_conflicts,validate_feedback_context,action_comparison
 import hashlib
 import json
 import os
@@ -232,6 +232,7 @@ class NativeJournal:
             return {'id':value['id'],'revision':len(history),'draft':draft,'kind':latest['body']['kind'] if latest else 'empty',
                     'finalized':'feedback' in events,'availableAt':latest['availableAt'] if latest else None,
                     'facts':opponent_facts(draft,events['preview']['body']),
+                    'adherence':action_comparison(draft,events['reveal']['body']),
                     'selectionConflicts':selection_conflicts(draft,events['reveal']['body']),
                     'history':[{'revision':e['revision'],'kind':e['body']['kind'],'availableAt':e['availableAt'],'reason':e['body']['reason']} for e in history]}
 
