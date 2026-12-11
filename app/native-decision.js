@@ -92,11 +92,12 @@ function slotName(slot){return nativeAnalysis?.roster.find(m=>m.slot===slot)?.na
 function namesFor(slots){return slots.map(slotName).join(' / ');}
 function number(x){return typeof x==='number'?x.toFixed(3):'—';}
 function renderPlan(root,title,plan){
- root.append(element('h3',title));
- if(!plan){root.append(element('p','Sin plan dentro del alcance modelado.'));return;}
- for(const a of plan.actions)root.append(element('p',a.name+' · '+a.moveName+(a.targetName?' → '+a.targetName:'')+(a.replacementName?' · entra '+a.replacementName:'')));
- root.append(element('p','Peor rama '+number(plan.worst)+' · media de ramas '+number(plan.mean)+' · '+plan.branches+' ramas'));
- const details=element('details');details.append(element('summary','Tablero y acciones en la peor rama'));
+ const card=element('article');card.className='native-plan-card';root.append(card);
+ card.append(element('h3',title));
+ if(!plan){card.append(element('p','Sin plan dentro del alcance modelado.'));return;}
+ const actions=element('div');actions.className='native-plan-actions';card.append(actions);
+ for(const a of plan.actions){const action=element('div');action.className='native-plan-action';action.append(element('small',a.name),element('strong',a.moveName),element('span',[a.targetName?'→ '+a.targetName:'',a.replacementName?'Entra '+a.replacementName:''].filter(Boolean).join(' · ')));actions.append(action);}
+ const details=element('details');details.append(element('summary','Diagnóstico · tablero y acciones en la peor rama'),element('p','Peor rama '+number(plan.worst)+' · media de ramas '+number(plan.mean)+' · '+plan.branches+' ramas'));
  const w=plan.worstCase;
  if(w){
   details.append(element('p','Hipótesis: '+w.scenario));
@@ -106,7 +107,7 @@ function renderPlan(root,title,plan){
   details.append(element('p','Campo: '+JSON.stringify(w.board.field)));
   for(const e of w.trace)details.append(element('p',e.type+' · '+[e.actor,e.from,e.to,e.move,e.reason,e.amount].filter(x=>x!==undefined&&x!==null).join(' · ')));
  }
- root.append(details);
+ card.append(details);
 }
 function renderNativeAnalysis(p,ms){
  const root=nativeDecisionEl('analysis-result');root.hidden=false;

@@ -43,6 +43,16 @@ function nativeDraw(draft){
   f.item.onchange=()=>{f.megaForm.value='';f.megaAbility.value='';updateChoices();};
   f.megaForm.onchange=()=>{f.megaAbility.value='';updateChoices();};
   for(const input of f.moves)input.onchange=refreshNativeMatchup;
+  // Restore a cancelled modal edit using the same catalog-backed selects.
+  f.restore=value=>{
+   const assign=(input,v)=>{if(v&&!Array.from(input.options).some(o=>o.value===v))input.append(new Option(v+' · fuera del listado',v));input.value=v;};
+   for(const key of ['name','item','nature'])assign(f[key],value[key]);
+   updateChoices(false);assign(f.ability,value.ability);assign(f.megaForm,value.megaForm);
+   updateChoices(true);assign(f.megaAbility,value.megaAbility);
+   f.moves.forEach((input,j)=>assign(input,value.moves[j]));
+   for(const key of nativeStats)f.points[key].value=Number.isNaN(value.points[key])?'':value.points[key];
+   updateBudget();refreshNativeMatchup();
+  };
   nativeSlots.push(f);$('native-members').append(panel);updateBudget();updateChoices();
  });
  refreshNativeMatchup();invalidateNativeResults();

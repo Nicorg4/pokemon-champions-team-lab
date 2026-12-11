@@ -10,7 +10,7 @@ function shellButton(id,text,fn,cls='secondary'){
 }
 function showTrialView(view){
  if(!trialShell||!trialShell.views[view])return;
- if(trialShell.dialog.open)trialShell.dialog.close();
+ if(trialShell.dialog.open)return;
  trialShell.view=view;
  for(const [key,panel] of Object.entries(trialShell.views)){
   panel.hidden=key!==view;trialShell.nav[key].setAttribute('aria-current',key===view?'page':'false');
@@ -70,7 +70,9 @@ function refreshTrialCards(){
 function openTrialEditor(i){
  const s=trialShell;if(!s||s.dialog.open||nativeDecisionBusy||nativeSaving)return;
  const panel=$('native-members').children[i];if(!panel)return;
- s.edited=panel;s.dialogBody.append(panel);panel.open=true;
+ s.edited={panel,index:i,before:nativeDraft().members[i]};s.dialogBody.append(panel);panel.open=true;
+ $('trial-editor-error').textContent='';
+ s.dialog.returnValue='cancel';
  $('trial-editor-title').textContent='Edit · '+(nativeSlots[i].name.value||'Slot '+(i+1));
  s.dialog.showModal();
 }
@@ -119,14 +121,12 @@ function initTrialShell(state){
  own.insertBefore(heading,$('native-members'));own.insertBefore(roster,$('native-members'));
  $('native-members').hidden=true;
  const dialog=shellNode('dialog','trial-editor',null,'trial-dialog'),dialogBody=shellNode('div','trial-editor-body');
- const dialogHeader=shellNode('div',null,null,'trial-editor-header');dialogHeader.append(shellNode('h2','trial-editor-title'),shellButton('trial-editor-close','Done',()=>dialog.close()));
- dialog.append(dialogHeader,dialogBody);main.append(dialog);
+ const dialogHeader=shellNode('div',null,null,'trial-editor-header');dialogHeader.append(shellNode('h2','trial-editor-title'),shellButton('trial-editor-close','Save changes',()=>finishTrialEdit(true),'trial-primary'),shellButton('trial-editor-cancel','Cancel',()=>finishTrialEdit(false)));
+ dialog.append(dialogHeader,shellNode('p','trial-editor-error',null,'invalid-budget'),dialogBody);dialog.setAttribute('aria-labelledby','trial-editor-title');main.append(dialog);
+ dialog.addEventListener('cancel',e=>{e.preventDefault();finishTrialEdit(false);});
  dialog.addEventListener('close',()=>{
-  if(trialShell.edited){
-   const p=trialShell.edited,i=nativeSlots.findIndex(f=>p.contains(f.name));
-   const next=$('native-members').children[i];$('native-members').insertBefore(p,next??null);
-   trialShell.edited=null;refreshTrialCards();
-  }
+  // Browser Escape and programmatic close both roll back unless committed.
+  if(trialShell.edited)restoreTrialEditor(false);
  });
  // Import/save/clone retain their existing validation. Technical audit
  // and matchup setup stay accessible without taking over the main view.
@@ -136,10 +136,11 @@ function initTrialShell(state){
  if(!matchup)throw Error('Falta la preparación de escenarios');
  technical.append(element('summary','Build check · cobertura y herramientas'),intro,$('native-audit'),$('native-profile'),$('native-profile-result'),matchup);
  own.insertBefore(technical,$('native-result'));
- const next=shellButton('trial-continue','Continue to opponent →',()=>showTrialStep(1),'trial-primary');
+ const next=shellButton('trial-continue','Continue to opponent →',()=>{try{const r=nativeKnowledge.auditTeam(nativeDraft());if(r.projectionCheck!=='pass'){ $('trial-build-check').textContent='Revisá el equipo: '+[...r.errors,...r.unknown].slice(0,3).join(' · ');return;}showTrialStep(1);}catch(e){$('trial-build-check').textContent=e.message;}},'trial-primary');
  own.append(next);
  const rivalFields=$('native-rivals');rivalFields.classList.add('trial-rival-grid');
  rivalFields.addEventListener('change',refreshTrialRivalCards);
+ for(let i=0;i<6;i++)installTrialSearch($('native-rival-'+i),i);
  const oldPaste=$('native-apply-preview').onclick;$('native-apply-preview').onclick=()=>{oldPaste();refreshTrialRivalCards();};
  const oldDraft=$('native-rival-draft').onchange;$('native-rival-draft').onchange=async()=>{await oldDraft();refreshTrialRivalCards();};
  const oldNext=$('native-next-match').onclick;$('native-next-match').onclick=()=>{oldNext();refreshTrialRivalCards();};
@@ -159,12 +160,8 @@ function initTrialShell(state){
  trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,teamOverview:[],source:null};
  $('native-members').addEventListener('change',refreshTrialCards);
  $('native-name').addEventListener('input',()=>setTrialSource(null,null));
- dialogBody.addEventListener('change',()=>{
-  // The fields were moved out of native-members: preserve the original
-  // invalidation contract for all edits while the dialog is open.
-  invalidateNativeResults();setTrialSource(null,null);refreshTrialCards();
- });
- dialogBody.addEventListener('input',()=>{invalidateNativeResults();setTrialSource(null,null);refreshTrialCards();});
+ // The modal owns a temporary edit until Save changes. No battle input
+ // invalidation, selected source change or dirty-card redraw on Cancel.
  document.body.classList.add('trial-shell');
  refreshTrialCards();refreshTrialRivalCards();refreshTrialLibrary();showTrialView('battle');
  new MutationObserver(refreshTrialLibrary).observe($('native-saved-choice'),{childList:true});
@@ -222,6 +219,7 @@ function refreshTrialRivalCards(){
  for(let i=0;i<6;i++){
   const input=$('native-rival-'+i),label=input.closest('label');
   label.querySelector('.trial-rival-type')?.remove();
+  const search=$('trial-rival-search-'+i),results=$('trial-rival-results-'+i);if(search){search.value='';results.hidden=true;}
   const info=nativeKnowledge.getOptions(input.value),row=shellNode('span',null,null,'trial-rival-type');
   if(info)for(const t of info.species.types){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();row.append(badge);}
   else row.textContent='Identidad no seleccionada';
@@ -237,4 +235,35 @@ function renderTrialRecommendation(p){
   if(p.top.mega===slot)card.append(shellNode('span',null,'Mega inicial','trial-mega'));
   root.append(card);
  }
+}
+
+function restoreTrialEditor(commit){
+ const s=trialShell,edit=s.edited;if(!edit)return;
+ const {panel,index,before}=edit,changed=JSON.stringify(nativeDraft().members[index])!==JSON.stringify(before);
+ if(!commit)nativeSlots[index].restore(before);
+ $('native-members').insertBefore(panel,$('native-members').children[index]??null);
+ s.edited=null;
+ if(commit&&changed){invalidateNativeResults();setTrialSource(null,null);}
+ refreshTrialCards();
+}
+function finishTrialEdit(commit){
+ const s=trialShell;if(!s?.edited)return;
+ if(commit){
+  const m=nativeDraft().members[s.edited.index],values=Object.values(m.points);
+  if(values.some(n=>!Number.isInteger(n)||n<0||n>32)||values.reduce((a,b)=>a+b,0)>66){
+   $('trial-editor-error').textContent='Stat Points: cada stat entre 0 y 32; máximo 66 en total.';return;
+  }
+ }
+ restoreTrialEditor(commit);s.dialog.close(commit?'saved':'cancel');
+}
+function installTrialSearch(select,index){
+ const label=select.closest('label'),search=shellNode('input','trial-rival-search-'+index),results=shellNode('div','trial-rival-results-'+index,null,'trial-search-results');
+ search.type='search';search.placeholder='Buscar por nombre…';search.autocomplete='off';search.setAttribute('aria-label','Buscar rival '+(index+1));search.setAttribute('aria-controls',results.id);
+ results.hidden=true;label.insertBefore(search,select);label.append(results);
+ const matches=()=>{const q=search.value.trim().toLowerCase();return q?Array.from(select.options).filter(o=>o.value&&o.textContent.toLowerCase().includes(q)).slice(0,8):[];};
+ const choose=o=>{select.value=o.value;search.value='';results.hidden=true;select.dispatchEvent(new Event('change',{bubbles:true}));};
+ const render=()=>{const rows=matches();results.replaceChildren();results.hidden=!search.value.trim();for(const o of rows)results.append(shellButton(null,o.textContent,()=>choose(o)));if(!rows.length)results.append(element('small','Sin coincidencias'));};
+ search.oninput=render;
+ search.onkeydown=e=>{if(e.key==='Escape'){search.value='';render();}if(e.key==='Enter'){e.preventDefault();const rows=matches();if(rows.length===1)choose(rows[0]);}};
+ select.addEventListener('change',()=>{search.value='';results.hidden=true;});
 }
