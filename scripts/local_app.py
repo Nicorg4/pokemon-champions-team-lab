@@ -170,11 +170,11 @@ class Handler(BaseHTTPRequestHandler):
         super().setup();self.connection.settimeout(10)
     def log_message(self,*args):pass  # do not log private session data
     def send(self,status,data,kind='application/json; charset=utf-8'):
-        raw=json.dumps(data,ensure_ascii=False,allow_nan=False).encode() if isinstance(data,(dict,list)) else data.encode()
+        raw=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False,allow_nan=False).encode() if isinstance(data,(dict,list)) else data.encode()
         try:
             self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(raw)))
-            self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer')
-            self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Cross-Origin-Resource-Policy','same-origin')
+            self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
             self.end_headers();self.wfile.write(raw)
         except (BrokenPipeError,ConnectionResetError):
             # Browser closed/cancelled the request. Do not attempt to send
@@ -199,6 +199,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=='/api/state':return self.send(200,self.server.app.state())
             if self.path=='/api/native/journal' and callable(getattr(self.server.app,'native_journal_history',None)):return self.send(200,self.server.app.native_journal_history())
             if self.path=='/api/native/drafts' and callable(getattr(self.server.app,'native_draft_list',None)):return self.send(200,self.server.app.native_draft_list())
+            if self.path=='/api/trial/sprites' and callable(getattr(self.server.app,'trial_sprite_list',None)):return self.send(200,self.server.app.trial_sprite_list())
+            if self.path.startswith('/trial-sprite/') and self.path.endswith('.png') and callable(getattr(self.server.app,'trial_sprite_read',None)):
+                raw=self.server.app.trial_sprite_read(self.path[len('/trial-sprite/'):-4])
+                return self.send(200,raw,'image/png') if raw is not None else self.send(404,{'error':'Not found'})
             if self.path=='/api/trial/teams' and callable(getattr(self.server.app,'trial_team_overview',None)):return self.send(200,self.server.app.trial_team_overview())
             if self.path=='/api/native/teams' and callable(getattr(self.server.app,'native_teams',None)):return self.send(200,self.server.app.native_teams())
             if self.path=='/api/native/catalog' and callable(getattr(self.server.app,'native_catalog',None)):return self.send(200,self.server.app.native_catalog())

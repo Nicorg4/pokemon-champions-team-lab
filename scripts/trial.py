@@ -18,6 +18,7 @@ from native_legacy_bridge import legacy_team_choices,legacy_draft
 from data_workspace import DataWorkspace
 from local_app import Server
 from trial_version import TRIAL_VERSION
+from trial_sprites import LocalSprites
 
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=ROOT/'private'/'trial.json'
@@ -134,7 +135,7 @@ def main():
     try:
         draft_path=path.with_name(path.stem+'-drafts.sqlite3')
         drafts=DraftStore(draft_path,catalog['sha256'])
-        app=DataWorkspace(raw,catalog,journal,trial=True,drafts=drafts)
+        app=DataWorkspace(raw,catalog,journal,trial=True,drafts=drafts,sprites=LocalSprites(ROOT/'private'/'sprites',catalog['catalog']))
         server=Server(app,c['port'])
     except BaseException:
         journal.close()

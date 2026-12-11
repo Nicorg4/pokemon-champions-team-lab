@@ -83,3 +83,7 @@ See M23/M24/M25 documentation. A real Aegis audit and comparison must
 run on the exact current draft and actual pinned catalog without
 publishing private data. Old backup builds are current-build diagnostic
 inputs only, not historically reconstructed battle sets.
+
+### Optional local Pokémon art (M29.6)
+
+If you have authorized PNGs, place them in `private/sprites/` named by exact projected catalog species ID, including form suffixes when applicable (not display-name guesses). Maximum 512 KiB and 1024×1024 pixels per PNG. Restart Trial; Settings reports how many IDs have valid local headers. Missing or undecodable images use the identity fallback. No remote downloads, no asset distribution, no effect on the engine or journal. The source-only package deliberately excludes all local sprites.

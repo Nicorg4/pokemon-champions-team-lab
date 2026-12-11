@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import json
 import sys
@@ -8,6 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from trial import create_config,load_trial
 from native_catalog import REVISION,FORMAT
 from data_workspace import DataWorkspace
+from trial_sprites import LocalSprites,MAX_BYTES
 
 class TrialTests(unittest.TestCase):
     def setUp(self):
@@ -31,6 +33,19 @@ class TrialTests(unittest.TestCase):
         self.create(backup='private/source.json');c,data,path,loaded,meta=load_trial(self.root,self.config)
         self.assertEqual(raw,loaded);self.assertEqual(p.read_bytes(),raw);self.assertEqual(meta['engine'],51)
         with self.assertRaises(ValueError):DataWorkspace(raw,data,trial=True)
+    def test_local_sprite_identity_bounds_and_symlink(self):
+        folder=self.private/'sprites';folder.mkdir()
+        png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Wl1sAAAAASUVORK5CYII=')
+        (folder/'allowed.png').write_bytes(png)
+        (folder/'unknown.png').write_bytes(png)
+        (folder/'broken.png').write_bytes(b'not an image')
+        (folder/'large.png').write_bytes(png+b'x'*MAX_BYTES)
+        (folder/'linked.png').symlink_to(folder/'allowed.png')
+        s=LocalSprites(folder,{'species':[{'id':x} for x in ('allowed','broken','large','linked')]})
+        self.assertEqual(s.list(),['allowed'])
+        self.assertEqual(s.read('allowed'),png)
+        for bad in ('../allowed','unknown','linked','broken','large','allowed.png'):
+            self.assertIsNone(s.read(bad))
     def test_private_boundary_and_duplicate_config_keys(self):
         with self.assertRaises(ValueError):self.create(journal='../outside.sqlite3')
         self.create();self.config.write_text('{"format":1,"format":2}')

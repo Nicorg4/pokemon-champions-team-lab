@@ -156,3 +156,16 @@
 .trial-analytics-grid th,.trial-analytics-grid td{padding:6px;font-size:.75rem}
 .trial-analytics-grid th{position:sticky;top:0;background:#172239}
 @media(max-width:850px){.trial-analytics-grid{grid-template-columns:1fr}}
+
+/* Optional authorized local PNGs. The ID rail remains useful without art. */
+.trial-sprite{position:relative;display:inline-grid;place-items:center;vertical-align:middle;flex:none;max-width:100%}
+.trial-sprite img{width:100%;height:100%;object-fit:contain;display:block;position:absolute;inset:0}
+.trial-sprite-fallback{font-size:.75rem!important;font-weight:800;color:var(--type,#a78bfa)!important}
+.trial-sprite.has-sprite .trial-sprite-fallback{visibility:hidden}
+.trial-roster-art{width:100%;height:76px}
+.trial-roster-art .trial-sprite-fallback{font-size:1.15rem!important}
+.trial-rival-art,.trial-reveal-art{width:35px;height:35px}
+.trial-reveal-art{display:block;margin:auto}
+.trial-bring-art{width:48px;height:48px;float:right}
+.trial-shell .trial-bring-cards h3{overflow-wrap:anywhere}
+@media(max-width:480px){.trial-roster-art{height:58px}.trial-bring-art{float:none;display:grid}}

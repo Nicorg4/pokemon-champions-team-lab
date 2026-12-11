@@ -12,7 +12,7 @@ from native_journal import NativeJournal
 from trial_version import TRIAL_VERSION
 
 class DataWorkspace:
-    def __init__(self,raw,catalog=None,journal=None,*,trial=False,drafts=None):
+    def __init__(self,raw,catalog=None,journal=None,*,trial=False,drafts=None,sprites=None):
         self.trial=bool(trial)
         self.drafts=drafts
         if drafts is not None:
@@ -41,6 +41,8 @@ class DataWorkspace:
         if trial:
             self.trial_team_overview=lambda:team_overview(self.data)
             self.trial_native_history=journal.product_history
+            self.trial_sprite_list=sprites.list if sprites is not None else lambda:[]
+            self.trial_sprite_read=sprites.read if sprites is not None else lambda identity:None
     def expire(self):pass
     def close(self):
         try:

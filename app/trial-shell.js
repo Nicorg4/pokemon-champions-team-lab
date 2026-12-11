@@ -46,6 +46,22 @@ function trialAnalysisInvalidated(){
  if($('trial-reveal-panel'))$('trial-reveal-panel').hidden=true;
  syncTrialSteps();
 }
+function trialSprite(name,cls='trial-art'){
+ const info=nativeKnowledge.getOptions(name);
+ const node=shellNode('span',null,null,cls);
+ node.classList.add('trial-sprite');node.setAttribute('aria-hidden','true');
+ if(info?.species.id)node.dataset.sprite=info.species.id;
+ const fallback=shellNode('span',null,info?.species.num>0?'#'+String(info.species.num).padStart(3,'0'):'—','trial-sprite-fallback');node.append(fallback);
+ attachTrialSprite(node);return node;
+}
+function attachTrialSprite(node){
+ const id=node.dataset.sprite;
+ if(!id||!trialShell?.spriteIds.has(id)||node.querySelector('img')||node.dataset.failed)return;
+ const image=element('img');image.alt='';image.decoding='async';image.loading='lazy';
+ image.onload=()=>{node.classList.add('has-sprite');};
+ image.onerror=()=>{node.dataset.failed='1';node.classList.remove('has-sprite');image.remove();};
+ node.append(image);image.src='/trial-sprite/'+encodeURIComponent(id)+'.png';
+}
 function refreshTrialCards(){
  if(!trialShell||!nativeKnowledge||nativeSlots.length!==6)return;
  const root=$('trial-roster');root.replaceChildren();
@@ -60,7 +76,7 @@ function refreshTrialCards(){
   const layout=shellNode('div',null,null,'trial-mon-layout'),rail=shellNode('div',null,null,'trial-mon-identity'),copy=shellNode('div',null,null,'trial-mon-copy');
   rail.setAttribute('aria-hidden','true');
   if(info?.species.types[0])rail.dataset.type=info.species.types[0].toLowerCase();
-  rail.append(element('small','SLOT '+String(i+1).padStart(2,'0')),element('strong',info?.species.num>0?'#'+String(info.species.num).padStart(3,'0'):'—'),element('span',info?.species.types.join(' / ')||'Sin especie'));
+  rail.append(element('small','SLOT '+String(i+1).padStart(2,'0')),trialSprite(m.name,'trial-roster-art'),element('span',info?.species.types.join(' / ')||'Sin especie'));
   layout.append(rail,copy);card.append(layout);copy.append(head);
   const fields=shellNode('div',null,null,'trial-mon-meta');
   const value=(label,value)=>{const p=shellNode('div',null,null,'trial-field');p.append(element('small',label),element('strong',value||'—'));return p;};
@@ -202,11 +218,11 @@ function initTrialShell(state){
  for(const id of ['native-season','native-regulation','native-engine-revision','native-workers']){
   const control=$(id);settings.append(control.closest('label'));
  }
- settings.append($('native-engine-description'),$('native-provenance'),document.querySelector('.notice'),element('p','Learning permanece inactivo. Cambiar configuración invalida el análisis actual.'));
+ settings.append($('native-engine-description'),$('native-provenance'),document.querySelector('.notice'),element('p','Learning permanece inactivo. Cambiar configuración invalida el análisis actual.'),element('h3','Imágenes locales (opcional)'),element('p','Colocá PNGs autorizados en private/sprites con el ID exacto de la especie y reiniciá Trial. No se descargan imágenes de internet.'),shellNode('p','trial-sprite-status','Consultando imágenes locales…','muted'));
  views.settings.append(settings,$('data-export'));
  views.damage.append($('damage-tool'),$('speed-tool'));
  main.append(main.querySelector('footer'));
- trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft())};
+ trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),spriteIds:new Set()};
  $('native-members').addEventListener('change',refreshTrialCards);
  $('native-name').addEventListener('input',()=>setTrialSource(null,null));
  // The modal owns a temporary edit until Save changes. No battle input
@@ -219,6 +235,7 @@ function initTrialShell(state){
  refreshTrialCards();refreshTrialRivalCards();refreshTrialLibrary();showTrialView('battle');
  new MutationObserver(refreshTrialLibrary).observe($('native-saved-choice'),{childList:true});
  api('trial/teams').then(rows=>{trialShell.teamOverview=rows;refreshTrialLibrary();}).catch(e=>{$('trial-build-check').textContent+=' · historial de equipos no disponible';});
+ api('trial/sprites').then(ids=>{trialShell.spriteIds=new Set(ids);for(const n of document.querySelectorAll('[data-sprite]'))attachTrialSprite(n);$('trial-sprite-status').textContent=ids.length+' imágenes locales disponibles; archivos no incluidos en el paquete.';}).catch(()=>{$('trial-sprite-status').textContent='Sin imágenes locales disponibles.';});
 }
 const trialLabels={preview:'Preview',reveal:'Reveal sin feedback',feedback:'Feedback registrado',win:'Victoria',loss:'Derrota',unknown:'Sin evaluar',pending:'Sin feedback',yes:'Sí',partial:'Parcial',no:'No',primary:'Principal',alternative:'Alternativa',own:'Propio'};
 function initTrialHistoryFilters(view){
@@ -404,6 +421,7 @@ function refreshTrialRivalCards(){
   const search=$('trial-rival-search-'+i),results=$('trial-rival-results-'+i);if(search){search.value='';results.hidden=true;}
   const info=nativeKnowledge.getOptions(input.value),row=shellNode('span',null,null,'trial-rival-type');
   if(info){
+   row.append(trialSprite(input.value,'trial-rival-art'));
    for(const t of info.species.types){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();row.append(badge);}
    row.append(element('small','Base Spe '+info.species.baseStats.Spe));
   }else row.textContent='Identidad no seleccionada';
@@ -448,7 +466,7 @@ function renderTrialRecommendation(p){
  for(const slot of [...p.top.lead,...p.top.bring.filter(s=>!p.top.lead.includes(s))]){
   const m=p.roster.find(x=>x.slot===slot),card=shellNode('article',null,null,'trial-mon');
   card.dataset.position=p.top.lead.includes(slot)?'lead':'back';
-  card.append(element('small',card.dataset.position==='lead'?'LEAD':'BACK'),element('h3',m?.name??String(slot)));
+  card.append(element('small',card.dataset.position==='lead'?'LEAD':'BACK'),trialSprite(m?.name||'','trial-bring-art'),element('h3',m?.name??String(slot)));
   const types=shellNode('div',null,null,'trial-rival-type');
   for(const t of nativeKnowledge.getOptions(m?.name||'')?.species.types??[]){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();types.append(badge);}
   card.append(types);
@@ -537,7 +555,7 @@ function renderTrialReveal(p){
  root.replaceChildren();panel.hidden=!p?.top;if(!p?.top)return;
  for(const [i,name] of p.rivals.entries()){
   const slot=i+1,button=shellButton('trial-reveal-'+slot,'',()=>chooseTrialReveal(slot),'secondary trial-reveal-card');
-  button.append(element('strong',name));
+  button.append(trialSprite(name,'trial-reveal-art'),element('strong',name));
   const types=shellNode('span',null,null,'trial-rival-type');
   for(const t of nativeKnowledge.getOptions(name)?.species.types??[]){
    const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();types.append(badge);
