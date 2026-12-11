@@ -234,3 +234,5 @@
 .register-actor details{font-size:.75rem;margin-top:8px}.register-turn-bar,.register-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.register-turn-bar button[aria-pressed=true]{border-color:#a78bfa;background:#34245b}
 .native-register details{margin:8px 0}.native-register details summary{cursor:pointer}
 @media(max-width:1000px){.register-actors{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:530px){.register-actors,.register-selection .fields{grid-template-columns:1fr}}
+
+.register-rival-observations .register-actors{grid-template-columns:repeat(3,minmax(0,1fr))}.register-rival-observations .trial-bring-art{float:right}.register-rival-observations input{width:100%}@media(max-width:760px){.register-rival-observations .register-actors{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.register-rival-observations .register-actors{grid-template-columns:1fr}}

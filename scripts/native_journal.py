@@ -228,7 +228,7 @@ class NativeJournal:
         with self.lock:
             events,history=self._register_context(value['id'])
             latest=history[-1] if history else None
-            draft=latest['body']['draft'] if latest else blank_register()
+            draft={**blank_register(),**latest['body']['draft']} if latest else blank_register()
             return {'id':value['id'],'revision':len(history),'draft':draft,'kind':latest['body']['kind'] if latest else 'empty',
                     'finalized':'feedback' in events,'availableAt':latest['availableAt'] if latest else None,
                     'facts':opponent_facts(draft,events['preview']['body']),

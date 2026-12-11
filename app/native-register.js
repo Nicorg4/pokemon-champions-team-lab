@@ -9,6 +9,7 @@ const registerFlags=['mega','fainted','itemConsumed'];
 const registerFieldFlags=['ourTailwind','rivalTailwind','trickRoom','ourReflect','ourLightScreen','rivalReflect','rivalLightScreen'];
 const registerActor=slot=>({slot,actionType:'unknown',switchTo:null,noActionReason:'unknown',order:null,
  ...Object.fromEntries(registerFields.map(k=>[k,''])),...Object.fromEntries(registerFlags.map(k=>[k,null]))});
+const registerObs=slot=>({slot,moves:[],ability:'',item:'',mega:null,megaForm:'',notes:''});
 const registerField=()=>({weather:'',terrain:'',...Object.fromEntries(registerFieldFlags.map(k=>[k,null]))});
 function registerNode(tag,cls,text){const n=element(tag,text);if(cls)n.className=cls;return n;}
 function registerButton(label,fn,cls='secondary'){const n=registerNode('button',cls,label);n.type='button';n.onclick=fn;return n;}
@@ -30,6 +31,7 @@ function registerChoices(s,side,allowed=Array.from({length:6},(_,i)=>i+1)){
 function registerBool(parent,label,value,change){return registerSelect(parent,label,[{value:'',label:'Desconocido'},{value:'yes',label:'Sí'},{value:'no',label:'No'}],value==null?'':value?'yes':'no',v=>change(v===''?null:v==='yes'));}
 function registerCompact(d){
  const x=registerClone(d);for(const t of x.turns)for(const side of ['our','opp'])t[side]=t[side].filter(a=>a?.slot);
+ x.rivalBack=(x.rivalBack??[]).filter(Boolean);x.rivalObservations=(x.rivalObservations??[]).map(o=>({...o,moves:o.moves.filter(v=>v.trim())}));
  return x;
 }
 function registerDirty(s){return JSON.stringify(registerCompact(s.draft))!==s.clean;}
@@ -143,6 +145,31 @@ function registerTurn(s,root){
  registerText(field,'Comentario del turno',t.comment,v=>{t.comment=v;registerChange(s);},{max:1000,rows:2});root.append(field);
  if(s.turnIndex===s.draft.turns.length-1)root.append(registerButton('Quitar último turno',()=>{if(window.confirm('¿Quitar este turno del borrador?')){s.draft.turns.pop();s.turnIndex=Math.max(0,s.turnIndex-1);registerChange(s,true);}}));
 }
+function registerRivalObservations(root,s){
+ const d=s.draft,live=s.record.events.reveal.body,details=element('details');
+ details.className='register-rival-observations';details.append(element('summary','Rivales observados · reservas, moves, ability e item (sin timeline obligatorio)'));
+ details.append(element('p','Lead revelado guardado: '+live.reveal.map(i=>registerNames(s,'opp')[i-1]).join(' + ')+'. Las reservas y movimientos se agregan solo si los observaste.'));
+ const back=registerNode('div','fields');details.append(back);
+ for(let i=0;i<2;i++)registerSelect(back,'Reserva rival observada '+(i+1),registerChoices(s,'opp',[1,2,3,4,5,6].filter(x=>!live.reveal.includes(x))),d.rivalBack[i],v=>{
+  const rows=[d.rivalBack[0]??null,d.rivalBack[1]??null];rows[i]=v?Number(v):null;d.rivalBack=rows;registerChange(s,true);
+ });
+ const grid=registerNode('div','register-actors');
+ for(const slot of [1,2,3,4,5,6]){
+  const known=d.rivalObservations.find(o=>o.slot===slot),a=known??registerObs(slot);
+  const card=registerNode('article','register-actor');card.append(element('h4',registerNames(s,'opp')[slot-1]));
+  if(typeof trialSprite==='function')card.append(trialSprite(registerNames(s,'opp')[slot-1],'trial-bring-art'));
+  if(!known){card.append(registerButton('Agregar observación',()=>{d.rivalObservations.push(a);registerChange(s,true);}));grid.append(card);continue;}
+  const change=(k,v,structural=false)=>{a[k]=v;registerChange(s,structural);};
+  const names=registerNames(s,'opp');const moves=nativeCatalogPayload?.sha256===s.record.events.preview.body.input.catalogSha256?nativeKnowledge?.getOptions(names[slot-1])?.moves.map(m=>m.name)??[]:[];
+  for(let i=0;i<4;i++)registerText(card,'Move observado '+(i+1),a.moves[i]??'',v=>{const values=Array.from({length:4},(_,j)=>a.moves[j]??'');values[i]=v;change('moves',values);},{list:moves});
+  registerText(card,'Ability observada',a.ability,v=>change('ability',v));registerText(card,'Item observado',a.item,v=>change('item',v));
+  registerBool(card,'Mega confirmada',a.mega,v=>{a.mega=v;if(v!==true)a.megaForm='';registerChange(s,true);});
+  if(a.mega===true)registerText(card,'Forma Mega observada',a.megaForm,v=>change('megaForm',v));
+  registerText(card,'Notas de observación',a.notes,v=>change('notes',v),{max:500,rows:2});
+  card.append(registerButton('Quitar observación',()=>{if(window.confirm('¿Quitar observación manual del borrador?')){d.rivalObservations=d.rivalObservations.filter(o=>o.slot!==slot);registerChange(s,true);}}));grid.append(card);
+ }
+ details.append(grid);root.append(details);
+}
 function registerRender(root,s){
  const d=s.draft;root.replaceChildren();root.className='native-register';
  root.append(element('h3','Register · '+s.record.events.preview.body.input.draft.name),element('p','Quick T1 / Battle Timeline · registrá solo lo observado. El rival es opcional; los campos vacíos son desconocidos. Nunca se copian movimientos desde la recomendación.'));
@@ -150,6 +177,7 @@ function registerRender(root,s){
  registerSelection(s,root);
  if(!d.turns.length)root.append(registerButton('Iniciar Quick T1',()=>registerNewTurn(s),'trial-primary'));
  else registerTurn(s,root);
+ registerRivalObservations(root,s);
  const details=element('details');details.append(element('summary','Datos de partida · fecha, rank, MVP, arquetipo y comentarios'));
  const metadata=registerNode('div','fields');details.append(metadata);
  registerText(metadata,'Fecha',d.date,v=>{d.date=v;registerChange(s);},{type:'date'});
@@ -157,8 +185,10 @@ function registerRender(root,s){
  registerSelect(metadata,'Tipo de partida',['unknown','ranked','calibration'],d.matchType,v=>{d.matchType=v;registerChange(s);});
  registerSelect(metadata,'MVP',registerChoices(s,'our'),d.mvp,v=>{d.mvp=v?Number(v):null;registerChange(s);});
  registerText(metadata,'Arquetipo registrado',d.archetype,v=>{d.archetype=v;registerChange(s);});
+ const causes=[{value:'',label:'Sin evaluar'},...['Recomendación','Matchup / equipo','Ejecución propia','Error propio','Error rival','Ejecución rival','RNG','AFK / timeout'].map(v=>({value:v,label:v}))];
+ for(const [k,label] of [['outcomeCause','Causa principal'],['outcomeCause2','Causa secundaria']])registerSelect(metadata,label,causes,d[k],v=>{d[k]=v;registerChange(s);});
  registerText(details,'Comentario',d.comment,v=>{d.comment=v;registerChange(s);},{max:2000,rows:3});root.append(details);
- if(s.facts?.length){const facts=element('details');facts.append(element('summary','Observaciones rivales guardadas · '+s.facts.length));for(const x of s.facts)facts.append(element('p','T'+x.turn+' · '+x.name+' · '+Object.entries(x).filter(([k])=>!['turn','slot','name'].includes(k)).map(([k,v])=>k+': '+v).join(' · ')));root.append(facts);}
+ if(s.facts?.length){const facts=element('details');facts.append(element('summary','Observaciones rivales guardadas · '+s.facts.length));for(const x of s.facts)facts.append(element('p',(x.source==='manual'?'Manual':'T'+x.turn)+' · '+x.name+' · '+Object.entries(x).filter(([k])=>!['source','turn','slot','name'].includes(k)).map(([k,v])=>k+': '+v).join(' · ')));root.append(facts);}
  if(s.history?.length){const history=element('details');history.append(element('summary','Revisiones · '+s.history.length));for(const x of s.history)history.append(element('p','#'+x.revision+' · '+x.kind+' · '+x.availableAt+(x.reason?' · '+x.reason:'')));root.append(history);}
  if(s.adherence){const diag=element('details');diag.append(element('summary','Comparación T1 guardado vs planes · no modifica feedback'));
   for(const [key,v] of Object.entries(s.adherence)){diag.append(element('strong',key==='primary'?'Principal':'Alternativa'),element('p',v.matched+' coincidencias · '+v.mismatch+' discrepancias · '+v.unknown+' sin verificar'));for(const a of v.actions)diag.append(element('p',a.actor+' · '+a.status+' · '+a.reason));}

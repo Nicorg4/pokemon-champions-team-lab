@@ -118,6 +118,21 @@ class NativeJournalTests(unittest.TestCase):
         self.j.feedback({**feedback(sid,selection='unknown',lead='unknown',turn='unknown',plan='own',adherence='no'),
                          'register':{'expectedRevision':0,'draft':d}})
         self.assertTrue(self.j.register_get({'id':sid})['selectionConflicts']['bring'])
+    def test_manual_rival_observations_are_distinct_and_unknown_turns_remain_unknown(self):
+        sid=self.j.preview(fixture())['session'];self.j.reveal(revealed(sid))
+        d=self.j.register_get({'id':sid})['draft']
+        d['rivalBack']=[5]
+        d['rivalObservations']=[{'slot':3,'moves':['Protect'],'ability':'Reported ability','mega':False}]
+        d['turns']=[{'turn':1,'opp':[{'slot':3,'actionType':'move','move':'Hit','ability':'Other reported ability'}]}]
+        d['outcomeCause']='RNG'
+        r=self.j.register_save({'id':sid,'expectedRevision':0,'draft':d})
+        self.assertEqual(r['draft']['rivalBack'],[5]);self.assertEqual(r['draft']['outcomeCause'],'RNG')
+        self.assertEqual([x['source'] for x in r['facts']],['manual','timeline'])
+        self.assertIsNone(r['facts'][0]['turn']);self.assertIs(r['facts'][0]['mega'],False)
+        self.assertEqual(r['facts'][1]['turn'],1)
+        self.assertEqual([x['ability'] for x in r['facts']],['Reported ability','Other reported ability'])
+        d['rivalBack']=[3]
+        with self.assertRaises(ValueError):self.j.register_save({'id':sid,'expectedRevision':1,'draft':d})
     def test_observation_comparison_never_infers_targets_or_attempted_moves(self):
         sid=self.j.preview(fixture())['session']
         plan={'actions':[{'actor':'o1','kind':'move','moveName':'Hit','target':'r3','targetName':'c'},

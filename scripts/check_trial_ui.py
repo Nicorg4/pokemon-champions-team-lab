@@ -247,6 +247,17 @@ def main():
                             register.locator('.register-actor').first.get_by_label('Pokémon activo').select_option(str(page.locator('#native-own-lead-1').input_value()))
                             register.get_by_role('button',name='Guardar borrador / Turno 1').click()
                             expect(register.locator('.register-status')).to_contain_text('Revisión 2 guardada')
+                            # Register direct observations, independent of T1/T2.
+                            register.get_by_text('Rivales observados · reservas',exact=False).click()
+                            register.get_by_label('Reserva rival observada 1').select_option('3')
+                            register.get_by_text('Rivales observados · reservas',exact=False).click()
+                            direct=register.locator('.register-rival-observations .register-actor').nth(2)
+                            direct.get_by_role('button',name='Agregar observación').click()
+                            register.get_by_text('Rivales observados · reservas',exact=False).click()
+                            direct.get_by_label('Move observado 1').fill('wave')
+                            direct.get_by_label('Item observado').fill('Observed item')
+                            register.get_by_role('button',name='Guardar borrador / Turno 1').click()
+                            expect(register.locator('.register-status')).to_contain_text('Revisión 3 guardada')
                             shot(page,'08b-register')
                         else:
                             page.locator('#trial-team-library [data-source=saved]').first.click()
@@ -272,7 +283,7 @@ def main():
                             page.locator('#trial-log-table').get_by_role('button',name='Ver').click()
                             expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
                             register=page.locator('#native-register-review')
-                            expect(register.locator('.register-status')).to_contain_text('Revisión 2 guardada')
+                            expect(register.locator('.register-status')).to_contain_text('Revisión 3 guardada')
                             register.get_by_role('button',name='T1',exact=True).click()
                             expect(register.locator('.register-actor').first.get_by_label('Movimiento ejecutado')).to_have_value('hit')
                             expect(register).to_contain_text('attemptedMove: protect')
@@ -286,7 +297,9 @@ def main():
                             with page.expect_download() as ev:page.click('#native-export-session')
                             r=json.loads(Path(ev.value.path()).read_text())
                             assert r['events']['feedback']['body']['turn']=='partial'
-                            assert len(r['register']['revisions'])==3
+                            assert len(r['register']['revisions'])==4
+                            assert r['register']['revisions'][-1]['body']['draft']['rivalBack']==[3]
+                            assert r['register']['revisions'][-1]['body']['draft']['rivalObservations'][0]['moves']==['wave']
                             assert r['register']['revisions'][-1]['body']['kind']=='final'
                             assert r['register']['revisions'][-1]['body']['draft']['turns'][0]['opp'][0]['move']==''
                             assert r['register']['revisions'][-1]['body']['draft']['turns'][0]['opp'][0]['attemptedMove']=='protect'

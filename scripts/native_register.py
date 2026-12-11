@@ -10,10 +10,11 @@ ACTOR_FLAGS=('mega','fainted','itemConsumed')
 FIELD_FLAGS=('ourTailwind','rivalTailwind','trickRoom','ourReflect','ourLightScreen','rivalReflect','rivalLightScreen')
 FIELD_TEXT=('weather','terrain')
 ACTOR_KEYS={'slot','actionType','switchTo','noActionReason','order',*ACTOR_TEXT,*ACTOR_FLAGS}
-DRAFT_KEYS={'actualBring','actualLead','turns','date','rank','matchType','mvp','archetype','comment'}
+DRAFT_KEYS={'actualBring','actualLead','turns','date','rank','matchType','mvp','archetype','comment','rivalBack','rivalObservations','outcomeCause','outcomeCause2'}
+OUTCOME_CAUSES=('', 'Recomendación','Matchup / equipo','Ejecución propia','Error propio','Error rival','Ejecución rival','RNG','AFK / timeout')
 
 def blank_register():
-    return {'actualBring':[],'actualLead':[],'turns':[],'date':'','rank':'','matchType':'unknown','mvp':None,'archetype':'','comment':''}
+    return {'actualBring':[],'actualLead':[],'turns':[],'date':'','rank':'','matchType':'unknown','mvp':None,'archetype':'','comment':'','rivalBack':[],'rivalObservations':[],'outcomeCause':'','outcomeCause2':''}
 
 def text(value,limit=100):
     if not isinstance(value,str) or len(value)>limit:raise ValueError('Invalid register text')
@@ -64,6 +65,26 @@ def normalize_register(raw,preview,live):
     if d['mvp'] is not None and d['mvp'] not in own:raise ValueError('MVP outside confirmed Bring')
     for k in ('date','rank','archetype'):d[k]=text(d[k],100)
     d['comment']=text(d['comment'],2000)
+    for k in ('outcomeCause','outcomeCause2'):
+        if d[k] not in OUTCOME_CAUSES:raise ValueError('Invalid outcome cause')
+    if not isinstance(d['rivalBack'],list) or len(d['rivalBack'])>2:raise ValueError('Invalid revealed back')
+    d['rivalBack']=[slot(v) for v in d['rivalBack']]
+    if len(set(d['rivalBack']))!=len(d['rivalBack']) or set(d['rivalBack'])&set(live['reveal']):raise ValueError('Duplicate rival slot')
+    if not isinstance(d['rivalObservations'],list) or len(d['rivalObservations'])>6:raise ValueError('Invalid rival observations')
+    observations=[];seen=set()
+    for raw_obs in d['rivalObservations']:
+        if not isinstance(raw_obs,dict) or set(raw_obs)-{'slot','moves','ability','item','mega','megaForm','notes'}:raise ValueError('Invalid rival observation fields')
+        s=slot(raw_obs.get('slot'))
+        if s in seen:raise ValueError('Duplicate rival observation')
+        seen.add(s);moves=raw_obs.get('moves',[])
+        if not isinstance(moves,list) or len(moves)>4:raise ValueError('At most four manually observed moves')
+        moves=[text(v) for v in moves]
+        if any(not v for v in moves) or len({v.casefold() for v in moves})!=len(moves):raise ValueError('Duplicate/empty observed move')
+        obs={'slot':s,'moves':moves,'ability':text(raw_obs.get('ability','')),'item':text(raw_obs.get('item','')),
+             'mega':flag(raw_obs.get('mega')),'megaForm':text(raw_obs.get('megaForm','')),'notes':text(raw_obs.get('notes',''),500)}
+        if obs['megaForm'] and obs['mega'] is not True:raise ValueError('Mega form requires explicit confirmation')
+        observations.append(obs)
+    d['rivalObservations']=observations
     if d['matchType'] not in ('unknown','ranked','calibration'):raise ValueError('Invalid match type')
     if d['date']:
         from datetime import date
@@ -98,12 +119,15 @@ def opponent_facts(draft,preview):
     # Preserve chronology and conflicts. Attempted moves do not become used
     # moves, unknown flags do not become false, no legal-pool inference.
     out=[]
+    for obs in draft.get('rivalObservations',[]):
+        facts={k:v for k,v in obs.items() if k!='slot' and v not in ('',[],None)}
+        if facts:out.append({'source':'manual','turn':None,'slot':obs['slot'],'name':preview['input']['rivals'][obs['slot']-1],**facts})
     for t in draft['turns']:
         for a in t['opp']:
             facts={k:a[k] for k in ('move','attemptedMove','ability','item','megaForm') if a[k]}
             facts.update({k:a[k] for k in ACTOR_FLAGS if a[k] is not None})
             if a['switchTo'] is not None:facts['switchTo']=a['switchTo']
-            if facts:out.append({'turn':t['turn'],'slot':a['slot'],'name':preview['input']['rivals'][a['slot']-1],**facts})
+            if facts:out.append({'source':'timeline','turn':t['turn'],'slot':a['slot'],'name':preview['input']['rivals'][a['slot']-1],**facts})
     return out
 
 def selection_conflicts(draft,live):
