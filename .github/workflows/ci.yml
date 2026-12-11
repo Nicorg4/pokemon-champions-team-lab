@@ -43,3 +43,4 @@ jobs:
       - run: python scripts/check_native_workspace_ui.py
       - run: python scripts/check_native_decision_ui.py
       - run: python scripts/check_trial_ui.py
+      - run: python scripts/check_trial_boot.py

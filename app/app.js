@@ -30,4 +30,45 @@ $('abandon').onclick=()=>action(async()=>{render(await api('abandon',{id:current
 $('save-feedback').onclick=()=>action(async()=>{const actual_bring=checked('actual-bring'),actual_lead=checked('actual-lead');if(actual_bring.length!==4||actual_lead.length!==2||actual_lead.some(n=>!actual_bring.includes(n)))throw Error('Elegí el Bring real de cuatro y su lead de dos.');const value={id:current.id,actual_bring,actual_lead};for(const k of ['selection','lead','turn','plan','adherence','turn_decision','result'])value[k]=$(k).value;render(await api('feedback',value));status('Feedback guardado. Solo disponible para decisiones posteriores.');});
 async function refreshHistory(){const s=await api('state');options($('history'),s.history.map(h=>({label:h.team+' · '+h.status+' · '+h.id.slice(0,8),value:h.id})),true);}
 $('open-history').onclick=()=>action(async()=>{if(!$('history').value)throw Error('Elegí una sesión guardada.');render(await api('select',{id:$('history').value}));status('Sesión recuperada. Un preview sin proceso activo no se puede reanudar.');});
-(async()=>{try{const s=await api('state');teams=s.teams;if(s.nativeTrial){$('product-version').textContent='Competitive Trial '+s.trialVersion+' · motor nativo M23 · datos locales';$('product-status').textContent='Candidato 0.1';document.title='Team Lab · Competitive Trial '+s.trialVersion;}if(s.dataOnly){if(s.nativeCatalog)await initNativeBuilder({journal:s.nativeJournal,trial:s.nativeTrial,draftStore:s.nativeDraftStore});document.querySelector('.notice').textContent=s.backup?'Herramientas independientes · backup de solo lectura. Engine '+s.backup.engine+' / Schema '+s.backup.schema+' · '+s.backup.logs+' partidas. '+(s.nativeCatalog?'Motor nativo experimental; aprendizaje no activo.':'Sin motor de recomendaciones.'):s.nativeCatalog?'Motor nativo experimental · catálogo local secundario. Aprendizaje no activo.':'Herramientas independientes · sin backup, catálogo ni motor de recomendaciones. Calculadora de aritmética con entradas resueltas.';for(const id of ['setup','builder','session-history','export-working','export-session'])$(id).hidden=true;if(!s.backup){$('legacy-data').hidden=true;$('data-export').hidden=true;}}if(s.validationOnly){$('export-working').hidden=true;document.querySelector('.notice').textContent='M-D · SOLO VALIDACIÓN. Catálogo '+s.catalogRevision+'. Legalidad oficial incompleta; efectos sin modelar se advierten. No registra evidencia para Learning.';options($('mode'),[{label:'Auditoría M-D (experimental)',value:'combined-audit'},{label:'Rápido M-D (experimental)',value:'combined-cached'}]);$('season').value='M-9';$('regulation').value='M-D';$('season').readOnly=true;$('regulation').readOnly=true;}options($('team'),teams.map(t=>({label:t.name,value:t.key})));builds();render(s.current);await refreshHistory();$('open-history').disabled=!!current?.canReveal;status(s.dataOnly?'Listo. Herramientas independientes disponibles.':s.expired?'La sesión anterior venció.':'Listo. Seleccioná el equipo y los rivales.');}catch(e){status(e.message);$('analyze').disabled=true;}})();
+// Deferred scripts execute in document order, but an async fetch started
+// by the first script can resume before later deferred scripts execute.
+// Wait for the complete script set before calling any other UI module.
+window.teamLabReady=false;
+window.nativeTrialReady=false;
+async function bootTeamLab(){
+ try{
+  const s=await api('state');teams=s.teams;
+  if(s.nativeTrial){
+   $('product-version').textContent='Competitive Trial '+s.trialVersion+' · motor nativo M23 · datos locales';
+   $('product-status').textContent='Candidato 0.1';
+   document.title='Team Lab · Competitive Trial '+s.trialVersion;
+  }
+  if(s.dataOnly){
+   // Hide incompatible legacy controls even when native boot fails.
+   for(const id of ['setup','builder','session-history','export-working','export-session'])$(id).hidden=true;
+   if(!s.backup){$('legacy-data').hidden=true;$('data-export').hidden=true;}
+   document.querySelector('.notice').textContent=s.backup?'Herramientas independientes · backup de solo lectura. Engine '+s.backup.engine+' / Schema '+s.backup.schema+' · '+s.backup.logs+' partidas. '+(s.nativeCatalog?'Motor nativo experimental; aprendizaje no activo.':'Sin motor de recomendaciones.'):s.nativeCatalog?'Motor nativo experimental · catálogo local secundario. Aprendizaje no activo.':'Herramientas independientes · sin backup, catálogo ni motor de recomendaciones. Calculadora de aritmética con entradas resueltas.';
+   if(s.nativeCatalog){
+    if(typeof initNativeBuilder!=='function'||typeof initNativeDecisionUI!=='function')throw Error('Falta un módulo de la interfaz nativa. Recargá la página.');
+    await initNativeBuilder({journal:s.nativeJournal,trial:s.nativeTrial,draftStore:s.nativeDraftStore});
+   }
+  }
+  if(s.validationOnly){
+   $('export-working').hidden=true;
+   document.querySelector('.notice').textContent='M-D · SOLO VALIDACIÓN. Catálogo '+s.catalogRevision+'. Legalidad oficial incompleta; efectos sin modelar se advierten. No registra evidencia para Learning.';
+   options($('mode'),[{label:'Auditoría M-D (experimental)',value:'combined-audit'},{label:'Rápido M-D (experimental)',value:'combined-cached'}]);
+   $('season').value='M-9';$('regulation').value='M-D';$('season').readOnly=true;$('regulation').readOnly=true;
+  }
+  options($('team'),teams.map(t=>({label:t.name,value:t.key})));builds();render(s.current);
+  await refreshHistory();$('open-history').disabled=!!current?.canReveal;
+  window.teamLabReady=true;
+  if(s.nativeTrial)window.nativeTrialReady=true;
+  status(s.dataOnly?'Listo. Herramientas independientes disponibles.':s.expired?'La sesión anterior venció.':'Listo. Seleccioná el equipo y los rivales.');
+ }catch(e){
+  window.teamLabReady=false;window.nativeTrialReady=false;
+  $('analyze').disabled=true;$('native-analyze').disabled=true;
+  $('native-decision').hidden=true;
+  status('No se pudo iniciar Team Lab: '+(e.message||String(e)));
+ }
+}
+document.addEventListener('DOMContentLoaded',bootTeamLab,{once:true});

@@ -68,7 +68,7 @@ def main():
                     page.on('response',lambda r:failures.append('http: '+str(r.status)+' '+r.url) if r.status>=400 else None)
                     page.goto(url,wait_until='domcontentloaded',timeout=15000)
                     expect(page.locator('#status')).to_contain_text('Listo.',timeout=30000)
-                    assert page.evaluate('()=>window.nativeTrialReady===true')
+                    assert page.evaluate('()=>window.teamLabReady===true && window.nativeTrialReady===true')
                     expect(page.locator('#product-version')).to_contain_text('0.1.0-rc.1')
                     if phase==1:
                         page.click('#native-clone')

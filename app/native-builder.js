@@ -86,8 +86,7 @@ async function initNativeBuilder({journal=false,trial=false,draftStore=false}={}
   nativeDraw({name:'Nuevo equipo',members:Array.from({length:6},nativeEmpty)});$('native-defender').value='1';
   $('native-builder').hidden=false;
   if(draftStore){$('native-saved-drafts').hidden=false;await refreshSavedDrafts();}
-  if(trial)window.nativeTrialReady=true;
- }catch(e){$('native-builder').hidden=false;$('native-result').textContent='Catálogo rechazado: '+e.message;for(const id of ['native-audit','native-profile','native-export','native-prepare','native-import'])$(id).disabled=true;}
+ }catch(e){$('native-builder').hidden=false;$('native-result').textContent='Catálogo rechazado: '+e.message;for(const id of ['native-audit','native-profile','native-export','native-prepare','native-import'])$(id).disabled=true;throw e;}
 }
 $('native-import').onchange=async()=>{
  try{const file=$('native-import').files[0];if(!file)return;if(file.size>65536)throw Error('Draft demasiado grande');
