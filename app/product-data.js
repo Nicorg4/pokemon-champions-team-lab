@@ -1,7 +1,8 @@
 'use strict';
 // Explicit local user actions only; no history or export request at startup.
-let legacyNext=null,legacyFilters=null;
-function syncLegacyNext(){if($('legacy-next'))$('legacy-next').disabled=legacyNext===null;}
+const legacyPageSize=25;
+let legacyNext=null,legacyFilters=null,legacyOffset=0,legacySerial=0;
+function syncLegacyNext(){if($('legacy-prev'))$('legacy-prev').disabled=legacyOffset===0;if($('legacy-next'))$('legacy-next').disabled=legacyNext===null;}
 function legacyOptions(id,values){
  const old=$(id).value;
  options($(id),[{label:'Todos',value:''},...values.map(v=>({label:v,value:v}))]);
@@ -10,10 +11,12 @@ function legacyOptions(id,values){
 async function legacyLoad(offset){
  const filters={team:$('legacy-team').value,season:$('legacy-season').value,result:$('legacy-result').value,query:$('legacy-query').value};
  if(offset&&JSON.stringify(filters)!==legacyFilters)offset=0;
- const result=await api('data/history',{offset,limit:25,...filters});
+ const serial=++legacySerial;
+ const result=await api('data/history',{offset,limit:legacyPageSize,...filters});
+ if(serial!==legacySerial)return;
  for(const k of ['team','season','result'])legacyOptions('legacy-'+k,result.filters[k]);
- legacyFilters=JSON.stringify(filters);legacyNext=result.nextOffset;
- $('legacy-summary').textContent=result.matched+' de '+result.total+' partidas · '+Object.entries(result.results).map(([k,v])=>k+': '+v).join(' · ');
+ legacyFilters=JSON.stringify(filters);legacyNext=result.nextOffset;legacyOffset=result.offset;
+ $('legacy-summary').textContent=result.matched+' de '+result.total+' partidas · '+(result.rows.length?(result.offset+1)+'–'+(result.offset+result.rows.length):'sin registros')+' · '+Object.entries(result.results).map(([k,v])=>k+': '+v).join(' · ');
  $('legacy-feedback').replaceChildren();
  for(const [key,counts] of Object.entries(result.feedback||{})){
   const box=element('div');box.className='build';box.append(element('strong',key),element('p',Object.entries(counts).map(([k,v])=>k+': '+v).join(' · ')));$('legacy-feedback').append(box);
@@ -37,6 +40,7 @@ function downloadLocalJson(value,name){
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 $('legacy-search').onclick=()=>action(async()=>{await legacyLoad(0);$('data-status').textContent='Historial consultado.';}).finally(syncLegacyNext);
+$('legacy-prev').onclick=()=>{if(legacyOffset>0)action(async()=>legacyLoad(Math.max(0,legacyOffset-legacyPageSize))).finally(syncLegacyNext);};
 $('legacy-next').onclick=()=>{if(legacyNext!==null)action(async()=>legacyLoad(legacyNext)).finally(syncLegacyNext);};
 $('export-original').onclick=()=>action(async()=>{downloadLocalJson(await api('data/backup',{kind:'source'}),'team-lab-backup-original.json');$('data-status').textContent='Copia JSON original solicitada al navegador.';});
 $('export-working').onclick=()=>action(async()=>{downloadLocalJson(await api('data/backup',{kind:'working'}),'team-lab-backup-revisiones.json');$('data-status').textContent='Copia JSON con revisiones solicitada al navegador.';});

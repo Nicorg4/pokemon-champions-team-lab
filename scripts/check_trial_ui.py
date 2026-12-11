@@ -21,7 +21,8 @@ def main():
         p=Path(temp);catalog=p/'catalog.json';config=p/'trial.json';journal=p/'native.sqlite3';backup=p/'source.json'
         raw=json.dumps(fixture['catalog']).encode();catalog.write_bytes(raw)
         legacy={'name':'Synthetic backup','members':[{'name':m['name'],'item':m['item'],'ability':m['ability'],'nature':m['nature'],'stats':'2 HP / 32 Atk / 32 Spe','moves':[{'name':x} for x in m['moves']]} for m in fixture['draft']['members']]}
-        original=json.dumps({'state':{'engineVersion':51,'dataSchemaVersion':36,'logs':[]},'teams':{'synthetic':legacy}}).encode();backup.write_bytes(original)
+        logs=[{'id':f'old-{i:02}', 'team':'synthetic','season':'Historical','result':'Victoria' if i==0 else 'Derrota','date':f'2026-01-{i+1:02}'} for i in range(26)]
+        original=json.dumps({'state':{'engineVersion':51,'dataSchemaVersion':36,'logs':logs},'teams':{'synthetic':legacy}}).encode();backup.write_bytes(original)
         prefix=[sys.executable,'scripts/trial.py','--config',str(config)]
         subprocess.run([*prefix,'init','--catalog',str(catalog.relative_to(ROOT)),'--sha256',hashlib.sha256(raw).hexdigest(),'--backup',str(backup.relative_to(ROOT)),'--journal',str(journal.relative_to(ROOT)),'--port','0'],cwd=ROOT,check=True,timeout=10)
         report=json.loads(subprocess.check_output([*prefix,'check'],cwd=ROOT,timeout=10))
@@ -66,6 +67,26 @@ def main():
                             expect(page.locator('#native-members > details')).to_have_count(6)
                             assert page.evaluate("()=>Array.from(document.querySelectorAll('[id]')).every(n=>document.querySelectorAll('#'+CSS.escape(n.id)).length===1)")
                             shot(page,'01-your-team')
+                            # Legacy pages must not unlock an unavailable recommendation.
+                            page.click('#trial-nav-log');page.click('#trial-log-legacy')
+                            expect(page.locator('#legacy-summary')).to_contain_text('1–25')
+                            expect(page.locator('#legacy-prev')).to_be_disabled()
+                            expect(page.locator('#legacy-next')).to_be_enabled()
+                            page.click('#legacy-next')
+                            expect(page.locator('#legacy-summary')).to_contain_text('26–26')
+                            expect(page.locator('#legacy-rows tr')).to_have_count(1)
+                            expect(page.locator('#legacy-next')).to_be_disabled()
+                            page.click('#legacy-prev')
+                            expect(page.locator('#legacy-summary')).to_contain_text('1–25')
+                            page.select_option('#legacy-result','Victoria');page.click('#legacy-search')
+                            expect(page.locator('#legacy-summary')).to_contain_text('1 de 26')
+                            expect(page.locator('#legacy-next')).to_be_disabled()
+                            page.locator('#legacy-rows button').click()
+                            expect(page.locator('#legacy-record')).to_contain_text('old-00')
+                            expect(page.locator('#trial-step-2')).to_be_disabled()
+                            page.click('#trial-nav-battle')
+                            expect(page.locator('#trial-step-2')).to_be_disabled()
+                            expect(page.locator('#trial-stage-0')).to_be_visible()
                             expect(page.locator('#trial-stage-1')).to_be_hidden()
                             expect(page.locator('#damage-tool')).to_be_hidden()
                             page.click('#trial-edit-0')
@@ -220,5 +241,5 @@ def main():
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'navigationPreservesPreview':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

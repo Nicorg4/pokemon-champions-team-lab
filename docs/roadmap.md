@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M26 / Trial 0.1.0-rc.1, 2026-12-10)
+## Current checkpoint (M28.6 / Trial 0.1.0-rc.1, 2026-12-11)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -32,6 +32,7 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M24 | Explicit trial launcher, persistent private draft revisions, session review and deferred feedback after restart, quick opponent preview, complete bounded evidence export |
 | M25 | Direct pressure parity, deterministic 2/4-worker M23 Analyze with exact snapshots, one-time pinned catalog adoption, source-resolved private review preparation, backup provenance audit and trial feedback notes |
 | M26 | First verified source-only Competitive Trial 0.1.0-rc.1 package, clean fresh catalog build, actual source browser and replay gate, exact local legacy build conversion check and private audit CLI |
+| M27–M28.6 | Trial navigation and three-step flow, compact roster, transactional editor, searchable rival selection, direct reveal cards, separate native and legacy history/statistics, bidirectional legacy paging and button-state regression coverage; exact original parity still blocked |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
