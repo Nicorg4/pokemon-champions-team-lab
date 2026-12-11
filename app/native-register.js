@@ -114,7 +114,7 @@ function registerActorCard(s,t,side,index,root){
  if(a.actionType==='move'){registerText(card,'Movimiento ejecutado',a.move,v=>change('move',v),{list:moves});registerText(card,'Objetivo observado',a.target,v=>change('target',v));}
  if(a.actionType==='switch')registerSelect(card,'Entró',registerChoices(s,side,own&&s.draft.actualBring.filter(Boolean).length===4?s.draft.actualBring:[1,2,3,4,5,6]),a.switchTo,v=>change('switchTo',v?Number(v):null));
  if(a.actionType==='none')registerSelect(card,'Motivo',[{value:'unknown',label:'Desconocido'},...['ko','flinch','sleep','paralysis','freeze','other'].map(v=>({value:v,label:v}))],a.noActionReason,v=>change('noActionReason',v));
- const extra=element('details');extra.append(element('summary','Detalles observados · intento, HP, estado, Mega, item'));
+ const extra=element('details');extra.dataset.registerDisclosure='actor-'+t.turn+'-'+side+'-'+index;extra.append(element('summary','Detalles observados · intento, HP, estado, Mega, item'));
  registerText(extra,'Movimiento intentado (no implica ejecutado)',a.attemptedMove,v=>change('attemptedMove',v),{list:moves});
  registerText(extra,'HP observado',a.hp,v=>change('hp',v));registerText(extra,'Estado',a.status,v=>change('status',v));
  registerSelect(extra,'Orden observado',[{value:'',label:'Desconocido'},...Array.from({length:12},(_,i)=>String(i+1))],a.order,v=>change('order',v?Number(v):null));
@@ -135,10 +135,10 @@ function registerTurn(s,root){
    registerChange(s,true);
   }));
  }
- const grid=registerNode('div','register-actors');
+ const grid=registerNode('div','register-actors register-timeline-actors');
  for(const side of ['our','opp'])for(let i=0;i<2;i++)registerActorCard(s,t,side,i,grid);
  root.append(grid);
- const field=element('details');field.append(element('summary','Campo observado al cierre del turno · opcional'));
+ const field=element('details');field.dataset.registerDisclosure='field-'+t.turn;field.append(element('summary','Campo observado al cierre del turno · opcional'));
  const controls=registerNode('div','fields');field.append(controls);
  for(const k of ['weather','terrain'])registerText(controls,k,t.field[k],v=>{t.field[k]=v;registerChange(s);});
  for(const k of registerFieldFlags)registerBool(controls,k,t.field[k],v=>{t.field[k]=v;registerChange(s);});
@@ -147,7 +147,7 @@ function registerTurn(s,root){
 }
 function registerRivalObservations(root,s){
  const d=s.draft,live=s.record.events.reveal.body,details=element('details');
- details.className='register-rival-observations';details.append(element('summary','Rivales observados · reservas, moves, ability e item (sin timeline obligatorio)'));
+ details.className='register-rival-observations';details.dataset.registerDisclosure='rivals';details.append(element('summary','Rivales observados · reservas, moves, ability e item (sin timeline obligatorio)'));
  details.append(element('p','Lead revelado guardado: '+live.reveal.map(i=>registerNames(s,'opp')[i-1]).join(' + ')+'. Las reservas y movimientos se agregan solo si los observaste.'));
  const back=registerNode('div','fields');details.append(back);
  for(let i=0;i<2;i++)registerSelect(back,'Reserva rival observada '+(i+1),registerChoices(s,'opp',[1,2,3,4,5,6].filter(x=>!live.reveal.includes(x))),d.rivalBack[i],v=>{
@@ -171,14 +171,14 @@ function registerRivalObservations(root,s){
  details.append(grid);root.append(details);
 }
 function registerRender(root,s){
- const d=s.draft;root.replaceChildren();root.className='native-register';
+ const d=s.draft,open=new Set([...root.querySelectorAll('details[open][data-register-disclosure]')].map(n=>n.dataset.registerDisclosure));root.replaceChildren();root.className='native-register';
  root.append(element('h3','Register · '+s.record.events.preview.body.input.draft.name),element('p','Quick T1 / Battle Timeline · registrá solo lo observado. El rival es opcional; los campos vacíos son desconocidos. Nunca se copian movimientos desde la recomendación.'));
  const status=registerNode('p','register-status');status.setAttribute('role','status');root.append(status);
  registerSelection(s,root);
  if(!d.turns.length)root.append(registerButton('Iniciar Quick T1',()=>registerNewTurn(s),'trial-primary'));
  else registerTurn(s,root);
  registerRivalObservations(root,s);
- const details=element('details');details.append(element('summary','Datos de partida · fecha, rank, MVP, arquetipo y comentarios'));
+ const details=element('details');details.dataset.registerDisclosure='metadata';details.append(element('summary','Datos de partida · fecha, rank, MVP, arquetipo y comentarios'));
  const metadata=registerNode('div','fields');details.append(metadata);
  registerText(metadata,'Fecha',d.date,v=>{d.date=v;registerChange(s);},{type:'date'});
  registerText(metadata,'Rank',d.rank,v=>{d.rank=v;registerChange(s);});
@@ -198,6 +198,7 @@ function registerRender(root,s){
  const actions=registerNode('div','register-actions');root.append(actions);
  actions.append(registerButton(s.finalized?'Guardar corrección':'Guardar borrador / Turno 1',()=>registerSave(s),'trial-primary'),registerButton('Recargar guardado',()=>registerReload(s)));
  if(!s.finalized&&trialShell?.view==='battle')actions.append(registerButton('Log match →',async()=>{if(await registerSave(s)){showTrialView('log');const select=$('native-history');if(!Array.from(select.options).some(o=>o.value===s.id))select.append(new Option(s.record.events.preview.body.input.draft.name,s.id));select.value=s.id;$('native-review-session').click();}}));
+ for(const n of root.querySelectorAll('[data-register-disclosure]'))n.open=open.has(n.dataset.registerDisclosure);
  registerStatus(s);
  if(s.busy)for(const n of root.querySelectorAll('button,input,select,textarea'))n.disabled=true;
 }
