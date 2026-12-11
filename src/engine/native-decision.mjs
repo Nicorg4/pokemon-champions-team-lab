@@ -153,11 +153,11 @@ export function compareResolvedOpenings(boards,{ownPlans=24,rivalPlans=24,baseli
   metrics:{...metrics,damage:oracle.metrics()}};
 }
 
-function compactBoard(b){
+export function compactBoard(b){
  return {field:b.field,actors:b.actors.map(a=>({id:a.id,side:a.side,slot:a.rosterSlot,name:a.name,hp:a.hp,maxHP:a.stats.HP,
   stages:a.stages,status:a.status,choiceLock:a.choiceLock,swallowedBy:a.swallowedBy,mega:a.revealedMega})),...(b.reserves?{reserves:b.reserves.map(a=>({id:a.id,name:a.name,side:a.side,hp:a.hp,maxHP:a.stats.HP,status:a.status,consumed:a.consumed}))}:{})};
 }
-function planLabel(plan,board){
+export function planLabel(plan,board){
  return plan.map(a=>({actor:a.actor,name:find(board,a.actor)?.name??a.actor,move:a.move,
   moveName:find(board,a.actor)?.moves.find(m=>m.id===a.move)?.name??(a.kind==='unavailable'?'Sin acción disponible':a.kind==='switch'?'Cambio':a.move),
   target:a.target??null,targetName:a.target?find(board,a.target)?.name??a.target:null,kind:a.kind,...(a.replacement?{replacement:a.replacement,replacementName:board.reserves?.find(x=>x.id===a.replacement)?.name??a.replacement}:{})}));

@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
 import {createNativeDecision,NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION} from '../src/engine/native-decision.mjs';
+import {createIntegratedDecision,INTEGRATED_DECISION_REVISION} from '../src/engine/native-integrated.mjs';
 
 const clone=x=>JSON.parse(JSON.stringify(x));
 function semantics(snapshot){
@@ -24,10 +25,10 @@ export function replayNative(catalogBytes,record){
  const {input,preview,live}=unpack(record);
  const sha=createHash('sha256').update(catalogBytes).digest('hex');
  if(input?.catalogSha256!==sha)throw Error('Catalog fingerprint mismatch');
- if(![NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION].includes(preview?.revision)||live&&live.revision!==preview.revision)throw Error('Native revision mismatch');
+ if(![NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION,INTEGRATED_DECISION_REVISION].includes(preview?.revision)||live&&live.revision!==preview.revision)throw Error('Native revision mismatch');
  const knowledge=createNativeCatalog(JSON.parse(catalogBytes));
- const unified=preview.revision===UNIFIED_DECISION_REVISION;
- const d=createNativeDecision(knowledge,input.draft,input.rivals,{rivalDraft:input.rivalDraft??null,settings:unified?preview.scope.settings.baseline:preview.scope.settings});
+ const integrated=preview.revision===INTEGRATED_DECISION_REVISION,unified=preview.revision===UNIFIED_DECISION_REVISION;
+ const d=(integrated?createIntegratedDecision:createNativeDecision)(knowledge,input.draft,input.rivals,{rivalDraft:input.rivalDraft??null,settings:integrated||unified?preview.scope.settings.baseline:preview.scope.settings,keyMode:integrated?'compact':'object',pressureMode:integrated?'direct':'actions'});
  const actual=unified?d.analyzeUnified():d.analyze(),previewMatch=isDeepStrictEqual(semantics(actual),semantics(preview));
  let liveMatch=null;
  if(live){

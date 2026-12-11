@@ -1,7 +1,7 @@
 // M31: I5b opponent capability coverage, separate from historical priors.
 // Stress variants are possible moves, never observed or statistically likely
 // sets. Existing M16/M23 hypothesis generator and snapshots stay unchanged.
-import {compareResolvedOpenings,resolvedContinuation} from './native-decision.mjs';
+import {compareResolvedOpenings,resolvedContinuation,planLabel,compactBoard} from './native-decision.mjs';
 import {moveCapability,abilityCoverage,itemCoverage,IMMUNE_ABILITIES,PRIORITY_BLOCKERS,WEATHER_ABILITIES,TERRAIN_ABILITIES} from './native-capabilities.mjs';
 import {eff} from '../domain/types.mjs';
 import {opponentScenarios,revealScenarios,expandReserveScenarios,combinations} from './native-opponent.mjs';
@@ -321,7 +321,7 @@ function legalPlan(b,p){
  if(!b||!Array.isArray(p)||p.length!==2||new Set(p.map(a=>a.actor)).size!==2||p[0].replacement&&p[0].replacement===p[1].replacement)return false;
  return p.every(a=>{const actor=b.actors.find(x=>x.id===a.actor&&x.side==='ours');return !!actor&&actionCandidates(b,actor).some(x=>actionKey(x)===actionKey(a));});
 }
-function evaluateBoards(boards,plans,oracle,responseCap){
+function evaluateBoards(boards,plans,oracle,responseCap,{details=false}={}){
   const rows=plans.map((_,i)=>({index:i,worst:null,mean:null,branches:0,unsupported:0,unsupportedExamples:[],witness:null,sum:0,modes:{}}));
   let covered=0;const excluded=[];const responseCoverage={sampled:0,available:0,actionsCovered:0,actionsAvailable:0};
   for(const {id,board:b} of boards){
@@ -332,9 +332,9 @@ function evaluateBoards(boards,plans,oracle,responseCap){
     const row=rows[i];
     if(!legalPlan(b,p)){row.unsupported++;if(row.unsupportedExamples.length<8)row.unsupportedExamples.push(id);continue;}
     for(const r of q){
-     const x=simulateTurn(b,[...p,...r],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(x,oracle,{dedupeThreats:true}).score;
+     const x=simulateTurn(b,[...p,...r],oracle,{rollMode:'stress',tie:'rival-first'}),value=boardValue(x,oracle,{dedupeThreats:true}),v=value.score;
      row.branches++;row.sum+=v;accumulateModes(row.modes,resolvedModeOutcomes(b,[...p,...r],x));
-     if(row.worst===null||v<row.worst){row.worst=v;row.witness={scenario:id,opponent:r,trace:x.trace};}
+     if(row.worst===null||v<row.worst){row.worst=v;row.witness={scenario:id,opponent:r,trace:x.trace};if(details)row.worstCase={scenario:id,value,board:compactBoard(x),opponent:planLabel(r,b),trace:x.trace};}
     }
    }
   }
@@ -389,12 +389,19 @@ export function searchCommonOpenings(boards,{ownCap=8,responseCap=6,seedPlan=nul
  }
  const pool=[...selected.values()];scope.jointEvaluated=pool.length;
  // Score the exact same response sample used by the fixed-plan audit.
- const result=evaluateBoards(boards,pool.map(x=>x.plan),oracle,responseCap);
- const ranked=result.plans.filter(x=>x.unsupported===0&&x.branches>0).map(x=>({...x,key:pool[x.index].key,plan:pool[x.index].plan})).sort((a,b)=>b.worst-a.worst||b.mean-a.mean||a.key.localeCompare(b.key,'en'));
+ const result=evaluateBoards(boards,pool.map(x=>x.plan),oracle,responseCap,{details:true});
+ const ranked=result.plans.filter(x=>x.unsupported===0&&x.branches>0).map(x=>({...x,key:pool[x.index].key,plan:pool[x.index].plan,actions:planLabel(pool[x.index].plan,contexts[0].board)})).sort((a,b)=>b.worst-a.worst||b.mean-a.mean||a.key.localeCompare(b.key,'en'));
  const candidate=ranked[0]??null;
  return {status:candidate&&result.covered===boards.length?'conditional-comparison':'incomplete-plan-coverage',scope,candidate,alternative:ranked[1]??null,metrics:{branches:result.plans.reduce((n,x)=>n+x.branches,0)}};
 }
 
+// Existing UI/Register/journal contract; labels taken from a resolved board.
+export function commonPlanView(p){
+ if(!p)return null;
+ const {key,plan,actions,worst,mean,branches,worstCase}=p;
+ if(!Array.isArray(plan)||!Array.isArray(actions)||!worstCase)throw Error('Expected resolved common plan');
+ return {key,plan,actions,worst,mean,branches,worstCase};
+}
 export function auditThreatPlans(knowledge,draft,names,reveal,selection,plans,{rivalDraft=null,maxBoards=96,responseCap=16,variantMode='control',prior=null,priorContext=null}={}){
  const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards,variantMode,prior,priorContext});
  validatePlans(plans,selection.lead,responseCap);
@@ -468,7 +475,7 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
  const deltas=Object.fromEntries(Object.entries(groups).map(([k,g])=>[k,g.plans.every(p=>p.worst!==null)?{worst:g.plans[1].worst-g.plans[0].worst,mean:g.plans[1].mean-g.plans[0].mean}:null]));
  const verdict=!comparable?'incomplete-comparison':samePlan?'same-plan':Object.values(deltas).some(d=>d.worst<0||d.mean<0)?'observed-model-regression':deltas.held.worst>0?'conditional-nonregression-held-worst-improved':'no-demonstrated-held-worst-improvement';
  return {...common,status:comparable?'conditional-comparison':'incomplete-comparison',partition,candidate,groups,searchScope:search.scope,searchBranches:search.metrics.branches,
-  samePlan,deltas,verdict,proposal:{...proposal,heldDelta:comparablePlans(groups.held)?proposal.selected==='original'?{worst:0,mean:0}:deltas.held:null},continuation:pairedContinuation(boards(held),plans,groups.held,oracle),
+  samePlan,deltas,verdict,candidateView:variantMode==='mixed'?commonPlanView(search.candidate):null,proposal:{...proposal,heldDelta:comparablePlans(groups.held)?proposal.selected==='original'?{worst:0,mean:0}:deltas.held:null},continuation:pairedContinuation(boards(held),plans,groups.held,oracle),
   limits:[...h.limits,'Held-out complete move-substitution families, not independent real matches. Fixed original and candidate compared on same response sample. No automatic promotion.']};
 }
 
@@ -522,7 +529,7 @@ export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=
    const train=[...u.baseline,...u.fit],s=searchCommonOpenings(make(c,train),{ownCap:8,responseCap});
    searchBranches+=s.metrics.branches;
    const plan=s.candidate?.plan??null,fit=plan?sample(c,train,plan):null;
-   reads.push({pair:u.pair,plan,fit,searchStatus:s.status,searchScope:s.scope,complete:!!fit?.complete&&s.scope.covered===train.length});
+   reads.push({pair:u.pair,plan,best:commonPlanView(s.candidate),alternative:commonPlanView(s.alternative),fit,searchStatus:s.status,searchScope:s.scope,complete:!!fit?.complete&&s.scope.covered===train.length});
    onProgress({completed:++completed,total:candidates.length*universes.length,branches:searchBranches});
   }
   const complete=reads.every(r=>r.complete);

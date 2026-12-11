@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
 import {createNativeDecision,UNIFIED_DECISION_REVISION} from '../src/engine/native-decision.mjs';
+import {createIntegratedDecision,INTEGRATED_DECISION_REVISION} from '../src/engine/native-integrated.mjs';
 import {replayNative} from '../scripts/replay_native.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 
@@ -79,4 +80,24 @@ test('failed task batch does not produce an analysis or permit unified reveal',a
  const {catalog,draft}=tacticalFixture(),k=createNativeCatalog(catalog),rivals=draft.members.map(m=>m.name),d=createNativeDecision(k,draft,rivals,{rivalDraft:draft});
  await assert.rejects(d.analyzeUnifiedParallel(async()=>[]),/Incomplete/);
  assert.throws(()=>d.adaptUnified([1,2]),/Analyze unified/);
+});
+
+test('M31 integrated snapshot preserves original control, locks selection and replays separately',()=>{
+ const {catalog,draft}=tacticalFixture(),bytes=Buffer.from(JSON.stringify(catalog)),k=createNativeCatalog(catalog),rivals=draft.members.map(m=>m.name);
+ const options={rivalDraft:draft,settings:{ownPlans:2,rivalPlans:2,groupPlans:2},keyMode:'compact',pressureMode:'direct'};
+ const d=createIntegratedDecision(k,draft,rivals,options),control=createNativeDecision(k,draft,rivals,options),before=JSON.stringify(control.analyzeUnified());
+ assert.throws(()=>d.adapt([1,2]),/Analyze M31/);
+ const preview=d.analyze(),saved=JSON.stringify(preview);
+ assert.equal(preview.revision,INTEGRATED_DECISION_REVISION);assert.equal(preview.ranking.length,15);
+ assert.equal(preview.top.rank,1);assert.equal(preview.candidatePolicy.learningActive,false);
+ assert.equal(preview.candidatePolicy.selectionUsedHoldout,false);assert.equal(preview.top.reads.length,15);
+ assert.ok(preview.top.reads.every(r=>r.best.actions.length===2&&r.best.worstCase.board));
+ const live=d.adapt([1,2]);assert.equal(live.revision,preview.revision);assert.deepEqual(live.bring,preview.top.bring);
+ assert.equal(live.candidatePolicy.livePlanSource,'M23-same-selection');assert.equal(live.candidatePolicy.selectionOverride,false);
+ const override={bring:preview.ranking[1].bring,lead:preview.ranking[1].lead,mega:preview.ranking[1].mega};
+ const changed=d.adapt([2,3],override);assert.deepEqual(changed.bring,override.bring);assert.equal(changed.candidatePolicy.selectionOverride,true);
+ assert.equal(JSON.stringify(control.analyzeUnified()),before);assert.equal(JSON.stringify(d.analyze()),saved);
+ const record={format:'team-lab-native-analysis-v1',input:{catalogSha256:createHash('sha256').update(bytes).digest('hex'),draft,rivals,rivalDraft:draft,engineRevision:preview.revision},preview,live};
+ assert.equal(replayNative(bytes,record).status,'PASS');
+ record.live.candidatePolicy.reason='tampered';assert.equal(replayNative(bytes,record).status,'FAIL');
 });
