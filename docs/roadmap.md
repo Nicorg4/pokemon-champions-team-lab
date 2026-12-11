@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M28.6 / Trial 0.1.0-rc.1, 2026-12-11)
+## Current checkpoint (M29.1 / Trial 0.1.0-rc.1, 2026-12-11)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve

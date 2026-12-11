@@ -55,17 +55,21 @@ function refreshTrialCards(){
   for(const t of info?.species.types??[]){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();head.append(badge);}
   if(m.megaForm)head.append(shellNode('span',null,'Mega candidate','trial-mega'));
   head.append(shellButton('trial-edit-'+i,'Edit',()=>openTrialEditor(i)));
-  card.append(head);
+  const layout=shellNode('div',null,null,'trial-mon-layout'),rail=shellNode('div',null,null,'trial-mon-identity'),copy=shellNode('div',null,null,'trial-mon-copy');
+  rail.setAttribute('aria-hidden','true');
+  if(info?.species.types[0])rail.dataset.type=info.species.types[0].toLowerCase();
+  rail.append(element('small','SLOT '+String(i+1).padStart(2,'0')),element('strong',info?.species.num>0?'#'+String(info.species.num).padStart(3,'0'):'—'),element('span',info?.species.types.join(' / ')||'Sin especie'));
+  layout.append(rail,copy);card.append(layout);copy.append(head);
   const fields=shellNode('div',null,null,'trial-mon-meta');
   const value=(label,value)=>{const p=shellNode('div',null,null,'trial-field');p.append(element('small',label),element('strong',value||'—'));return p;};
   fields.append(value(m.megaForm?'Mega Stone':'Item',m.item),value('Ability',[m.ability,m.megaAbility].filter(Boolean).join(' → ')),value('Nature',m.nature),value('Stat Points',Object.entries(m.points).filter(([k,v])=>v).map(([k,v])=>v+' '+k).join(' / ')));
-  card.append(fields);
+  copy.append(fields);
   const moves=shellNode('div',null,null,'trial-moves');
   for(const move of m.moves){
    const n=shellNode('span',null,move||'—','trial-move'),data=info?.moves.find(x=>x.name===move);
    if(data)n.dataset.type=data.type.toLowerCase();moves.append(n);
   }
-  card.append(moves);root.append(card);
+  copy.append(moves);root.append(card);
  }
  const valid=draft.members.filter(m=>m.name&&m.ability&&m.nature&&m.moves.every(Boolean)).length;
  $('trial-build-check').textContent=valid+'/6 builds con datos básicos · no certifica legalidad';
@@ -98,6 +102,12 @@ function initTrialShell(state){
  battle.append(stepNav,...steps);
  const own=$('native-builder'),rival=$('native-decision');
  const recommendation=shellNode('section','trial-recommendation');recommendation.append(element('h2','3. Recommendation'),shellNode('div','trial-bring-cards',null,'trial-bring-cards'),$('native-analysis-result'));
+ const bringHeading=shellNode('h3','trial-bring-heading','Bring 4 · recomendación original','trial-bring-heading');
+ $('trial-bring-cards').before(bringHeading);
+ const previewReads=$('native-preview-reads').closest('details');
+ previewReads.open=true;
+ previewReads.classList.add('trial-preview-plan');
+ previewReads.querySelector('summary').textContent='T1 · condicionado a una hipótesis rival (no revelada)';
  const resultStatus=$('native-analysis-status');
  // Keep the original progress node visible in the opponent stage until
  // analysis completes; copy only its text into recommendation.
@@ -110,6 +120,9 @@ function initTrialShell(state){
   const node=$(id),details=shellNode('details','trial-detail-'+id);
   details.append(element('summary',label));node.replaceWith(details);details.append(node);
  }
+ // Show the existing conditional plan before technical ranking, without
+ // changing its picker, hypotheses, score or journal requirements.
+ $('native-analysis-result').prepend(previewReads);
  const liveInputs=$('native-live-inputs');
  const revealPanel=shellNode('div','trial-reveal-panel',null,'trial-reveal-panel');
  revealPanel.hidden=true;revealPanel.append(element('h3','Select the revealed rival lead'),shellNode('p','trial-reveal-count',null,'muted'),shellNode('div','trial-reveal-cards',null,'trial-reveal-cards'));
@@ -151,8 +164,9 @@ function initTrialShell(state){
  if(!matchup)throw Error('Falta la preparación de escenarios');
  technical.append(element('summary','Build check · cobertura y herramientas'),intro,$('native-audit'),$('native-profile'),$('native-profile-result'),matchup);
  own.insertBefore(technical,$('native-result'));
+ const teamFooter=shellNode('div','trial-team-footer',null,'trial-stage-footer');
  const next=shellButton('trial-continue','Continue to opponent →',()=>{try{const r=nativeKnowledge.auditTeam(nativeDraft());if(r.projectionCheck!=='pass'){ $('trial-build-check').textContent='Revisá el equipo: '+[...r.errors,...r.unknown].slice(0,3).join(' · ');return;}showTrialStep(1);}catch(e){$('trial-build-check').textContent=e.message;}},'trial-primary');
- own.append(next);
+ teamFooter.append(element('small','Auditá las seis builds antes de continuar.'),next);own.append(teamFooter);
  const rivalFields=$('native-rivals');rivalFields.classList.add('trial-rival-grid');
  rivalFields.addEventListener('change',refreshTrialRivalCards);
  for(let i=0;i<6;i++)installTrialSearch($('native-rival-'+i),i);
@@ -304,13 +318,22 @@ function refreshTrialLibrary(){
   },'secondary trial-team-card');
   b.dataset.source=kind;b.dataset.key=id;
   b.setAttribute('aria-pressed',String(source?.kind===kind&&source.id===id));
-  b.append(element('strong',name),element('small',caption));root.append(b);
+  const title=shellNode('div',null,null,'trial-team-card-head');
+  title.append(element('strong',name));
+  if(source?.kind===kind&&source.id===id)title.append(shellNode('span',null,'Selected','trial-selected-label'));
+  b.append(title);
+  if(Array.isArray(caption)){
+   const metrics=shellNode('div',null,null,'trial-team-metrics');
+   for(const [label,value] of caption){const cell=element('span');cell.append(element('strong',String(value)),element('small',label));metrics.append(cell);}
+   b.append(metrics);
+  }else b.append(element('small',caption));
+  root.append(b);
  };
  const legacy=new Map(trialShell.teamOverview.map(t=>[t.key,t]));
  for(const o of $('native-legacy-team').options){
   if(!o.value)continue;
   const r=legacy.get(o.value);
-  const caption=r?((r.winRate===null?'—':Math.round(r.winRate*100)+'% WR')+' · '+r.matches+' matches · últimas guardadas '+r.recentStorageOrder.filter(x=>x==='Victoria').length+'-'+r.recentStorageOrder.filter(x=>x==='Derrota').length):'Backup · estadísticas pendientes';
+  const caption=r?[['Win rate',r.winRate===null?'—':Math.round(r.winRate*100)+'%'],['Matches',r.matches],['Últ. guardadas',r.recentStorageOrder.filter(x=>x==='Victoria').length+'–'+r.recentStorageOrder.filter(x=>x==='Derrota').length]]:'Backup · estadísticas pendientes';
   card('legacy',o.value,o.textContent,caption);
  }
  for(const o of $('native-saved-choice').options)if(o.value)card('saved',o.value,o.textContent,'Revisión local · historial no atribuido a esta build');
@@ -335,9 +358,14 @@ function refreshTrialRivalCards(){
 function renderTrialRecommendation(p){
  const root=$('trial-bring-cards');if(!root)return;root.replaceChildren();
  if(!p.top)return;
- for(const slot of p.top.bring){
+ // Always label the original recommended lineup, not an edited live selection.
+ for(const slot of [...p.top.lead,...p.top.bring.filter(s=>!p.top.lead.includes(s))]){
   const m=p.roster.find(x=>x.slot===slot),card=shellNode('article',null,null,'trial-mon');
-  card.append(element('small',p.top.lead.includes(slot)?'LEAD':'RESERVE'),element('h3',m?.name??String(slot)));
+  card.dataset.position=p.top.lead.includes(slot)?'lead':'back';
+  card.append(element('small',card.dataset.position==='lead'?'LEAD':'BACK'),element('h3',m?.name??String(slot)));
+  const types=shellNode('div',null,null,'trial-rival-type');
+  for(const t of nativeKnowledge.getOptions(m?.name||'')?.species.types??[]){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();types.append(badge);}
+  card.append(types);
   if(p.top.mega===slot)card.append(shellNode('span',null,'Mega inicial','trial-mega'));
   root.append(card);
  }

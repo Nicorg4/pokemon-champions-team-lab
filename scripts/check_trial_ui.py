@@ -66,6 +66,16 @@ def main():
                             assert page.evaluate("()=>document.querySelector('main').lastElementChild.tagName==='FOOTER'")
                             expect(page.locator('#native-members > details')).to_have_count(6)
                             assert page.evaluate("()=>Array.from(document.querySelectorAll('[id]')).every(n=>document.querySelectorAll('#'+CSS.escape(n.id)).length===1)")
+                            expect(page.locator('#trial-roster .trial-mon-identity')).to_have_count(6)
+                            expect(page.locator('#trial-roster .trial-move')).to_have_count(24)
+                            expect(page.locator('#trial-team-library [data-source=legacy]')).to_have_attribute('aria-pressed','true')
+                            for width,height,cols in [(1440,900,3),(1366,768,3),(390,844,1)]:
+                                page.set_viewport_size({'width':width,'height':height})
+                                assert page.locator('#trial-roster').evaluate("(n)=>getComputedStyle(n).gridTemplateColumns.split(' ').length")==cols
+                                assert page.evaluate("()=>document.documentElement.scrollWidth<=window.innerWidth+1")
+                                assert page.locator('#trial-roster .trial-move').evaluate_all("(nodes)=>nodes.every(n=>n.getBoundingClientRect().height>0 && n.scrollWidth<=n.clientWidth+1)")
+                                shot(page,f'01-your-team-{width}')
+                            page.set_viewport_size({'width':1440,'height':900})
                             shot(page,'01-your-team')
                             # Legacy pages must not unlock an unavailable recommendation.
                             page.click('#trial-nav-log');page.click('#trial-log-legacy')
@@ -133,6 +143,12 @@ def main():
                             expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
                             expect(page.locator('#trial-stage-2')).to_be_visible()
                             expect(page.locator('#trial-bring-cards > article')).to_have_count(4)
+                            expect(page.locator('#trial-bring-cards [data-position=lead]')).to_have_count(2)
+                            expect(page.locator('#trial-bring-cards [data-position=back]')).to_have_count(2)
+                            assert page.locator('#trial-bring-cards > article').evaluate_all("(nodes)=>nodes.map(n=>n.dataset.position)")==['lead','lead','back','back']
+                            expect(page.locator('.trial-preview-plan')).to_have_attribute('open','')
+                            expect(page.locator('#native-preview-reads .native-plan-card')).to_have_count(2)
+                            expect(page.locator('#native-read-picker')).to_be_visible()
                             shot(page,'07-recommendation')
                             expect(page.locator('#trial-stage-0')).to_be_hidden()
                             expect(page.locator('#trial-stage-1')).to_be_hidden()
@@ -241,5 +257,5 @@ def main():
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()
