@@ -67,10 +67,16 @@ def main():
     def shot(page,name):
         if capture:page.screenshot(path=str(capture/(name+'.png')),full_page=True)
     def layout(page,name,selectors):
-        for width,height in ((1366,768),(390,844)):
+        for width,height in ((1600,900),(1366,768),(390,844)):
             page.set_viewport_size({'width':width,'height':height})
             assert page.evaluate('()=>document.documentElement.scrollWidth<=innerWidth+1'),page.evaluate("()=>Array.from(document.querySelectorAll('body *')).filter(x=>x.getClientRects().length&&x.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(x=>[x.tagName,x.id,x.className,x.getBoundingClientRect().right])")
             for selector in selectors:expect(page.locator(selector)).to_be_visible()
+            page.evaluate('()=>window.scrollTo(0,0)')
+            if width>=1101:
+                for selector in ({'01-real-catalog-team':['#trial-roster','#trial-continue'],'03-real-catalog-preview':['#native-rivals','#native-analyze']}.get(name,[])):
+                    bounds=page.locator(selector).bounding_box()
+                    assert bounds and bounds['y']>=0 and bounds['y']+bounds['height']<=height+1,(name,width,selector,bounds)
+                if capture:page.screenshot(path=str(capture/(name+'-viewport-'+str(width)+'.png')))
             shot(page,name+'-'+str(width))
         page.set_viewport_size({'width':1600,'height':900})
     def start():

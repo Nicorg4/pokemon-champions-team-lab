@@ -171,6 +171,7 @@ function initTrialShell(state){
  sources.append(element('summary','Import / saved revisions'));
  const saved=$('native-saved-drafts'),save=$('native-save-draft'),savedStatus=$('native-saved-status');
  if(!saved.hidden)picker.append(save,savedStatus);
+ picker.append($('native-export'));
  sources.append($('native-clone-panel'),$('native-import').closest('label'),saved);
  own.insertBefore(sources,$('native-members'));
  own.insertBefore(heading,$('native-members'));own.insertBefore(roster,$('native-members'));
@@ -193,7 +194,7 @@ function initTrialShell(state){
  own.insertBefore(technical,$('native-result'));
  const teamFooter=shellNode('div','trial-team-footer',null,'trial-stage-footer');
  const next=shellButton('trial-continue','Continue to opponent →',()=>{try{const r=nativeKnowledge.auditTeam(nativeDraft());if(r.projectionCheck!=='pass'){ $('trial-build-check').textContent='Revisá el equipo: '+[...r.errors,...r.unknown].slice(0,3).join(' · ');return;}showTrialStep(1);}catch(e){$('trial-build-check').textContent=e.message;}},'trial-primary');
- teamFooter.append(element('small','Auditá las seis builds antes de continuar.'),next);own.append(teamFooter);
+ teamFooter.append(element('small','Auditá las seis builds antes de continuar.'),next);heading.after(teamFooter);
  const rivalFields=$('native-rivals');rivalFields.classList.add('trial-rival-grid');
  const rivalRead=shellNode('section','trial-rival-read',null,'trial-rival-read');
  rivalRead.append(element('h3','Opponent readout'),shellNode('p','trial-rival-check',null,'muted'),shellNode('p','trial-rival-evidence',null,'muted'),shellNode('div','trial-rival-threats',null,'trial-rival-threats'));
@@ -201,10 +202,16 @@ function initTrialShell(state){
  const oldClear=$('native-rival-clear').onclick;$('native-rival-clear').onclick=()=>{oldClear();refreshTrialRivalCards();};
  rivalFields.addEventListener('change',refreshTrialRivalCards);
  for(let i=0;i<6;i++)installTrialSearch($('native-rival-'+i),i);
- const oldPaste=$('native-apply-preview').onclick;$('native-apply-preview').onclick=()=>{oldPaste();refreshTrialRivalCards();};
+ const oldPaste=$('native-apply-preview').onclick;$('native-apply-preview').onclick=()=>{oldPaste();refreshTrialRivalCards();if($('native-paste-status').textContent==='Seis rivales cargados')$('native-apply-preview').closest('details').open=false;};
  const oldDraft=$('native-rival-draft').onchange;$('native-rival-draft').onchange=async()=>{await oldDraft();refreshTrialRivalCards();};
  const oldNext=$('native-next-match').onclick;$('native-next-match').onclick=()=>{oldNext();refreshTrialRivalCards();};
- rival.append(shellButton('trial-back-team','← Your team',()=>showTrialStep(0)));
+ const rivalFooter=shellNode('div','trial-opponent-footer',null,'trial-stage-footer');
+ const rivalActions=shellNode('div',null,null,'trial-opponent-actions');
+ rivalActions.append(shellButton('trial-back-team','← Your team',()=>showTrialStep(0)),$('native-next-match'),$('native-cancel'),$('native-analyze'));
+ rivalFooter.append(rivalActions,$('native-analysis-status'));rivalFields.after(rivalFooter);
+ const draftOptions=shellNode('details','trial-rival-draft-options');
+ draftOptions.append(element('summary','Draft rival opcional · datos aportados'),$('native-rival-draft').closest('label'),$('native-rival-clear'));
+ rivalRead.after(draftOptions);draftOptions.after($('native-rival-status'));
  recommendation.append(shellButton('trial-back-preview','← Opponent preview',()=>showTrialStep(1)),
   shellButton('trial-new-match','Nueva partida',()=>{if(nativeDecisionBusy||nativeSaving)return;$('native-next-match').click();showTrialStep(1);},'trial-primary'));
  const history=shellNode('section','trial-native-log');history.append(element('h2','Log · partidas nativas'),shellNode('div','trial-log-filters',null,'fields'),shellNode('p','trial-log-status'),shellNode('div','trial-log-table',null,'table-scroll'),shellNode('div','trial-log-pages',null,'trial-pagination'),$('native-journal-history'));const logTabs=shellNode('nav','trial-log-sources',null,'trial-subnav');logTabs.setAttribute('aria-label','Historial');

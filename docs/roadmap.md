@@ -112,3 +112,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - [ ] Compare two/three opponent scenarios, calibration and robustness.
 - [ ] React UI migration; preserve local data, export/import and accessibility.
 - [ ] CI, performance and release freeze.
+
+- M29.9: screenshot-driven desktop viewport density and action placement; source gate asserts roster and Analyze controls within desktop viewport. No ranking changes.

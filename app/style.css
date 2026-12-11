@@ -169,3 +169,51 @@
 .trial-bring-art{width:48px;height:48px;float:right}
 .trial-shell .trial-bring-cards h3{overflow-wrap:anywhere}
 @media(max-width:480px){.trial-roster-art{height:58px}.trial-bring-art{float:none;display:grid}}
+
+/* M29.9: compact desktop battle workspace; no fixed-height clipping. */
+.trial-sprite-fallback{white-space:nowrap}
+.trial-opponent-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#trial-opponent-footer{flex-wrap:wrap}#trial-opponent-footer #native-analysis-status{margin:0;font-size:.78rem;flex:1;min-width:160px;text-align:right}
+#trial-rival-draft-options{font-size:.85rem;margin:8px 0}
+@media(min-width:1101px){
+ .trial-shell main{padding:8px 14px 14px}
+ .trial-shell header{padding:5px 12px;gap:6px}
+ .trial-shell header h1{font-size:1.18rem;margin:1px 0}.trial-shell #product-version{margin:1px 0}
+ .trial-shell .trial-nav button{padding:6px 12px;margin:2px 0}
+ .trial-shell #status{margin:4px 0;padding:4px 10px;font-size:.73rem}
+ .trial-shell .trial-steps{margin:4px 0;gap:6px}.trial-shell .trial-steps button{margin:2px 0;padding:6px 10px}
+ .trial-shell #native-builder,.trial-shell #native-decision,.trial-shell #trial-recommendation{margin:5px 0;padding:10px;line-height:1.3}
+ .trial-shell #native-builder>h2,.trial-shell #native-decision>h2{font-size:1.06rem;margin:0 0 4px}
+ .trial-shell .trial-team-library{gap:6px;padding:2px 0 4px}
+ .trial-shell .trial-team-card{padding:6px!important;margin:2px 0;font-size:.83rem;max-width:260px;min-width:180px}
+ .trial-team-metrics{margin-top:3px;gap:3px}.trial-team-metrics>span{padding:2px 3px}
+ .trial-shell .trial-team-metrics strong{font-size:.83rem}.trial-team-metrics small{font-size:.62rem}
+ .trial-shell #trial-team-controls{grid-template-columns:minmax(220px,1fr) auto auto;gap:4px 8px;margin:2px 0;align-items:center}
+ .trial-shell #trial-team-controls>label{display:flex;flex-direction:row;align-items:center;gap:8px}.trial-shell #trial-team-controls input{padding:5px 8px}
+ .trial-shell #trial-team-controls>button{padding:6px 9px}
+ .trial-shell #trial-team-sources,.trial-shell #trial-team-tools{margin:4px 0;font-size:.78rem}
+ .trial-shell #trial-team-heading{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:2px 0}.trial-shell #trial-team-heading p{margin:0;font-size:.72rem}
+ .trial-shell #trial-team-footer,.trial-shell #trial-opponent-footer{padding:3px 0;margin:3px 0;gap:6px;border:0}
+ .trial-shell #trial-team-footer button,.trial-shell #trial-opponent-footer button{padding:6px 10px;margin:0;font-size:.79rem}
+ .trial-shell .trial-roster{gap:6px;margin:5px 0}
+ .trial-shell #trial-roster .trial-mon{padding:6px}
+ .trial-mon-layout{grid-template-columns:58px minmax(0,1fr);gap:6px}
+ .trial-mon-identity{gap:3px;padding:3px}.trial-roster-art{height:48px}
+ .trial-shell #trial-roster .trial-mon-head{gap:3px;margin:0 0 3px;position:relative;padding-right:42px}
+ .trial-shell #trial-roster .trial-mon-head h3{flex:0 1 100%;font-size:.98rem}
+ .trial-shell #trial-roster .trial-mon-head button{position:absolute;right:0;top:0;padding:3px 6px;font-size:.72rem}
+ .trial-shell #trial-roster .trial-type,.trial-shell #trial-roster .trial-mega{font-size:.62rem;padding:1px 5px}
+ .trial-shell #trial-roster .trial-mon-meta,.trial-shell #trial-roster .trial-moves{gap:3px;margin:2px 0}
+ .trial-shell #trial-roster .trial-field,.trial-shell #trial-roster .trial-move{padding:3px 5px;line-height:1.2}
+ .trial-shell #trial-roster .trial-field small{font-size:.59rem}.trial-shell #trial-roster .trial-field strong{font-size:.73rem}
+ .trial-shell #trial-roster .trial-move{font-size:.72rem}.trial-shell #trial-roster .trial-moves{margin-top:auto;padding-top:2px}
+ .trial-shell #native-result{margin:4px 0;font-size:.72rem}
+ .trial-shell #native-decision>p{margin:4px 0;font-size:.8rem}
+ .trial-shell #native-rivals{gap:6px;margin:5px 0}
+ .trial-shell .trial-rival-grid>.trial-rival-card{padding:6px 9px}
+ .trial-shell .trial-rival-card select,.trial-shell .trial-rival-card input{padding:5px 8px;font-size:.78rem}
+ .trial-shell .trial-rival-card>label{margin-top:3px;gap:2px}
+ .trial-shell .trial-rival-type{margin-top:2px;min-height:24px}.trial-rival-art{height:24px;width:32px}
+ .trial-shell #trial-rival-read{padding:8px;margin:5px 0}.trial-rival-threats{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:4px}.trial-threat-card{padding:5px}
+ .trial-shell #native-decision details{margin:5px 0}
+}
