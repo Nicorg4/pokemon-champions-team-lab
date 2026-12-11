@@ -93,3 +93,14 @@ Sprites now load automatically from the same Showdown Gen5 URL family and fixed 
 
 ### Register and recovery (M30)
 After recording reveal, Quick T1 / Register accepts own and optional rival observed actions, field state, later turns, explicit actual Bring/Lead, direct opponent observations and metadata. Save draft stores a session-bound append-only revision in the private native SQLite database. Log → Native sessions → Ver recovers the same draft after restart; final feedback and final register revision commit together. Later observation edits append a correction with reason, without rewriting preview/reveal/feedback. A preview-only session can be revalidated in a fresh worker using its exact original snapshot before enabling Live. No future observations are fed to ranking or Learning. Exported evidence includes all register revisions; legacy backup stays read-only. No native evidence pack reimport/merge yet.
+
+#### Restore native evidence in a new installation
+Create a second config with the same pinned catalog and source backup, and a new nonexistent journal path. Example (replace paths/hash with your own):
+
+```sh
+python scripts/trial.py --config private/restored.json init --catalog private/catalog/showdown-md.json --sha256 YOUR_CATALOG_SHA256 --backup private/backup.json --journal private/restored.sqlite3
+python scripts/trial.py --config private/restored.json restore private/exported-evidence.json
+python scripts/trial.py --config private/restored.json run
+```
+
+The restore command verifies existing preview/reveal/feedback hashes, every register revision, draft fingerprints, matching source backup manifest and database integrity before publishing new private databases. It refuses existing targets, catalog/source mismatch and malformed packs. No merge or overwrite, no signature/authenticity certification, no automatic activation of Learning. A hard process interruption between publishing the two files may leave an orphan draft database; use a new path and retain the source pack.

@@ -371,6 +371,15 @@ def main():
         assert subprocess.run([*prefix,'export',str(pack.relative_to(ROOT))],cwd=ROOT,capture_output=True,timeout=10).returncode!=0
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
+        restored=p/'restored.sqlite3';restored_config=p/'restored.json'
+        restored_prefix=[sys.executable,'scripts/trial.py','--config',str(restored_config)]
+        subprocess.run([*restored_prefix,'init','--catalog',str(catalog.relative_to(ROOT)),'--sha256',hashlib.sha256(raw).hexdigest(),'--backup',str(backup.relative_to(ROOT)),'--journal',str(restored.relative_to(ROOT)),'--port','0'],cwd=ROOT,check=True,timeout=15)
+        restore=json.loads(subprocess.check_output([*restored_prefix,'restore',str(pack.relative_to(ROOT))],cwd=ROOT,timeout=15))
+        assert restore['status']=='PASS' and restore['registerRevisions']==len(r['register']['revisions'])
+        restored_pack=p/'restored-evidence.json'
+        subprocess.check_output([*restored_prefix,'export',str(restored_pack.relative_to(ROOT))],cwd=ROOT,timeout=15)
+        restored_data=json.loads(restored_pack.read_bytes())
+        for key in ('sessions','draftRevisions','sourceBackup','currentCatalogSha256'):assert restored_data[key]==exported[key],key
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'serializedDraftOperations':True,'cancelDirtyReplacement':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'registerTimelineRecovery':True,'registerSubview':True,'registerViewport':True,'savedPreviewResume':True,'registerAtomicFinalize':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'serializedDraftOperations':True,'cancelDirtyReplacement':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'registerTimelineRecovery':True,'registerSubview':True,'registerViewport':True,'savedPreviewResume':True,'registerAtomicFinalize':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'restoreExactPack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

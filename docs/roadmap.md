@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M30.6 / Trial 0.1.0-rc.1, 2026-12-11)
+## Current checkpoint (M30.7 / Trial 0.1.0-rc.1, 2026-12-11)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -136,3 +136,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M30.5: staged feedback recovery, Register status filtering and evidence completeness metrics. No draft participates in Learning or final W/L. CI pending.
 
 - M30.6: screenshot-driven compact Register subview, saved Live context, viewport checks, and source-only real-catalog Register restart gate. CI pending.
+
+- M30.7: explicit private native evidence restore to fresh databases, full chain validation, exact roundtrip and refusal of overwrite; no source backup rewrite or history merge. CI pending.

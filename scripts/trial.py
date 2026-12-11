@@ -19,6 +19,7 @@ from data_workspace import DataWorkspace
 from local_app import Server
 from trial_version import TRIAL_VERSION
 from trial_sprites import LocalSprites
+from trial_restore import restore_pack
 
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=ROOT/'private'/'trial.json'
@@ -102,6 +103,7 @@ def main():
     sub.add_parser('teams')
     audit=sub.add_parser('audit');which=audit.add_mutually_exclusive_group(required=True);which.add_argument('--team');which.add_argument('--draft',type=Path)
     exp=sub.add_parser('export');exp.add_argument('output')
+    restore=sub.add_parser('restore');restore.add_argument('input')
     run=sub.add_parser('run');run.add_argument('--no-browser',action='store_true')
     a=p.parse_args()
     if a.command=='init':
@@ -128,6 +130,8 @@ def main():
     if os.name=='nt':raise RuntimeError('Native trial currently requires POSIX private file permissions; use Linux/macOS or WSL inside its Linux filesystem')
     if a.command=='export':
         print(json.dumps(export_trial(ROOT,a.output,catalog,path,meta)));return
+    if a.command=='restore':
+        print(json.dumps(restore_pack(private_path(ROOT,a.input,'.json'),path,catalog['sha256'],meta)));return
     def stop(*_):raise KeyboardInterrupt
     signal.signal(signal.SIGINT,stop);signal.signal(signal.SIGTERM,stop)
     journal=NativeJournal(path,catalog['sha256'])
