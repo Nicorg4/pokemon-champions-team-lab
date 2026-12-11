@@ -217,6 +217,9 @@ def main():
     with record_path.open('x',encoding='utf8') as f:json.dump(record,f)
     replay=json.loads(run(['node','scripts/replay_native.mjs',str(catalog),str(record_path)],timeout=90))
     assert replay['status']=='PASS' and replay['previewMatch'] and replay['liveMatch']
+    threat=json.loads(run(['node','scripts/check_native_threat_coverage.mjs',str(catalog),str(record_path)],timeout=90))
+    assert threat['status']=='PASS' and threat['rankingActive'] is False
+    print(json.dumps(threat))
     assert not failures,failures
     print(json.dumps({'status':'PASS','actualCatalog':True,'sourceOnlyPackage':True,'responsiveRealCatalog':True,'legacyAnalytics':True,'registerRestart':True,'unknownRivalDraft':True,
       'trialVersion':report['trialVersion'],'catalogSha256':sha,'ownMegaCandidates':2,'previewMs':preview_ms,'liveMs':live_ms,

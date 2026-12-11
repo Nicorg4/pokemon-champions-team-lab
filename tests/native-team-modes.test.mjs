@@ -19,7 +19,7 @@ test('I5b terrain seed, priority and consumer links are generic, conditional, an
 test('screen, Fake Out, redirection, helping hand and pivot links use moves not species',()=>{
  const r=setup();
  r[0].moves=['reflect','fakeout','followme','helpinghand','partingshot'].map(id=>move(r,id,{category:id==='fakeout'?'Physical':'Status'}));
- r[1].moves=[move(r,'swordsdance',{category:'Status'}),move(r,'hit')];r[1].ability='intimidate';
+ r[1].moves=[move(r,'swordsdance',{category:'Status'}),move(r,'hit',{category:'Physical'})];r[1].ability='intimidate';
  const p=teamModeReport(r).profiles[0];
  for(const kind of ['screen-setup','flinch-setup','redirection-setup','help-burst','pivot-entry'])assert.ok(p.links.some(x=>x.kind===kind&&x.sourceSlot===1&&x.consumerSlot===2),kind);
  const renamed=r.map((m,i)=>({...m,id:'rename'+i,name:'Other '+i}));

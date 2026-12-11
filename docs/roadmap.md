@@ -145,3 +145,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - User UX feedback after M30.8: distribution/hierarchy does not yet match I5b despite palette and functional PASS. Visual parity is an explicit gate before M31. Quick T1 correction separates compact original-style two-side logger from Full logger and feedback, same draft. See legacy-ui-reference.md; fresh CI and equivalent source/native visual comparison required.
 
 - M31.1: source-first native mode and interaction diagnostics; M23 ranking unchanged. User explicitly prioritizes completing functional migration before integrated visual refinement. See m31-tactical-parity.md.
+
+- M31.2: explicit omitted rival control capability coverage and additional one-move stress audit of fixed live plans. Existing policy immutable; source-catalog control added. CI pending.

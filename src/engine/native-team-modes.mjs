@@ -38,7 +38,7 @@ function analyze(roster,activeMega){
     for(const y of bm.filter(m=>m.kind==='boost'))add(x.kind==='screen'?'screen-setup':x.kind==='redirect'?'redirection-setup':'flinch-setup',a,b,x.id,y.id,x.kind==='screen'?'Screen protects the relevant damage category.':x.kind==='redirect'?'Eligible single-target attack; redirection is not universal.':'First-turn/priority/target immunity checks; flinch must occur before action.');
    }
    if(x.kind==='help'&&offense(b))add('help-burst',a,b,x.id,'damage','Partner executes a damaging action.');
-   if(x.pivot&&(entries.has(b.ability)||bm.some(m=>m.firstOnly)))add('pivot-entry',a,b,x.id,b.ability??'first-turn-action','Replacement must be a legal reserve; entry timing and ability matter.');
+   if(x.pivot){if(entries.has(b.ability))add('pivot-entry',a,b,x.id,b.ability,'Replacement must be a legal reserve; entry timing and ability matter.');for(const y of bm.filter(m=>m.firstOnly))add('pivot-entry',a,b,x.id,y.id,'Replacement must be a legal reserve; first-turn action is a future opportunity.');}
    if(x.kind==='damage'&&x.target==='allAdjacent'){
     const immunity=eff(x.type,b.types)===0?'typing':IMMUNE_ABILITIES[b.ability]===x.type?b.ability:x.type==='Ground'&&b.item==='airballoon'?'airballoon':null;
     if(immunity)add('safe-spread',a,b,x.id,immunity,'Immunity intact; no suppression or bypass assumed.');
