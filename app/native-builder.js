@@ -171,6 +171,11 @@ $('native-profile').onclick=()=>{
    const names=slots=>slots.map(s=>p.members.find(m=>m.slot===s).name).join(' / ')||'—';
    view.append(element('h3','Defensa y cobertura ofensiva contra monotipo'));
    table(['Tipo','Débiles','Resisten','Inmunes','Super efectivo','STAB SE'],p.defense.map((d,i)=>[d.type,names(d.weak),names(d.resist),names(d.immune),names(p.offense[i].superEffective),names(p.offense[i].stabSuperEffective)]));
+   const mode=r.mechanisms.profiles.find(m=>m.activeMega===p.activeMega);
+   view.append(element('h3','Modos y sinergias de la build'),element('p','Vínculos mecánicos condicionales · no modifican el ranking ni garantizan una jugada.'));
+   if(mode?.modes.length)table(['Modo','Setters','Atacantes · Speed base'],mode.modes.map(m=>[m.kind,names(m.setters),m.attackers.map(a=>names([a.slot])+' '+a.speed).join(' / ')]));
+   if(mode?.links.length)table(['Interacción','Fuente','Beneficiario','Condición'],mode.links.map(x=>[x.kind,names([x.sourceSlot])+' · '+x.source,names([x.consumerSlot])+' · '+x.consumer,x.condition]));
+   else view.append(element('p','Sin vínculos modelados para esta forma.'));
    view.append(element('h3','Speed sin campo'));
    table(['Slot','Forma','Speed'],p.speedOrder.map(x=>[x.slot,x.name,x.speed]));
   }

@@ -1,0 +1,7 @@
+# M31 — source-first tactical migration
+
+Source inspected directly: Engine 52 I5b HTML SHA256 dfc25687e2f6c7a7206571da565bd594f74b2496efdac4a8e515f1a089455e0d. Latest available private backup remains Engine 51 Schema 36, 332 records, only 10 nonempty candidateSnapshot arrays; exact current build and historical replay not certified. No private data published.
+
+M31.1: port the functional intent of buildCapabilityProfile, v5ModeAnalysisUncached and portableInteractions into a native build mechanism report. Existing team-analysis/interactions modules are legacy adapter ports; native profile previously exposed type coverage and unmodified Speed only. Report per no-Mega/one-Mega profile: Tailwind/TR enablers and actual stat ordering; terrain/Seed/priority/consumer, weather/speed/offense, screen/flinch/redirection/setup, Helping Hand, pivot/reentry and spread immunity links. Uses audited moves, ability, item, typing, stats. No species-specific tactical branches or legacy heuristic scores. Report is descriptive, conditional, not engine evidence or selection scoring. Simulator still determines actual legality/timing. Future board-specific evaluation can consume these capabilities under a new policy version, after independent controls. Existing M16/M23 snapshots unchanged.
+
+M30 UX follow-up code 90ab900 passed all four workflows. User explicitly deferred aesthetic refinement until functional migration is complete; preserve original functional patterns and retain visual parity as a later gate, not a blocker to M31.

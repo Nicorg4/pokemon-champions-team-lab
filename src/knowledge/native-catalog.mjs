@@ -3,6 +3,7 @@
 import {battleNatures,calculateBattleStat} from '../domain/stats.mjs';
 import {battleTypes} from '../domain/types.mjs';
 import {teamTypeProfiles} from '../domain/team-type-profile.mjs';
+import {teamModeReport} from '../engine/native-team-modes.mjs';
 import {damageInput,calculateResolvedDamage} from '../domain/resolved-damage.mjs';
 export const SOURCE_REVISION='dd7a835cdc34cc02cbbfbc5c2e5dd6e21179ed24';
 export const SOURCE_FORMAT='gen9championsvgc2026regmd';
@@ -167,7 +168,7 @@ export function createNativeCatalog(raw){
    return {slot,name:b.name,types:b.types,speed:b.stats.Spe,attacks,
     mega:b.mega?{name:species.get(b.mega.id).name,types:b.mega.types,speed:b.mega.stats.Spe}:null};
   });
-  return {scope:'type-only-ordinary-move-coverage',officialLegality:'unknown',profiles:teamTypeProfiles(roster),omitted,
+  return {scope:'type-only-ordinary-move-coverage',officialLegality:'unknown',profiles:teamTypeProfiles(roster),omitted,mechanisms:teamModeReport(decisionRoster(draft)),
    warnings:['No incluye inmunidades por habilidad, items, cambios de tipo, daño, prioridad, clima, terreno ni roles.',
     'Cobertura ofensiva contra monotipo; solo movimientos de alcance ordinario. Mega: cero o una activa por modo. Speed: stat sin campo.']};
  }

@@ -41,6 +41,7 @@ def main():
                     expect(page.locator('#native-result')).to_contain_text('Atk 192')
                     page.click('#native-profile')
                     expect(page.locator('#native-profile-result')).to_contain_text('Speed sin campo')
+                    expect(page.locator('#native-profile-result')).to_contain_text('Modos y sinergias de la build')
                     page.select_option('#native-profile-mode','1')
                     expect(page.locator('#native-profile-result')).to_contain_text('Unit 0 Mega')
                     with page.expect_download() as ev:page.click('#native-export')
