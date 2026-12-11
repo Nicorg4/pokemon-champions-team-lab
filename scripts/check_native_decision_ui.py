@@ -147,6 +147,25 @@ def main():
                     assert unified['live']['comparison']['holdout']['selectionUsed'] is False
                     assert unified['live']['comparison']['diagnostics']['selectionUsed'] is False
                     assert unified['live']['comparison']['diagnostics']['continuation'][0]['key']==unified['live']['read']['best']['key']
+                    page.select_option('#native-engine-revision','native-decision-m31-v1')
+                    page.click('#native-analyze')
+                    expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
+                    expect(page.locator('#native-selection')).to_contain_text('M31 integrado')
+                    page.click('#native-save-preview')
+                    expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
+                    page.select_option('#native-reveal-1','1')
+                    expect(page.locator('#native-bring-row')).to_be_disabled()
+                    page.select_option('#native-reveal-2','2')
+                    page.click('#native-adapt')
+                    expect(page.locator('#native-live-result')).to_contain_text('M31 · gate táctico',timeout=60000)
+                    page.click('#native-save-reveal')
+                    expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                    with page.expect_download() as ev:page.click('#native-export-analysis')
+                    integrated=json.loads(Path(ev.value.path()).read_text())
+                    assert integrated['input']['engineRevision']==integrated['preview']['revision']==integrated['live']['revision']=='native-decision-m31-v1'
+                    assert integrated['live']['bring']==integrated['preview']['top']['bring']
+                    assert integrated['live']['candidatePolicy']['selectionUsedHoldout'] is False
+                    assert integrated['preview']['candidatePolicy']['learningActive'] is False
                     page.fill('#native-name','Edited draft')
                     expect(page.locator('#native-analysis-result')).to_be_hidden()
                     expect(page.locator('#native-analysis-status')).to_contain_text('Entradas modificadas')

@@ -603,7 +603,7 @@ function renderTrialAlternatives(p){
   },'secondary trial-alternative');
   button.dataset.row=String(i);
   const names=slots=>slots.map(s=>p.roster.find(m=>m.slot===s)?.name??String(s)).join(' + ');
-  button.append(element('strong',i===0?'#1 · Principal':'#'+(i+1)+' · Alternativa'),element('span','Lead · '+names(row.lead)),element('small','Back · '+names(row.bring.filter(s=>!row.lead.includes(s)))),element('small','Cobertura '+(100*row.coverage).toFixed(1)+'% · score '+number(row.score)));
+  button.append(element('strong',i===0?'#1 · Principal':'#'+(i+1)+' · Alternativa'),element('span','Lead · '+names(row.lead)),element('small','Back · '+names(row.bring.filter(s=>!row.lead.includes(s)))),element('small','Cobertura '+(100*row.coverage).toFixed(1)+'% · '+(p.candidatePolicy?'score control M23 ':'score ')+number(row.score)));
   const art=shellNode('span',null,null,'trial-option-art');
   for(const slot of [...row.lead,...row.bring.filter(s=>!row.lead.includes(s))]){
    const m=p.roster.find(x=>x.slot===slot);

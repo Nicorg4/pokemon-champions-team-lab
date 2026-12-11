@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from native_journal import NativeJournal,REVISION,UNIFIED_REVISION,SOURCE_REVISION
+from native_journal import NativeJournal,REVISION,UNIFIED_REVISION,INTEGRATED_REVISION,SOURCE_REVISION
 
 SHA='a'*64
 
@@ -27,6 +27,19 @@ class NativeJournalTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.path=Path(self.tmp.name)/'private'/'native.sqlite3'
         self.j=NativeJournal(self.path,SHA);self.addCleanup(self.j.close)
+    def test_m31_revision_is_separate_and_requires_matching_policy(self):
+        flags=dict(controlRevision=UNIFIED_REVISION,learningActive=False,historyUsed=False,automaticPromotion=False,selectionUsedHoldout=False,independentGameEvidence=False,probabilities=None)
+        p=fixture();p['input']['engineRevision']=INTEGRATED_REVISION;p['preview']['revision']=INTEGRATED_REVISION
+        with self.assertRaises(ValueError):self.j.preview(p)
+        p['preview']['candidatePolicy']={**flags,'selectedControlRank':1,'controlTop':p['preview']['top'],'previewPlanSource':'mixed-training'}
+        sid=self.j.preview(p)['session']
+        r=revealed(sid,revision=INTEGRATED_REVISION,candidatePolicy={**flags,'lockedSelection':p['preview']['top'],'selectionOverride':True,'previewControlRank':1,'livePlanSource':'M23-same-selection'})
+        with self.assertRaises(ValueError):self.j.reveal(r)
+        r['live']['candidatePolicy']['selectionOverride']=False;self.j.reveal(r);self.j.feedback(feedback(sid))
+        self.assertEqual(self.j.product_history({'revision':INTEGRATED_REVISION})['matched'],1)
+        old=self.j.preview(fixture())['session'];self.j.reveal(revealed(old));self.j.feedback(feedback(old))
+        self.assertEqual(self.j.product_history({'revision':INTEGRATED_REVISION})['matched'],1)
+        self.assertEqual(self.j.evidence({'id':sid})['feedback']['turn']['yes'],0)
     def test_append_only_order_and_integrity(self):
         p=self.j.preview(fixture());sid=p['session']
         with self.assertRaises(ValueError):self.j.feedback(feedback(sid))

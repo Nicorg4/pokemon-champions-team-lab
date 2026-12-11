@@ -19,7 +19,8 @@ from pathlib import Path
 MAX_EVENT_BYTES=4*1024*1024
 REVISION='native-decision-m16-v1'
 UNIFIED_REVISION='native-decision-m23-v1'
-REVISIONS=(REVISION,UNIFIED_REVISION)
+INTEGRATED_REVISION='native-decision-m31-v1'
+REVISIONS=(REVISION,UNIFIED_REVISION,INTEGRATED_REVISION)
 SOURCE_REVISION='dd7a835cdc34cc02cbbfbc5c2e5dd6e21179ed24'
 HEX=re.compile(r'[0-9a-f]{64}')
 SID=re.compile(r'[0-9a-f]{32}')
@@ -36,6 +37,28 @@ def selection(value):
     return (isinstance(value,dict) and slots(value.get('bring'),4) and slots(value.get('lead'),2)
             and set(value['lead'])<=set(value['bring']) and
             (value.get('mega') is None or type(value.get('mega')) is int and value['mega'] in value['lead']))
+
+def integrated_policy(value,phase):
+    if value.get('revision')!=INTEGRATED_REVISION:return
+    p=value.get('candidatePolicy')
+    if not isinstance(p,dict) or p.get('controlRevision')!=UNIFIED_REVISION or any(p.get(k) is not False for k in ('learningActive','historyUsed','automaticPromotion','selectionUsedHoldout','independentGameEvidence')) or 'probabilities' not in p or p['probabilities'] is not None:
+        raise ValueError('Invalid M31 policy provenance')
+    if phase=='preview':
+        rank=p.get('selectedControlRank')
+        if type(rank) is not int or not 1<=rank<=15 or not selection(p.get('controlTop')) or p.get('previewPlanSource') not in ('mixed-training','M23'):
+            raise ValueError('Invalid M31 preview policy')
+        if value['top'].get('controlRank',1)!=rank:raise ValueError('M31 selected rank mismatch')
+    else:
+        if not selection(p.get('lockedSelection')) or any(p['lockedSelection'][k]!=value[k] for k in ('bring','lead','mega')) or type(p.get('selectionOverride')) is not bool or p.get('livePlanSource') not in ('mixed-training','M23-same-selection'):
+            raise ValueError('Invalid M31 live policy')
+
+def validate_reveal_context(preview,live):
+    if preview['revision']!=live['revision']:raise ValueError('Reveal revision differs from preview')
+    if preview['revision']==INTEGRATED_REVISION:
+        p=live['candidatePolicy'];top=preview['top']
+        override=set(top['bring'])!=set(live['bring']) or set(top['lead'])!=set(live['lead']) or top['mega']!=live['mega']
+        if p.get('previewControlRank')!=preview['candidatePolicy']['selectedControlRank'] or p['selectionOverride']!=override:
+            raise ValueError('M31 reveal differs from recorded policy context')
 
 def preview_body(value,catalog_sha):
     if not isinstance(value,dict) or set(value)!={'input','preview'}:raise ValueError('Expected preview-only body')
@@ -56,6 +79,7 @@ def preview_body(value,catalog_sha):
     if not isinstance(rows,list) or not 1<=len(rows)<=15 or any(not selection(r) for r in rows):
         raise ValueError('Invalid ranking')
     if any(p['top'][k]!=rows[0][k] for k in ('bring','lead','mega')):raise ValueError('Top selection differs from ranking')
+    integrated_policy(p,'preview')
     return value
 
 def reveal_body(value):
@@ -64,6 +88,7 @@ def reveal_body(value):
     if r.get('revision') not in REVISIONS or not selection(r) or not slots(r.get('reveal'),2) or not isinstance(r.get('read'),dict) or r.get('status') not in ('experimental-partial','no-supported-plan'):
         raise ValueError('Invalid live snapshot')
     if r['status']=='experimental-partial' and not isinstance(r['read'].get('best'),dict):raise ValueError('Missing principal plan')
+    integrated_policy(r,'reveal')
     return r
 
 def feedback_body(value,reveal):
@@ -185,7 +210,7 @@ class NativeJournal:
             events=self._read(sid)
             if 'preview' not in events or 'reveal' in events:raise ValueError('Reveal requires one earlier preview')
             if events['preview']['body']['input']['catalogSha256']!=self.catalog_sha:raise ValueError('Catalog changed')
-            if events['preview']['body']['preview']['revision']!=body['revision']:raise ValueError('Reveal revision differs from preview')
+            validate_reveal_context(events['preview']['body']['preview'],body)
             return self._append(sid,'reveal',body,events['preview'])
     def _register_read(self,sid,events):
         rows=self.db.execute('SELECT * FROM native_register WHERE session=? ORDER BY revision',(sid,)).fetchall()

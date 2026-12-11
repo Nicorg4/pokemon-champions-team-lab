@@ -10,7 +10,7 @@ import sqlite3
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from native_journal import NativeJournal,encode,digest,preview_body,reveal_body,feedback_body,HEX,SID,MAX_EVENT_BYTES
+from native_journal import NativeJournal,encode,digest,preview_body,reveal_body,validate_reveal_context,feedback_body,HEX,SID,MAX_EVENT_BYTES
 from native_drafts import DraftStore,draft_shape
 from native_register import normalize_register,validate_feedback_context
 
@@ -66,7 +66,7 @@ def restore_session(journal,record):
             preview_body(b,hexdigest(b['input'].get('catalogSha256')))
         elif phase=='reveal':
             reveal_body({'id':sid,'live':b})
-            if b['revision']!=pre['body']['preview']['revision']:raise ValueError('Reveal revision mismatch')
+            validate_reveal_context(pre['body']['preview'],b)
         else:feedback_body({'id':sid,**b},events['reveal']['body'])
         journal.db.execute('INSERT INTO native_events VALUES(?,?,?,?,?,?)',(sid,phase,e['availableAt'],e['previous'],e['sha256'],raw))
         previous=e['sha256'];at=e['availableAt']
