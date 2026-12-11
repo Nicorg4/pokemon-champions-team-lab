@@ -19,7 +19,7 @@ self.onmessage=async event=>{
     try{result=await session.analyzeUnifiedParallel(pool.execute,progress);}finally{pool.close();}
    }else result=(revision===UNIFIED_DECISION_REVISION?session.analyzeUnified:session.analyze)(progress);
    const elapsedMs=performance.now()-started;
-   threatContext={knowledge,draft:payload.draft,rivals:payload.rivals,rivalDraft:payload.rivalDraft??null};
+   threatContext={knowledge,draft:payload.draft,rivals:payload.rivals,rivalDraft:payload.rivalDraft??null,context:payload.priorContext};
    let threatCoverage=null;try{threatCoverage=opponentThreatCoverage(knowledge,payload.rivals,{rivalDraft:threatContext.rivalDraft});}catch(e){threatCoverage={error:e.message};}
    self.postMessage({kind:'analysis',requestId,result,elapsedMs,threatCoverage});
   }else if(kind==='adapt'){
@@ -29,12 +29,12 @@ self.onmessage=async event=>{
   }else if(kind==='threat-audit'){
    if(!session||!threatContext||revision!==UNIFIED_DECISION_REVISION)throw Error('M23 preview requerido');
    const {knowledge,draft,rivals,rivalDraft}=threatContext;
-   const result=auditThreatPlans(knowledge,draft,rivals,payload.reveal,payload.selection,payload.plans,{rivalDraft,responseCap:16,variantMode:payload.variantMode??'control'});
+   const result=auditThreatPlans(knowledge,draft,rivals,payload.reveal,payload.selection,payload.plans,{rivalDraft,responseCap:16,variantMode:payload.variantMode??'control',prior:payload.prior??null,priorContext:{...threatContext.context,...payload.priorReceipt}});
    self.postMessage({kind:'threat-audit',requestId,result,elapsedMs:performance.now()-started});
   }else if(kind==='threat-shadow'){
    if(!session||!threatContext||revision!==UNIFIED_DECISION_REVISION)throw Error('M23 preview requerido');
    const {knowledge,draft,rivals,rivalDraft}=threatContext;
-   const result=searchThreatCandidate(knowledge,draft,rivals,payload.reveal,payload.selection,payload.original,{rivalDraft,responseCap:16,variantMode:payload.variantMode??'control'});
+   const result=searchThreatCandidate(knowledge,draft,rivals,payload.reveal,payload.selection,payload.original,{rivalDraft,responseCap:16,variantMode:payload.variantMode??'control',prior:payload.prior??null,priorContext:{...threatContext.context,...payload.priorReceipt}});
    self.postMessage({kind:'threat-shadow',requestId,result,elapsedMs:performance.now()-started});
   }else if(kind==='adapt-reserves'){
    if(!session)throw Error('No preview session');

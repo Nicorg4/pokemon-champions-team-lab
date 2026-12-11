@@ -102,3 +102,17 @@ test('mixed audit does not rewrite locked selection or infer a rival build',()=>
  assert.equal(r.scope,'mixed-factor-coverage-stress-v1');assert.equal(r.rankingActive,false);
  assert.ok(r.additional.plans[0].branches>0);assert.equal(JSON.stringify([draft,names,selection,p]),before);
 });
+
+test('prior evidence prioritizes repeated exact observations, never other-season/attempted labels',()=>{
+ const {k,draft,names}=mixedFixture(),defenders=k.decisionRoster(draft).slice(0,4);
+ const base=mixedThreatHypotheses(k,names,[3,4],defenders),known=new Set(base.baseline.flatMap(s=>s.pair.filter(m=>m.slot===3).flatMap(m=>m.moves.map(x=>x.id))));
+ const move=k.previewFacts(names)[2].moves.find(m=>m.id.endsWith('hit')&&!known.has(m.id));assert.ok(move);
+ const context={previewId:'id',previewSha256:'hash',cutoff:'2026-12-11T00:00:00Z',season:'M-9',regulation:'M-D',catalogSha256:'cat'};
+ const prior={...context,scope:'prior-finalized-opponent-observations-v1',rankingActive:false,probabilities:null,rows:names.map((name,i)=>({name,sameSeason:{previews:4,moves:{labels:i===2?[{label:move.name,sessions:2},{label:'Unknown move',sessions:3}]:[]},attemptedMoves:{labels:[{label:'fakeout',sessions:4}]},items:{labels:[]},abilities:{labels:[]}},otherSeason:{moves:{labels:[{label:'taunt',sessions:20}]}}}))};
+ const h=mixedThreatHypotheses(k,names,[3,4],defenders,{prior,priorContext:context,maxBoards:base.baseline.length+6});
+ assert.equal(h.added.length,6);const a=h.added[0].assumptions[0];assert.equal(a.axis,'observed');assert.equal(a.addedMove,move.id);assert.equal(a.priorSessions,2);
+ assert.equal(h.rows[0].observed.ignored.length,1);assert.equal(h.prior.cutoff,context.cutoff);
+ assert.throws(()=>mixedThreatHypotheses(k,names,[3,4],defenders,{prior:{...prior,cutoff:'later'},priorContext:context}),/locked preview/);
+ const supplied=mixedThreatHypotheses(k,names,[3,4],defenders,{prior,priorContext:context,rivalDraft:draft});
+ assert.equal(supplied.added.length,0);assert.equal(supplied.prior.used,false);
+});

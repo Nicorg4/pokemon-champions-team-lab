@@ -3,6 +3,7 @@
  // reveal is a separate, explicitly locked request.
 let nativeDecisionWorker=null,nativeDecisionSerial=0,nativeAnalysis=null,nativeLive=null,nativeRivalDraft=null,nativeDecisionReady=false,nativeDecisionBusy=false,nativeDecisionInput=null;
 let nativeReserveLive=null,nativeQuartetComparison=null,nativeT2=null,nativeChallenge=null,nativeRefined=null,nativeThreatAudit=null,nativeThreatShadow=null;
+let nativePriorOpponent=null,nativePriorReceipt=null;
 let nativeJournalEnabled=false,nativeTrialEnabled=false,nativeRecordedId=null,nativeRevealStarted=false,nativeRevealRecorded=false,nativeFeedbackRecorded=false,nativeSaving=false;
 const nativeDecisionEl=id=>$('native-'+id);
 const nativeUnified=()=>nativeDecisionInput?.engineRevision==='native-decision-m23-v1';
@@ -36,7 +37,7 @@ function invalidateNativeDecision(){
  const had=nativeAnalysis||nativeDecisionWorker;
  if(nativeDecisionWorker)nativeDecisionWorker.terminate();
  nativeDecisionWorker=null;nativeAnalysis=null;nativeLive=null;clearNativeReserveResult();nativeQuartetComparison=null;clearNativeRefinement();nativeDecisionEl('quartet-result').replaceChildren();nativeDecisionInput=null;nativeDecisionSerial++;
- nativeRecordedId=null;nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
+ nativeRecordedId=null;nativePriorOpponent=null;nativePriorReceipt=null;nativeRevealStarted=false;nativeRevealRecorded=false;nativeFeedbackRecorded=false;nativeSaving=false;
  if(typeof registerUnmount==='function')registerUnmount($('native-register-live'));
  if(typeof registerUnbindFeedback==='function')registerUnbindFeedback($('native-feedback-panel'));
  if(nativeJournalEnabled){for(const id of ['selection','lead','turn','plan','adherence','result'])nativeDecisionEl('feedback-'+id).value='unknown';nativeDecisionEl('feedback-notes').value='';}
@@ -191,7 +192,7 @@ function startNativeDecisionWorker(input,resume=null){
       const latest=await api('native/journal/detail',{id:resume.id});
       if(worker!==nativeDecisionWorker||m.requestId!==nativeDecisionSerial)return;
       if(latest.events.preview.sha256!==resume.sha256||latest.events.reveal||latest.events.feedback)throw Error('La sesión cambió. Revisá el historial actualizado.');
-      nativeRecordedId=resume.id;nativeAnalysis=resume.preview;renderNativeAnalysis(nativeAnalysis,m.elapsedMs);renderThreatCoverage(m.threatCoverage);
+      nativeRecordedId=resume.id;nativePriorReceipt={previewId:resume.id,previewSha256:latest.events.preview.sha256,cutoff:latest.events.preview.availableAt};nativeAnalysis=resume.preview;renderNativeAnalysis(nativeAnalysis,m.elapsedMs);renderThreatCoverage(m.threatCoverage);
       nativeDecisionEl('journal-status').textContent='Preview registrado · recuperado sin reescritura · '+latest.events.preview.availableAt;
       const recoveredSerial=nativeDecisionSerial;
       try{const evidence=await api('native/journal/evidence',{id:resume.id});if(recoveredSerial===nativeDecisionSerial&&nativeRecordedId===resume.id){renderPriorEvidence(evidence);await renderPriorOpponentObservations(resume.id,recoveredSerial);}}catch(e){if(recoveredSerial===nativeDecisionSerial)nativeDecisionEl('prior-evidence').textContent='Evidencia previa no disponible: '+e.message;}
@@ -231,7 +232,7 @@ function startNativeDecisionWorker(input,resume=null){
  worker.onerror=e=>{if(worker!==nativeDecisionWorker)return;if(resume)invalidateNativeDecision();nativeDecisionEl('analysis-status').textContent='Error del worker: '+e.message;nativeBusy(false);};
  const {draft,rivals,rivalDraft,engineRevision,execution}=input;
  const settings=resume?(engineRevision==='native-decision-m23-v1'?resume.preview.scope.settings.baseline:resume.preview.scope.settings):undefined;
- worker.postMessage({kind:'analyze',requestId:id,payload:{catalog:nativeCatalogPayload.catalog,draft,rivals,rivalDraft,engineRevision,workers:execution?.workers??0,settings}});
+ worker.postMessage({kind:'analyze',requestId:id,payload:{priorContext:{season:input.season,regulation:input.regulation,catalogSha256:input.catalogSha256},catalog:nativeCatalogPayload.catalog,draft,rivals,rivalDraft,engineRevision,workers:execution?.workers??0,settings}});
 }
 function resumeNativePreview(record){
  if(nativeDraftBusy||nativeDecisionBusy||nativeSaving)return;
@@ -354,6 +355,7 @@ async function renderPriorOpponentObservations(id,serial){
  try{
   const report=await api('native/journal/opponent-observations',{id});
   if(serial!==nativeDecisionSerial||nativeRecordedId!==id)return;
+  nativePriorOpponent=report;
   root.querySelector('.native-opponent-history')?.remove();
   const section=element('details');section.className='native-opponent-history';
   section.append(element('summary','Opponent Intel · observaciones anteriores al preview'),element('p','Season actual: '+report.sessions.sameSeason+' sesiones · otras seasons: '+report.sessions.otherSeason+' · sin Learning ni probabilidades.'));
@@ -391,7 +393,7 @@ nativeDecisionEl('save-preview').onclick=()=>{
  journalAction(async serial=>{
   const r=await api('native/journal/preview',{input:nativeDecisionInput,preview:nativeAnalysis});
   if(serial!==nativeDecisionSerial)return;
-  nativeRecordedId=r.session;nativeDecisionEl('journal-status').textContent='Preview registrado antes del reveal · '+r.availableAt;
+  nativeRecordedId=r.session;nativePriorReceipt={previewId:r.session,previewSha256:r.sha256,cutoff:r.availableAt};nativeDecisionEl('journal-status').textContent='Preview registrado antes del reveal · '+r.availableAt;
   const evidence=await api('native/journal/evidence',{id:r.session});
   if(serial===nativeDecisionSerial){renderPriorEvidence(evidence);await renderPriorOpponentObservations(r.session,serial);}
  },nativeDecisionEl('journal-status'));
@@ -512,6 +514,7 @@ function renderThreatCoverage(report){
 function renderThreatAudit(r,ms){
  const root=nativeDecisionEl('threat-result');root.replaceChildren(element('p','Auditoría M31 · '+(ms/1000).toFixed(2)+' s · mismos planes, sin modificar ranking.'));
  for(const row of r.rows){root.append(element('p',row.name+' · faltaban '+row.missing.length+' mecanismos de control · '+row.remaining.length+' aún sin cubrir'));
+  if(row.observed?.eligible.length)root.append(element('p',row.observed.eligible.length+' observaciones repetidas elegibles · '+row.observed.remaining.length+' sin incluir por presupuesto.'));
   if(row.axes){const labels={control:'Control',offense:'Tipo / categoría ofensiva',ability:'Habilidad',item:'Item (lista acotada)'};const d=element('details');d.append(element('summary','Cobertura por dimensión · '+row.name));for(const [key,a] of Object.entries(row.axes))d.append(element('p',labels[key]+' · '+a.missing.length+' omitidos, '+(a.missing.length-a.remaining.length)+' recuperados · restantes: '+(a.remaining.join(' / ')||'ninguno')));root.append(d);}
  }
  for(const [label,g] of [['Hipótesis originales',r.baseline],['Hipótesis adicionales',r.additional]]){
@@ -528,7 +531,7 @@ nativeDecisionEl('threat-audit').onclick=()=>{
  if(!nativeUnified()||nativeSaving||nativeDecisionBusy||!nativeDecisionWorker||!nativeLive?.read?.best?.plan)return;
  const {reveal,bring,lead,mega,read}=nativeLive,plans=[read.best?.plan,read.alternative?.plan].filter(Boolean);
  nativeThreatAudit=null;nativeBusy(true);nativeDecisionEl('threat-result').textContent='Evaluando las mismas acciones contra más hipótesis…';
- nativeDecisionWorker.postMessage({kind:'threat-audit',requestId:++nativeDecisionSerial,payload:{reveal,selection:{bring,lead,mega},plans,variantMode:nativeDecisionEl('threat-mode').value}});
+ nativeDecisionWorker.postMessage({kind:'threat-audit',requestId:++nativeDecisionSerial,payload:{reveal,selection:{bring,lead,mega},plans,variantMode:nativeDecisionEl('threat-mode').value,prior:nativePriorOpponent,priorReceipt:nativePriorReceipt}});
 };
 nativeDecisionEl('threat-export').onclick=()=>{
  if(nativeThreatAudit&&nativeLive)downloadLocalJson({format:'team-lab-threat-audit-v1',input:nativeDecisionInput,live:nativeLive,diagnostic:nativeThreatAudit},'team-lab-threat-audit.json');
@@ -538,6 +541,7 @@ function renderThreatShadow(r,ms){
  if(!r.candidate){root.append(element('p',r.status==='insufficient-variant-families'?'Variantes insuficientes para separar búsqueda y validación.':'Búsqueda incompleta; no se propone un candidato.'));return;}
  const labels={'same-plan':'Conserva el plan original','observed-model-regression':'Se detectó regresión en al menos un grupo','conditional-nonregression-held-worst-improved':'Mejora condicional en peor rama reservada, sin regresión en los grupos evaluados','no-demonstrated-held-worst-improvement':'No demuestra mejora en peor rama reservada','incomplete-comparison':'Comparación incompleta'};
  root.append(element('strong',labels[r.verdict]??r.verdict));
+ if(r.prior)root.append(element('small',r.prior.used?'Prioridad a reportes repetidos de la season del preview. No se asume build conjunta.':'Sin observaciones repetidas aplicadas a estas variantes.'));
  const roster=nativeDecisionInput.draft.members,actor=id=>id?.[0]==='o'?roster[Number(id.slice(1))-1]?.name:nativeDecisionInput.rivals[Number(id?.slice(1))-1];
  for(const a of r.candidate){const info=nativeKnowledge.getOptions(actor(a.actor)),move=info?.moves.find(m=>m.id===a.move)?.name??a.move??a.kind;
   root.append(element('p',actor(a.actor)+' · '+move+(a.target?' → '+actor(a.target):'')+(a.replacement?' · entra '+actor(a.replacement):'')));
@@ -555,7 +559,7 @@ nativeDecisionEl('threat-shadow').onclick=()=>{
  if(!nativeUnified()||nativeSaving||nativeDecisionBusy||!nativeDecisionWorker||!nativeLive?.read?.best?.plan)return;
  const {reveal,bring,lead,mega,read}=nativeLive;
  nativeThreatShadow=null;nativeBusy(true);nativeDecisionEl('threat-shadow-result').textContent='Buscando candidato y evaluando familias reservadas…';
- nativeDecisionWorker.postMessage({kind:'threat-shadow',requestId:++nativeDecisionSerial,payload:{reveal,selection:{bring,lead,mega},original:read.best.plan,variantMode:nativeDecisionEl('threat-mode').value}});
+ nativeDecisionWorker.postMessage({kind:'threat-shadow',requestId:++nativeDecisionSerial,payload:{reveal,selection:{bring,lead,mega},original:read.best.plan,variantMode:nativeDecisionEl('threat-mode').value,prior:nativePriorOpponent,priorReceipt:nativePriorReceipt}});
 };
 nativeDecisionEl('threat-shadow-export').onclick=()=>{
  if(nativeThreatShadow&&nativeLive)downloadLocalJson({format:'team-lab-threat-shadow-v1',input:nativeDecisionInput,live:nativeLive,diagnostic:nativeThreatShadow},'team-lab-threat-shadow.json');

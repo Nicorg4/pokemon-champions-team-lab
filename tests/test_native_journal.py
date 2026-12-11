@@ -216,6 +216,8 @@ class NativeJournalTests(unittest.TestCase):
         self.j.register_save({'id':early,'expectedRevision':2,'draft':d,'reason':'Early review'})
         target=self.j.preview(fixture())['session']
         first=self.j.opponent_observations({'id':target})
+        self.assertEqual(first['previewId'],target)
+        self.assertEqual(first['previewSha256'],self.j.read(target)['preview']['sha256'])
         d['rivalObservations'][0]['item']='Future correction'
         self.j.register_save({'id':early,'expectedRevision':3,'draft':d,'reason':'Later review'})
         self.j.feedback({**feedback(pending),'register':{'expectedRevision':1,'draft':dp}})

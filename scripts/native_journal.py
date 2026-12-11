@@ -440,7 +440,7 @@ class NativeJournal:
                     events=self._read(sid)
                     yield events,self._register_read(sid,events)
             report=aggregate_opponent_observations(pre,records())
-            return {**report,'eligibleBeforeBound':total,'examined':len(ids),'truncated':total>len(ids),'clientReported':True}
+            return {**report,'previewId':pre['session'],'previewSha256':pre['sha256'],'eligibleBeforeBound':total,'examined':len(ids),'truncated':total>len(ids),'clientReported':True}
 
     def live_evidence(self,value):
         """Exact, prior, same-revision live-plan evidence.
