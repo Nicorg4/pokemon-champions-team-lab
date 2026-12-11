@@ -7,12 +7,14 @@ import argparse
 import json
 import os
 import signal
+import subprocess
 import webbrowser
 from pathlib import Path
 from backup_archive import manifest, MAX_BYTES
 from native_catalog import load_catalog
 from native_journal import NativeJournal,encode,now
-from native_drafts import DraftStore
+from native_drafts import DraftStore,draft_shape
+from native_legacy_bridge import legacy_team_choices,legacy_draft
 from data_workspace import DataWorkspace
 from local_app import Server
 from trial_version import TRIAL_VERSION
@@ -96,6 +98,8 @@ def main():
     init=sub.add_parser('init');init.add_argument('--catalog',default='private/catalog/showdown-md.json');init.add_argument('--sha256',required=True)
     init.add_argument('--backup');init.add_argument('--journal',default='private/native.sqlite3');init.add_argument('--port',type=int,default=8765)
     sub.add_parser('check')
+    sub.add_parser('teams')
+    audit=sub.add_parser('audit');which=audit.add_mutually_exclusive_group(required=True);which.add_argument('--team');which.add_argument('--draft',type=Path)
     exp=sub.add_parser('export');exp.add_argument('output')
     run=sub.add_parser('run');run.add_argument('--no-browser',action='store_true')
     a=p.parse_args()
@@ -105,6 +109,20 @@ def main():
     c,catalog,path,raw,meta=load_trial(ROOT,a.config)
     if a.command=='check':
         print(json.dumps({'status':'PASS','trialVersion':TRIAL_VERSION,'catalogSha256':catalog['sha256'],'backup':meta,'journalExists':path.is_file(),'officialLegality':'unknown','learningActive':False}))
+        return
+    if a.command=='teams':
+        print(json.dumps({'teams':legacy_team_choices(json.loads(raw)) if raw is not None else [],'sourceBackup':meta},ensure_ascii=False));return
+    if a.command=='audit':
+        if a.team is not None:
+            if raw is None:raise ValueError('No source backup configured')
+            draft=legacy_draft(json.loads(raw),{'key':a.team})
+        else:
+            with a.draft.open('rb') as f:body=f.read(65537)
+            if len(body)>65536:raise ValueError('Draft too large')
+            draft=json.loads(body)
+        draft_shape(draft)
+        result=subprocess.run(['node',str(ROOT/'scripts/trial_audit.mjs'),str(private_path(ROOT,c['catalog'],'.json')),catalog['sha256']],input=encode(draft),timeout=45)
+        if result.returncode:raise SystemExit(result.returncode)
         return
     if os.name=='nt':raise RuntimeError('Native trial currently requires POSIX private file permissions; use Linux/macOS or WSL inside its Linux filesystem')
     if a.command=='export':
@@ -132,4 +150,4 @@ def main():
 
 if __name__=='__main__':
     try:main()
-    except (ValueError,OSError,RuntimeError) as e:raise SystemExit('Trial: '+str(e))
+    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as e:raise SystemExit('Trial: '+str(e))
