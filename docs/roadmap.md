@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M25.9, 2026-12-10)
+## Current checkpoint (M26 / Trial 0.1.0-rc.1, 2026-12-10)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -31,6 +31,7 @@ than copying legacy behavior or tuning for one team. Main remains untouched.
 | M23 | Explicit consolidated native preview + reserve lead refinement + widened Live T1 with same-plan accuracy/T2 diagnostics; versioned journal/replay, exact prior plan evidence, compact cache parity, full default three-team cold-start and private A/B review |
 | M24 | Explicit trial launcher, persistent private draft revisions, session review and deferred feedback after restart, quick opponent preview, complete bounded evidence export |
 | M25 | Direct pressure parity, deterministic 2/4-worker M23 Analyze with exact snapshots, one-time pinned catalog adoption, source-resolved private review preparation, backup provenance audit and trial feedback notes |
+| M26 | First verified source-only Competitive Trial 0.1.0-rc.1 package, clean fresh catalog build, actual source browser and replay gate, exact local legacy build conversion check and private audit CLI |
 
 See [M12](m12-entry-state-tailwind.md), [M13](m13-entry-projection.md),
 [M14](m14-product-tools.md), [M15](m15-native-catalog.md), [M15 native workspace](m15-native-workspace.md).
@@ -47,11 +48,11 @@ default, and is not certified as a replacement.
 1. Restore the exact current I5b/GK-01 original HTML, latest schema-36 backup
    and private projection pack/bundle. Run input preflight, full import and
    metadata preservation, historical semantic cases and actual legacy vs
-   native recommendations. Old Engine 51 backup conversion is not this gate.
+   native recommendations. Exact structural Engine 51 conversion now verified (five teams, 30 builds); this is not the current Engine 52 gate.
 2. Run actual private current-build A/B and collect attributable M23 feedback;
    investigate negative withheld-response controls without tuning on the
    same held-out sample. Joint quartet/lead search and observable-state T2
-   remain partial. Measure latency on the user's actual teams/hardware; initial two-worker full-default control met 8 s on three authored rosters without sacrificing coverage.
+   remain partial. Measure latency on the user's actual teams/hardware; initial two-worker full-default control met 8 s on three authored rosters, but M26 reruns did not consistently meet it and the clean source browser Analyze was 13.176 s. No branch pruning.
    Do not promote M23 to the default or merge main before gates justify it.
 3. Verify official M-D legality and remaining mechanics independently;
    integrate current meta priors only with actual evidence and clear version
@@ -60,8 +61,9 @@ default, and is not certified as a replacement.
    reveals) to broader semantic controls. Exact prior plan counts and
    descriptive intervals are implemented; active learning requires actual
    attributable sample and independent holdout, not the shadow counts.
-5. Finalize data provenance, licensing and security review, local deployment
-   packaging, full browser release verification and freeze. Main stays
+5. The first source-only trial package and clean real-catalog browser gate pass.
+   Complete data provenance, licensing and security review, actual private
+   team validation, cross-platform support and stable-release certification. Main stays
    untouched until a deliberate certified release.
 
 ---
@@ -75,7 +77,8 @@ comparison, conditional continuation, accuracy and evidence gates, and
 workflow with the M16 control still available. [M24](m24-competitive-trial.md)
 adds an opt-in local trial workflow without changing the decision policy.
 [M25](m25-performance-and-preparation.md) optimizes execution of that same
-policy and improves trial preparation.
+policy and improves trial preparation. [M26 trial guide](m26-trial-01.md)
+and [M26 verification](m26-validation.md) document the first packaged candidate.
 
 ## Original milestone checklist (historical)
 

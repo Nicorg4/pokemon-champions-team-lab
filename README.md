@@ -2,13 +2,22 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: independent experimental native runtime (M25 trial), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is an explicit unified candidate for normal play through Live T1, with versioned feedback and replay. M16 remains the default control; neither is certified against legacy history or the official game. The original compatibility path remains separate.
+**Status: Competitive Trial 0.1.0-rc.1 (M26 candidate), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is an explicit unified candidate for normal play through Live T1, with versioned feedback and replay. M16 remains the default control; neither is certified against legacy history or the official game. The original compatibility path remains separate.
 
 ## Product goal
 
 Enter six legal builds and six opponents, even with zero own match history. Obtain Bring 4, lead, primary and alternative turn-one actions, and an adaptation after revealing the opposing lead. Predictions are hypotheses, not guarantees.
 
-## Competitive trial (M25)
+## Competitive Trial 0.1 candidate
+
+The first source-only candidate passed clean extracted-package setup, real
+pinned catalog generation, Chromium play workflow, restart and semantic
+replay. See [installation guide](docs/m26-trial-01.md) and [measured validation](docs/m26-validation.md).
+The tested package is the artifact of [run 48692771651](https://github.com/Nicorg4/pokemon-champions-team-lab/actions/runs/48692771651)
+at commit `6a8281e42e04484dd31b1998404924afcbf68e7b` (seven-day artifact retention).
+It is source-only, not an official installer or a stable release.
+
+## Competitive trial setup
 
 After a one-time trusted catalog preparation, adopt the inert data and
 optionally copy a legacy backup byte-for-byte:
