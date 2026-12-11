@@ -9,7 +9,7 @@ assert.ok(plans.length);
 const report=opponentThreatCoverage(k,input.rivals,{rivalDraft:input.rivalDraft});
 const result=auditThreatPlans(k,input.draft,input.rivals,live.reveal,{bring:live.bring,lead:live.lead,mega:live.mega},plans,{rivalDraft:input.rivalDraft,responseCap:8});
 assert.ok(result.baseline.covered>0);
-const summary=g=>({hypotheses:g.hypotheses,covered:g.covered,plans:g.plans.map(({index,worst,mean,branches,unsupported})=>({index,worst,mean,branches,unsupported}))});
+const summary=g=>({hypotheses:g.hypotheses,covered:g.covered,responseCoverage:g.responseCoverage,plans:g.plans.map(({index,worst,mean,branches,unsupported,modes})=>({index,worst,mean,branches,unsupported,modes}))});
 console.log(JSON.stringify({status:'PASS',scope:result.scope,missingAcrossPreview:report.missing,missingInReveal:result.rows.reduce((n,x)=>n+x.missing.length,0),remaining:result.rows.reduce((n,x)=>n+x.remaining.length,0),baseline:summary(result.baseline),additional:summary(result.additional),rankingActive:false,competitiveSuperiorityVerified:false}));
 
 const shadow=searchThreatCandidate(k,input.draft,input.rivals,live.reveal,{bring:live.bring,lead:live.lead,mega:live.mega},plans[0],{rivalDraft:input.rivalDraft,responseCap:8});

@@ -50,34 +50,41 @@ export function expandedThreatHypotheses(knowledge,names,reveal,{rivalDraft=null
   // One move replacement in an original non-Mega bulk hypothesis. Preserve
   // all baseline profiles; no powerset of mutually incompatible moves.
   const seed=initial.scenarios.find(s=>s.mega===null&&s.id.endsWith('|1|base'))??initial.scenarios.find(s=>s.mega===null);
-  for(const row of before){
-   const f=facts.find(x=>x.slot===row.slot),seen=represented.get(row.slot);
-   for(const missing of row.missing){
-    if(seen.has(missing))continue;
+  // Give both revealed actors an opportunity under a shared board cap.
+  // Choose by distinct missing mechanisms, not species or usage frequency.
+  const pools=before.map(row=>{
+   const source=seed?.pair.find(m=>m.slot===row.slot),f=facts.find(x=>x.slot===row.slot);
+   return {row,source,moves:source?[...f.moves].filter(m=>!source.moves.some(x=>x.id===m.id)).sort(byId):[]};
+  });
+  let progress=true;
+  while(progress&&baseline.scenarios.length+6*(added.length+1)<=maxBoards){
+   progress=false;
+   for(const {row,source,moves:pool} of pools){
     if(baseline.scenarios.length+6*(added.length+1)>maxBoards)break;
-    const source=seed?.pair.find(m=>m.slot===row.slot);
-    if(!source)continue;
-    const move=[...f.moves].sort(byId).find(m=>threatKeys(m).includes(missing)&&!source.moves.some(x=>x.id===m.id));
-    if(!move)continue;
-    // Replace the last move; prefer a non-damage slot when possible.
+    if(!source?.moves.length)continue;
+    const seen=represented.get(row.slot);
+    const choices=pool.map(move=>({move,novel:threatKeys(move).filter(k=>!seen.has(k))})).filter(x=>x.novel.length).sort((a,b)=>b.novel.length-a.novel.length||byId(a.move,b.move));
+    if(!choices.length)continue;
+    const {move,novel}=choices[0];
     const candidates=source.moves.map((m,i)=>({m,i})).filter(x=>moveCapability(x.m,{reserveMode:true}).kind!=='damage');
     const index=candidates.at(-1)?.i??source.moves.length-1;
     const moves=source.moves.map((m,i)=>i===index?move:m);
     const pair=seed.pair.map(m=>m.slot===row.slot?{...m,moves,assumption:{...m.assumption,kind:'one-move-coverage-stress',moves:moves.map(x=>x.id)}}:m);
-    added.push({...seed,id:seed.id+'|threat|'+row.slot+'|'+move.id,pair,evidence:'source-possibility-single-substitution',assumptions:[{slot:row.slot,addedMove:move.id,replacedMove:source.moves[index].id,reason:missing}]});
+    added.push({...seed,id:seed.id+'|threat|'+row.slot+'|'+move.id,pair,evidence:'source-possibility-single-substitution',assumptions:[{slot:row.slot,addedMove:move.id,replacedMove:source.moves[index].id,reason:novel[0],mechanisms:novel}]});
     for(const k of signature(moves))seen.add(k);
+    progress=true;
    }
   }
  }
  const expanded=expandReserveScenarios({...initial,scenarios:added});
  return {scope:'one-move-coverage-stress-v1',probabilities:null,rankingActive:false,evidence:baseline.coverage.kind,
-  baseline:baseline.scenarios,added:expanded.scenarios,rows:before.map(r=>({...r,remaining:r.missing.filter(k=>!represented.get(r.slot).has(k))})),
+  baseline:baseline.scenarios,added:expanded.scenarios,rows:before.map(r=>({...r,addedFamilies:added.filter(s=>s.assumptions[0].slot===r.slot).length,remaining:r.missing.filter(k=>!represented.get(r.slot).has(k))})),
   limits:['Unweighted source-possibility stress, not an observed or validated joint set. One move replacement only. All six reserve pairs retained for each included profile. No omitted ability/item/late-Mega coverage claim.']};
 }
 const actionKey=a=>[a.actor,a.kind,a.move??'',a.target??'',a.replacement??''].join('|');
 function responses(b,oracle,cap){
  const lists=b.actors.filter(a=>a.side==='rival').map(a=>actionCandidates(b,a));
- if(lists.length!==2)return [];
+ if(lists.length!==2)return {plans:[],total:0,actionsAvailable:0,actionsCovered:0};
  const rows=lists[0].flatMap(a=>lists[1].filter(d=>!a.replacement||a.replacement!==d.replacement).map(d=>({plan:[a,d],threat:actionThreat(b,a,oracle)+actionThreat(b,d,oracle)}))).sort((a,b)=>b.threat-a.threat||a.plan.map(actionKey).join().localeCompare(b.plan.map(actionKey).join(),'en'));
  const selected=[],used=new Set(),seen=new Set();
  while(selected.length<cap){
@@ -86,7 +93,7 @@ function responses(b,oracle,cap){
   if(!best)break;
   selected.push(best.plan);used.add(best);for(const a of best.plan)seen.add(actionKey(a));
  }
- return selected;
+ return {plans:selected,total:rows.length,actionsAvailable:new Set(rows.flatMap(r=>r.plan.map(actionKey))).size,actionsCovered:seen.size};
 }
 function lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards}){
  const {bring,lead,mega}=selection,roster=knowledge.decisionRoster(draft);
@@ -98,24 +105,48 @@ function validatePlans(plans,lead,responseCap){
  if(!Number.isInteger(responseCap)||responseCap<2||responseCap>32||!Array.isArray(plans)||!plans.length||plans.length>4)throw Error('Invalid audit bounds');
  if(plans.some(p=>!Array.isArray(p)||p.length!==2||new Set(p.map(a=>a.actor)).size!==2||p.some(a=>!lead.includes(Number(a.actor?.slice(1)))||a.actor?.[0]!=='o')))throw Error('Expected fixed own lead plans');
 }
+// Observe resolved consequences, never infer setup success merely from a
+// move being selected. Shared Trick Room can be toggled twice. Stage changes
+// at close are net changes, not causal attribution to one action.
+export function resolvedModeOutcomes(initial,actions,result){
+ const rows=[];
+ for(const a of actions){
+  const actor=initial.actors.find(x=>x.id===a.actor),m=actor?.moves.find(x=>x.id===a.move);
+  if(!m||!['tailwind','trickroom','boost','screen'].includes(m.kind))continue;
+  const after=result.actors.find(x=>x.id===actor.id);
+  const acted=result.trace.some(x=>x.type==='act'&&x.actor===a.actor&&x.move===a.move);
+  const cancelled=result.trace.some(x=>x.type==='cancel'&&x.actor===a.actor&&x.move===a.move);
+  const endActive=m.kind==='trickroom'?result.field.trickRoom>0:m.kind==='tailwind'?result.field[actor.side].tailwind>0:m.kind==='screen'?result.field[actor.side][m.screen]>0:
+   !!after&&after.hp>0&&!after.swallowedBy&&Object.keys(m.boosts??{}).some(k=>after.stages[k]>actor.stages[k]);
+  rows.push({side:actor.side,kind:m.kind,acted,cancelled,endActive,actorSurvives:!!after&&after.hp>0&&!after.swallowedBy});
+ }
+ return rows;
+}
+function accumulateModes(target,rows){
+ for(const r of rows){
+  const key=r.side+':'+r.kind,entry=target[key]??={selected:0,acted:0,cancelled:0,endActive:0,actorSurvives:0};
+  entry.selected++;for(const k of ['acted','cancelled','endActive','actorSurvives'])entry[k]+=Number(r[k]);
+ }
+}
 function evaluateBoards(boards,plans,oracle,responseCap){
-  const rows=plans.map((_,i)=>({index:i,worst:null,mean:null,branches:0,unsupported:0,witness:null,sum:0}));
-  let covered=0;
+  const rows=plans.map((_,i)=>({index:i,worst:null,mean:null,branches:0,unsupported:0,witness:null,sum:0,modes:{}}));
+  let covered=0;const responseCoverage={sampled:0,available:0,actionsCovered:0,actionsAvailable:0};
   for(const {id,board:b} of boards){
    if(!b)continue;
-   const q=responses(b,oracle,responseCap);if(!q.length)continue;covered++;
+   const sample=responses(b,oracle,responseCap),q=sample.plans;if(!q.length)continue;covered++;
+   responseCoverage.sampled+=q.length;responseCoverage.available+=sample.total;responseCoverage.actionsCovered+=sample.actionsCovered;responseCoverage.actionsAvailable+=sample.actionsAvailable;
    for(const [i,p] of plans.entries()){
     const row=rows[i];
     if(p.some(a=>!actionCandidates(b,b.actors.find(x=>x.id===a.actor)).some(x=>actionKey(x)===actionKey(a)))){row.unsupported++;continue;}
     for(const r of q){
      const x=simulateTurn(b,[...p,...r],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(x,oracle,{dedupeThreats:true}).score;
-     row.branches++;row.sum+=v;
+     row.branches++;row.sum+=v;accumulateModes(row.modes,resolvedModeOutcomes(b,[...p,...r],x));
      if(row.worst===null||v<row.worst){row.worst=v;row.witness={scenario:id,opponent:r,trace:x.trace};}
     }
    }
   }
   for(const r of rows){r.mean=r.branches?r.sum/r.branches:null;delete r.sum;}
-  return {hypotheses:boards.length,covered,plans:rows};
+  return {hypotheses:boards.length,covered,responseCoverage,plans:rows};
  }
 
 export function auditThreatPlans(knowledge,draft,names,reveal,selection,plans,{rivalDraft=null,maxBoards=96,responseCap=16}={}){
@@ -133,7 +164,10 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
  const family=s=>s.id.split('|reserve|')[0],families=[...new Set(h.added.map(family))];
  const common={scope:'threat-shadow-candidate-v1',rankingActive:false,probabilities:null,selectionUsedHoldout:false,independentGameEvidence:false};
  if(families.length<2)return {...common,status:'insufficient-variant-families',families:families.length,candidate:null};
- const heldIds=new Set(families.filter((_,i)=>i%3===2));
+ const heldIds=new Set();
+ // Stratify by rival slot where enough families exist. Never split reserve siblings.
+ for(const row of h.rows){const fs=families.filter(id=>h.added.some(s=>family(s)===id&&s.assumptions[0].slot===row.slot));
+  if(fs.length>=2){const chosen=fs.filter((_,i)=>i%3===2);for(const id of chosen.length?chosen:[fs.at(-1)])heldIds.add(id);}}
  if(!heldIds.size)heldIds.add(families.at(-1));
  const fit=h.added.filter(s=>!heldIds.has(family(s))),held=h.added.filter(s=>heldIds.has(family(s)));
  const training=boards([...h.baseline,...fit]);

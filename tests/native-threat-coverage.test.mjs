@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate} from '../src/engine/native-threat-coverage.mjs';
+import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes} from '../src/engine/native-threat-coverage.mjs';
+import {initializeBoard,simulateTurn,createDamageOracle} from '../src/engine/native-turn.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 function setup(){
  const {catalog,draft}=tacticalFixture(),sample=catalog.moves.find(m=>m.id==='protect');
@@ -45,4 +46,23 @@ test('shadow candidate withholds complete variant families before selection',()=
  assert.equal(JSON.stringify({draft,names,p,selection}),before);
  const known=searchThreatCandidate(k,draft,names,[3,4],selection,p,{rivalDraft:draft});
  assert.equal(known.status,'insufficient-variant-families');assert.equal(known.candidate,null);
+});
+
+test('tight threat budget reaches both rival slots rather than exhausting the first',()=>{
+ const {k,names}=setup(),base=expandedThreatHypotheses(k,names,[1,2],{maxBoards:96}).baseline.length;
+ const h=expandedThreatHypotheses(k,names,[1,2],{maxBoards:base+12});
+ assert.ok(h.rows.every(r=>r.missing.length>0));
+ assert.deepEqual(h.rows.map(r=>r.addedFamilies),[1,1]);
+ assert.equal(h.added.length,12);assert.equal(h.baseline.length,base);
+});
+test('mode outcomes distinguish cancelled setup, actual board and shared TR toggles',()=>{
+ const {k,draft}=setup(),r=k.decisionRoster(draft),b=initializeBoard(r.slice(0,2),r.slice(2,4)),o=createDamageOracle();
+ const actions=[{actor:'o1',kind:'damage',move:'fakeout',target:'r3'},{actor:'r3',kind:'tailwind',move:'tailwind',target:null}];
+ const denied=resolvedModeOutcomes(b,actions,simulateTurn(b,actions,o));
+ assert.deepEqual(denied,[{side:'rival',kind:'tailwind',acted:false,cancelled:true,endActive:false,actorSurvives:true}]);
+ const alone=actions.slice(1),success=resolvedModeOutcomes(b,alone,simulateTurn(b,alone,o));
+ assert.equal(success[0].acted,true);assert.equal(success[0].endActive,true);
+ const room=[{actor:'o2',kind:'trickroom',move:'trickroom',target:null},{actor:'r4',kind:'trickroom',move:'trickroom',target:null}];
+ const rr=resolvedModeOutcomes(b,room,simulateTurn(b,room,o));
+ assert.equal(rr.length,2);assert.ok(rr.every(x=>x.acted&&!x.endActive));
 });
