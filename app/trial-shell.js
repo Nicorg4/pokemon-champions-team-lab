@@ -115,7 +115,7 @@ function initTrialShell(state){
  recommendation.querySelector('#trial-bring-cards').after(alternatives);
  const selected=shellNode('p','trial-live-selection',null,'trial-live-selection');alternatives.after(selected);
  recommendation.querySelector('#trial-bring-cards').before(bringHeading);
- const previewReads=$('native-preview-reads').closest('details');
+ const previewReads=recommendation.querySelector('#native-preview-reads').closest('details');
  previewReads.open=true;
  previewReads.classList.add('trial-preview-plan');
  previewReads.querySelector('summary').textContent='T1 de la recomendación original · hipótesis rival (no revelada)';
@@ -498,7 +498,7 @@ function installTrialSelectSearch(select,id,description,wrapperClass,resultsId=i
  const render=()=>{const rows=matches();results.replaceChildren();results.hidden=!search.value.trim();for(const o of rows)results.append(shellButton(null,o.textContent,()=>choose(o)));if(!rows.length)results.append(element('small','Sin coincidencias'));};
  search.oninput=render;
  search.onkeydown=e=>{
-  if(e.key==='Escape'&&search.value){e.stopPropagation();search.value='';render();}
+  if(e.key==='Escape'&&search.value){e.preventDefault();e.stopPropagation();search.value='';render();}
   if(e.key==='ArrowDown'&&!results.hidden){e.preventDefault();results.querySelector('button')?.focus();}
   if(e.key==='Enter'){e.preventDefault();const rows=matches();if(rows.length===1)choose(rows[0]);}
  };
