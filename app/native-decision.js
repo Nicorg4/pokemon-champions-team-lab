@@ -520,7 +520,7 @@ function renderThreatCoverage(report){
 }
 function renderPreviewChallenge(r,ms){
  const root=nativeDecisionEl('preview-challenge-result');root.replaceChildren(element('p','Comparación pre-reveal · '+(ms/1000).toFixed(2)+' s · '+r.searchBranches+' ramas de búsqueda.'));
- for(const x of r.rows)root.append(element('p','#'+x.rank+' · '+namesFor(x.bring)+' · Lead '+namesFor(x.lead)+' · '+(x.complete?'peor '+number(x.worst)+' / media de peores '+number(x.meanPairWorst):'cobertura incompleta')));
+ for(const x of r.rows){root.append(element('p','#'+x.rank+' · '+namesFor(x.bring)+' · Lead '+namesFor(x.lead)+' · '+(x.complete?'peor '+number(x.worst)+' / media de peores '+number(x.meanPairWorst):'cobertura incompleta')));const missing=x.reads.filter(y=>!y.complete);if(missing.length){const d=element('details');d.append(element('summary',missing.length+'/15 pares no evaluables'));for(const y of missing)d.append(element('p',y.pair.map(i=>nativeDecisionInput.rivals[i-1]).join(' / ')+' · '+y.searchStatus+' · '+y.searchScope.covered+'/'+y.searchScope.hypotheses+' tableros · '+y.searchScope.commonActions.map(a=>a.actor+': '+a.common+' acciones comunes').join(' / ')));root.append(d);}}
  root.append(element('strong',r.selectedRank===null?'Comparación incompleta; no hay candidato':'Candidato de búsqueda #'+r.selectedRank+' · '+(r.verdict==='same-finalist'?'mismo finalista':r.verdict)));
  if(r.held)root.append(element('p','Pares reservados completos '+r.held.coveredPairs+'/15 · Δ peor '+(r.held.deltaWorst===null?'—':number(r.held.deltaWorst))+' · Δ media '+(r.held.deltaMeanPairWorst===null?'—':number(r.held.deltaMeanPairWorst))));
  root.append(element('small','La selección experimental no usa el lead real ni las familias reservadas. M23 permanece activo.'));

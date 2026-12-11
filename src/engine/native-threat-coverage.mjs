@@ -280,16 +280,20 @@ function accumulateModes(target,rows){
   entry.selected++;for(const k of ['acted','cancelled','endActive','actorSurvives'])entry[k]+=Number(r[k]);
  }
 }
+function legalPlan(b,p){
+ if(!b||!Array.isArray(p)||p.length!==2||new Set(p.map(a=>a.actor)).size!==2||p[0].replacement&&p[0].replacement===p[1].replacement)return false;
+ return p.every(a=>{const actor=b.actors.find(x=>x.id===a.actor&&x.side==='ours');return !!actor&&actionCandidates(b,actor).some(x=>actionKey(x)===actionKey(a));});
+}
 function evaluateBoards(boards,plans,oracle,responseCap){
-  const rows=plans.map((_,i)=>({index:i,worst:null,mean:null,branches:0,unsupported:0,witness:null,sum:0,modes:{}}));
-  let covered=0;const responseCoverage={sampled:0,available:0,actionsCovered:0,actionsAvailable:0};
+  const rows=plans.map((_,i)=>({index:i,worst:null,mean:null,branches:0,unsupported:0,unsupportedExamples:[],witness:null,sum:0,modes:{}}));
+  let covered=0;const excluded=[];const responseCoverage={sampled:0,available:0,actionsCovered:0,actionsAvailable:0};
   for(const {id,board:b} of boards){
-   if(!b)continue;
-   const sample=responses(b,oracle,responseCap),q=sample.plans;if(!q.length)continue;covered++;
+   if(!b){excluded.push({id,reason:'unresolved-board'});continue;}
+   const sample=responses(b,oracle,responseCap),q=sample.plans;if(!q.length){excluded.push({id,reason:'no-rival-response'});continue;}covered++;
    responseCoverage.sampled+=q.length;responseCoverage.available+=sample.total;responseCoverage.actionsCovered+=sample.actionsCovered;responseCoverage.actionsAvailable+=sample.actionsAvailable;
    for(const [i,p] of plans.entries()){
     const row=rows[i];
-    if(p.some(a=>!actionCandidates(b,b.actors.find(x=>x.id===a.actor)).some(x=>actionKey(x)===actionKey(a)))){row.unsupported++;continue;}
+    if(!legalPlan(b,p)){row.unsupported++;if(row.unsupportedExamples.length<8)row.unsupportedExamples.push(id);continue;}
     for(const r of q){
      const x=simulateTurn(b,[...p,...r],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(x,oracle,{dedupeThreats:true}).score;
      row.branches++;row.sum+=v;accumulateModes(row.modes,resolvedModeOutcomes(b,[...p,...r],x));
@@ -298,8 +302,61 @@ function evaluateBoards(boards,plans,oracle,responseCap){
    }
   }
   for(const r of rows){r.mean=r.branches?r.sum/r.branches:null;delete r.sum;}
-  return {hypotheses:boards.length,covered,responseCoverage,plans:rows};
+  return {hypotheses:boards.length,covered,excluded,responseCoverage,plans:rows};
  }
+
+// M31.16: strict common-action search, deliberately separate from M23.
+// First intersect selectable actions, then bound the joint plan pool.
+// No outcome from hidden/withheld boards participates in this search.
+export function searchCommonOpenings(boards,{ownCap=8,responseCap=6,seedPlan=null}={}){
+ if(!Array.isArray(boards)||!boards.length||boards.length>96||!Number.isInteger(ownCap)||ownCap<2||ownCap>24||!Number.isInteger(responseCap)||responseCap<2||responseCap>16)throw Error('Invalid common search bounds');
+ const oracle=createDamageOracle({keyMode:'compact',pressureMode:'direct'}),excluded=[],contexts=[];
+ const actorIds=boards.find(x=>x.board)?.board.actors.filter(x=>x.side==='ours').map(x=>x.id).sort()??[];
+ for(const {id,board:b} of boards){
+  if(!b){excluded.push({id,reason:'unresolved-board'});continue;}
+  const ids=b.actors.filter(x=>x.side==='ours').map(x=>x.id).sort();
+  if(ids.length!==2||ids.join()!==actorIds.join()){excluded.push({id,reason:'inconsistent-own-lead'});continue;}
+  const lists=actorIds.map(id=>actionCandidates(b,b.actors.find(x=>x.id===id)));
+  const sample=responses(b,oracle,responseCap);
+  if(!sample.plans.length){excluded.push({id,reason:'no-rival-response'});continue;}
+  if(lists.some(l=>!l.length)){excluded.push({id,reason:'no-own-action'});continue;}
+  contexts.push({id,board:b,lists,sample});
+ }
+ const common=actorIds.map((id,i)=>{
+  const maps=contexts.map(c=>new Map(c.lists[i].map(a=>[actionKey(a),a])));
+  return {actor:id,available:maps.map(m=>m.size),actions:maps.length?[...maps[0]].filter(([k])=>maps.every(m=>m.has(k))).map(([,a])=>a):[]};
+ });
+ const scope={hypotheses:boards.length,covered:contexts.length,excluded,commonActions:common.map(({actor,available,actions})=>({actor,minAvailable:available.length?Math.min(...available):0,maxAvailable:available.length?Math.max(...available):0,common:actions.length})),jointAvailable:0,jointEvaluated:0,probabilities:null};
+ const fail=reason=>({status:reason,scope,candidate:null,metrics:{branches:0}});
+ if(excluded.length||contexts.length!==boards.length)return fail('incomplete-board-coverage');
+ if(common.length!==2||common.some(x=>!x.actions.length))return fail('no-common-action');
+ const value=new Map(common.flatMap(c=>c.actions.map(a=>[actionKey(a),contexts.map(x=>actionThreat(x.board,a,oracle))])));
+ const rank=plan=>{
+  const [a,b]=plan.map(x=>value.get(actionKey(x))),scores=a.map((v,i)=>v+b[i]);
+  return {plan,key:plan.map(actionKey).sort().join(';'),worst:Math.min(...scores),mean:scores.reduce((s,v)=>s+v,0)/scores.length};
+ };
+ const all=common[0].actions.flatMap(a=>common[1].actions.filter(b=>!a.replacement||a.replacement!==b.replacement).map(b=>rank([a,b]))).sort((a,b)=>b.worst-a.worst||b.mean-a.mean||a.key.localeCompare(b.key,'en'));
+ scope.jointAvailable=all.length;
+ if(!all.length)return fail('no-common-joint-plan');
+ const selected=new Map(),seen=new Set();
+ const add=r=>{if(r&&!selected.has(r.key)&&selected.size<ownCap){selected.set(r.key,r);for(const a of r.plan)seen.add(actionKey(a));}};
+ if(seedPlan&&contexts.every(c=>legalPlan(c.board,seedPlan)))add(all.find(x=>x.key===seedPlan.map(actionKey).sort().join(';')));
+ add(all[0]);
+ // Reserve the best available joint plan targeting each visible slot;
+ // target existence is already common, not inferred from one hidden set.
+ for(const id of [...new Set(all.flatMap(r=>r.plan.map(a=>a.target).filter(Boolean)))].sort())add(all.find(r=>r.plan.every(a=>a.kind==='damage'&&(a.target===id||a.target===null))));
+ while(selected.size<ownCap){
+  let best=null,novel=-1;
+  for(const r of all){if(selected.has(r.key))continue;const n=r.plan.filter(a=>!seen.has(actionKey(a))).length;if(n>novel){best=r;novel=n;if(n===2)break;}}
+  if(!best)break;add(best);
+ }
+ const pool=[...selected.values()];scope.jointEvaluated=pool.length;
+ // Score the exact same response sample used by the fixed-plan audit.
+ const result=evaluateBoards(boards,pool.map(x=>x.plan),oracle,responseCap);
+ const ranked=result.plans.filter(x=>x.unsupported===0&&x.branches>0).map(x=>({...x,key:pool[x.index].key,plan:pool[x.index].plan})).sort((a,b)=>b.worst-a.worst||b.mean-a.mean||a.key.localeCompare(b.key,'en'));
+ const candidate=ranked[0]??null;
+ return {status:candidate&&result.covered===boards.length?'conditional-comparison':'incomplete-plan-coverage',scope,candidate,alternative:ranked[1]??null,metrics:{branches:result.plans.reduce((n,x)=>n+x.branches,0)}};
+}
 
 export function auditThreatPlans(knowledge,draft,names,reveal,selection,plans,{rivalDraft=null,maxBoards=96,responseCap=16,variantMode='control',prior=null,priorContext=null}={}){
  const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards,variantMode,prior,priorContext});
@@ -361,9 +418,9 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
  if(!heldIds.size)heldIds.add(families.at(-1));
  const fit=h.added.filter(s=>!heldIds.has(family(s))),held=h.added.filter(s=>heldIds.has(family(s)));
  const training=boards([...h.baseline,...fit]);
- const search=compareResolvedOpenings(training,{ownPlans:16,rivalPlans:16,baselinePlans:8,baselineGroupPlans:8,baselineRivalPlans:6,holdoutLimit:0});
+ const search=variantMode==='mixed'?searchCommonOpenings(training,{ownCap:16,responseCap,seedPlan:original}):compareResolvedOpenings(training,{ownPlans:16,rivalPlans:16,baselinePlans:8,baselineGroupPlans:8,baselineRivalPlans:6,holdoutLimit:0});
  const partition={baseline:h.baseline.map(s=>s.id),fit:fit.map(s=>s.id),held:held.map(s=>s.id),fitFamilies:families.filter(f=>!heldIds.has(f)),heldFamilies:[...heldIds]};
- if(!search.candidate?.plan||search.scope.covered!==training.length)return {...common,status:'incomplete-search',partition,candidate:null};
+ if(!search.candidate?.plan||search.scope.covered!==training.length)return {...common,status:'incomplete-search',partition,searchScope:search.scope,searchStatus:search.status,candidate:null};
  const candidate=search.candidate.plan,oracle=createDamageOracle(),plans=[original,candidate];
  const groups={baseline:evaluateBoards(boards(h.baseline),plans,oracle,responseCap),fit:evaluateBoards(boards(fit),plans,oracle,responseCap)};
  const proposal=trainingShadowGate(original,candidate,groups.baseline,groups.fit);
@@ -373,7 +430,7 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
  const samePlan=original.map(actionKey).sort().join(';')===candidate.map(actionKey).sort().join(';');
  const deltas=Object.fromEntries(Object.entries(groups).map(([k,g])=>[k,g.plans.every(p=>p.worst!==null)?{worst:g.plans[1].worst-g.plans[0].worst,mean:g.plans[1].mean-g.plans[0].mean}:null]));
  const verdict=!comparable?'incomplete-comparison':samePlan?'same-plan':Object.values(deltas).some(d=>d.worst<0||d.mean<0)?'observed-model-regression':deltas.held.worst>0?'conditional-nonregression-held-worst-improved':'no-demonstrated-held-worst-improvement';
- return {...common,status:comparable?'conditional-comparison':'incomplete-comparison',partition,candidate,groups,searchBranches:search.metrics.branches,
+ return {...common,status:comparable?'conditional-comparison':'incomplete-comparison',partition,candidate,groups,searchScope:search.scope,searchBranches:search.metrics.branches,
   samePlan,deltas,verdict,proposal:{...proposal,heldDelta:comparablePlans(groups.held)?proposal.selected==='original'?{worst:0,mean:0}:deltas.held:null},continuation:pairedContinuation(boards(held),plans,groups.held,oracle),
   limits:[...h.limits,'Held-out complete move-substitution families, not independent real matches. Fixed original and candidate compared on same response sample. No automatic promotion.']};
 }
@@ -407,16 +464,16 @@ export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=
  function sample(c,scenarios,plan){
   if(!scenarios.length)return {hypotheses:0,covered:0,worst:null,mean:null,branches:0,unsupported:0,complete:false};
   const g=evaluateBoards(make(c,scenarios),[plan],oracle,responseCap),p=g.plans[0];
-  return {hypotheses:g.hypotheses,covered:g.covered,worst:p.worst,mean:p.mean,branches:p.branches,unsupported:p.unsupported,complete:g.covered===g.hypotheses&&p.unsupported===0&&p.branches>0,responseCoverage:g.responseCoverage};
+  return {hypotheses:g.hypotheses,covered:g.covered,excluded:g.excluded,unsupportedExamples:p.unsupportedExamples,worst:p.worst,mean:p.mean,branches:p.branches,unsupported:p.unsupported,complete:g.covered===g.hypotheses&&p.unsupported===0&&p.branches>0,responseCoverage:g.responseCoverage};
  }
  const rows=[];let completed=0,searchBranches=0;
  for(const c of candidates){
   const reads=[];
   for(const u of universes){
-   const train=[...u.baseline,...u.fit],s=compareResolvedOpenings(make(c,train),{ownPlans:6,rivalPlans:4,baselinePlans:4,baselineGroupPlans:4,baselineRivalPlans:4,holdoutLimit:0,keyMode:'compact',pressureMode:'direct'});
+   const train=[...u.baseline,...u.fit],s=searchCommonOpenings(make(c,train),{ownCap:8,responseCap});
    searchBranches+=s.metrics.branches;
    const plan=s.candidate?.plan??null,fit=plan?sample(c,train,plan):null;
-   reads.push({pair:u.pair,plan,fit,complete:!!fit?.complete&&s.scope.covered===train.length});
+   reads.push({pair:u.pair,plan,fit,searchStatus:s.status,searchScope:s.scope,complete:!!fit?.complete&&s.scope.covered===train.length});
    onProgress({completed:++completed,total:candidates.length*universes.length,branches:searchBranches});
   }
   const complete=reads.every(r=>r.complete);
@@ -428,7 +485,7 @@ export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=
  const audit={scope:'mixed-preview-finalists-v1',rankingActive:false,probabilities:null,automaticPromotion:false,selectionUsedHoldout:false,independentGameEvidence:false,prior:admitted??null,
   rows,selectedRank:candidate?.rank??null,status:candidate?'conditional-comparison':'incomplete-comparison',searchBranches,held:null,
   partition:universes.map(u=>({pair:u.pair,baseline:u.baseline.map(s=>s.id),fit:u.fit.map(s=>s.id),held:u.held.map(s=>s.id),fitFamilies:u.fitFamilies,heldFamilies:u.heldFamilies})),
-  limits:['Top fixed M23 finalists only, not exhaustive Bring/Lead/Mega search. One lead locked before reveal; plan conditional on each of 15 possible revealed pairs.','Shared rival profiles selected against six base own builds. Same response enumeration policy, not identical concrete targets across different own leads.','Selection uses worst sampled fit branch, then mean of pair worst scores; no usage probabilities. Withheld families never select a candidate. No real reveal input.']};
+  limits:['Top fixed M23 finalists only, not exhaustive Bring/Lead/Mega search. One lead locked before reveal; plan conditional on each of 15 possible revealed pairs.','Shared rival profiles selected against six base own builds. Same response enumeration policy, not identical concrete targets across different own leads.','Every selected T1 plan is selectable in every training board. Selection uses worst sampled fit branch, then mean of pair worst scores; no usage probabilities. Withheld families never select a candidate. No real reveal input.']};
  if(!candidate)return audit;
  const heldRows=universes.map((u,i)=>({pair:u.pair,original:sample(original,u.held,original.reads[i].plan),candidate:sample(candidate,u.held,candidate.reads[i].plan)}));
  const valid=heldRows.filter(r=>r.original.complete&&r.candidate.complete);

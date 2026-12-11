@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists,trainingShadowGate} from '../src/engine/native-threat-coverage.mjs';
+import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists,trainingShadowGate,searchCommonOpenings} from '../src/engine/native-threat-coverage.mjs';
 import {initializeBoard,simulateTurn,createDamageOracle} from '../src/engine/native-turn.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 function setup(){
@@ -137,4 +137,25 @@ test('training gate rejects worst-only tradeoffs before reserved evaluation',()=
  assert.equal(trainingShadowGate(a,b,group(0,2),group(0,2)).reason,'no-worst-improvement');
  assert.equal(trainingShadowGate(a,b,group(.1,2),group(.1,2,1)).reason,'incomplete-training-coverage');
  assert.equal(trainingShadowGate(a,a,group(0,1),group(0,1)).selected,'original');
+});
+
+test('common-plan search intersects target availability across hidden entry ability variants',()=>{
+ const {k,draft}=setup(),r=k.decisionRoster(draft);
+ const own=r.slice(0,2),host={...r[2],num:977},passenger={...r[3],num:978},options={ownReserve:r.slice(2,4),rivalReserve:r.slice(4,6)};
+ const a=initializeBoard(own,[host,passenger],null,null,options),b=initializeBoard(own,[host,{...passenger,ability:'commander'}],null,null,options);
+ assert.equal(b.actors.find(x=>x.id==='r4').swallowedBy,'r3');
+ const boards=[{id:'plain',board:a},{id:'mode',board:b}],before=JSON.stringify(boards);
+ const s=searchCommonOpenings(boards,{ownCap:8,responseCap:4});
+ assert.equal(s.status,'conditional-comparison');assert.ok(s.candidate);
+ assert.ok(s.scope.commonActions.every(x=>x.common<x.maxAvailable));
+ assert.ok(s.candidate.plan.every(x=>x.target!=='r4'));
+ assert.equal(s.candidate.unsupported,0);assert.equal(JSON.stringify(boards),before);
+ const absent=searchCommonOpenings([...boards,{id:'unknown',board:null}]);
+ assert.equal(absent.candidate,null);assert.deepEqual(absent.scope.excluded,[{id:'unknown',reason:'unresolved-board'}]);
+});
+test('disjoint own action availability abstains rather than inventing unavailable action',()=>{
+ const {k,draft}=setup(),r=k.decisionRoster(draft),a=initializeBoard(r.slice(0,2),r.slice(2,4)),b=structuredClone(a);
+ b.actors.find(x=>x.id==='o1').blocked=true;
+ const result=searchCommonOpenings([{id:'a',board:a},{id:'b',board:b}]);
+ assert.equal(result.status,'no-common-action');assert.equal(result.candidate,null);assert.equal(result.scope.commonActions[0].common,0);
 });
