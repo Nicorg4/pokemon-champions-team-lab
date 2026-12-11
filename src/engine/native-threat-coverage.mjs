@@ -334,6 +334,19 @@ function pairedContinuation(boards,plans,group,oracle){
 
 // Shadow selection only. Split by complete move-substitution family BEFORE
 // candidate selection; no reserve sibling of a withheld variant can train it.
+// Conservative experimental policy, chosen from training samples ONLY.
+function comparablePlans(g){
+ return !!g&&g.hypotheses>0&&g.covered===g.hypotheses&&g.plans?.length===2&&g.plans.every(p=>p.unsupported===0&&p.branches>0&&Number.isFinite(p.worst)&&Number.isFinite(p.mean))&&g.plans[0].branches===g.plans[1].branches;
+}
+export function trainingShadowGate(original,candidate,baseline,fit){
+ const base={revision:'shadow-training-gate-v1',selectionUsedHoldout:false,automaticPromotion:false,selected:'original'};
+ if(!comparablePlans(baseline)||!comparablePlans(fit))return {...base,reason:'incomplete-training-coverage'};
+ if(original.map(actionKey).sort().join(';')===candidate.map(actionKey).sort().join(';'))return {...base,reason:'same-plan'};
+ const deltas=[baseline,fit].map(g=>({worst:g.plans[1].worst-g.plans[0].worst,mean:g.plans[1].mean-g.plans[0].mean}));
+ if(deltas.some(d=>d.worst<0||d.mean<0))return {...base,reason:'training-regression',deltas};
+ if(!deltas.some(d=>d.worst>0))return {...base,reason:'no-worst-improvement',deltas};
+ return {...base,selected:'candidate',reason:'training-nonregression-worst-improved',deltas};
+}
 export function searchThreatCandidate(knowledge,draft,names,reveal,selection,original,{rivalDraft=null,maxBoards=96,responseCap=16,variantMode='control',prior=null,priorContext=null}={}){
  const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards,variantMode,prior,priorContext});
  validatePlans([original],selection.lead,responseCap);
@@ -352,13 +365,16 @@ export function searchThreatCandidate(knowledge,draft,names,reveal,selection,ori
  const partition={baseline:h.baseline.map(s=>s.id),fit:fit.map(s=>s.id),held:held.map(s=>s.id),fitFamilies:families.filter(f=>!heldIds.has(f)),heldFamilies:[...heldIds]};
  if(!search.candidate?.plan||search.scope.covered!==training.length)return {...common,status:'incomplete-search',partition,candidate:null};
  const candidate=search.candidate.plan,oracle=createDamageOracle(),plans=[original,candidate];
- const groups={baseline:evaluateBoards(boards(h.baseline),plans,oracle,responseCap),fit:evaluateBoards(boards(fit),plans,oracle,responseCap),held:evaluateBoards(boards(held),plans,oracle,responseCap)};
+ const groups={baseline:evaluateBoards(boards(h.baseline),plans,oracle,responseCap),fit:evaluateBoards(boards(fit),plans,oracle,responseCap)};
+ const proposal=trainingShadowGate(original,candidate,groups.baseline,groups.fit);
+ // Keep the raw challenger even if rejected. Freeze proposal before held evaluation.
+ groups.held=evaluateBoards(boards(held),plans,oracle,responseCap);
  const comparable=Object.values(groups).every(g=>g.covered===g.hypotheses&&g.plans.every(p=>p.unsupported===0&&p.branches>0)&&g.plans[0].branches===g.plans[1].branches);
  const samePlan=original.map(actionKey).sort().join(';')===candidate.map(actionKey).sort().join(';');
  const deltas=Object.fromEntries(Object.entries(groups).map(([k,g])=>[k,g.plans.every(p=>p.worst!==null)?{worst:g.plans[1].worst-g.plans[0].worst,mean:g.plans[1].mean-g.plans[0].mean}:null]));
  const verdict=!comparable?'incomplete-comparison':samePlan?'same-plan':Object.values(deltas).some(d=>d.worst<0||d.mean<0)?'observed-model-regression':deltas.held.worst>0?'conditional-nonregression-held-worst-improved':'no-demonstrated-held-worst-improvement';
  return {...common,status:comparable?'conditional-comparison':'incomplete-comparison',partition,candidate,groups,searchBranches:search.metrics.branches,
-  samePlan,deltas,verdict,continuation:pairedContinuation(boards(held),plans,groups.held,oracle),
+  samePlan,deltas,verdict,proposal:{...proposal,heldDelta:comparablePlans(groups.held)?proposal.selected==='original'?{worst:0,mean:0}:deltas.held:null},continuation:pairedContinuation(boards(held),plans,groups.held,oracle),
   limits:[...h.limits,'Held-out complete move-substitution families, not independent real matches. Fixed original and candidate compared on same response sample. No automatic promotion.']};
 }
 

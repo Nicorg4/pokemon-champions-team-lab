@@ -563,6 +563,7 @@ function renderThreatShadow(r,ms){
  if(!r.candidate){root.append(element('p',r.status==='insufficient-variant-families'?'Variantes insuficientes para separar búsqueda y validación.':'Búsqueda incompleta; no se propone un candidato.'));return;}
  const labels={'same-plan':'Conserva el plan original','observed-model-regression':'Se detectó regresión en al menos un grupo','conditional-nonregression-held-worst-improved':'Mejora condicional en peor rama reservada, sin regresión en los grupos evaluados','no-demonstrated-held-worst-improvement':'No demuestra mejora en peor rama reservada','incomplete-comparison':'Comparación incompleta'};
  root.append(element('strong',labels[r.verdict]??r.verdict));
+ if(r.proposal)root.append(element('p','Propuesta conservadora, fijada antes de la evaluación reservada: '+(r.proposal.selected==='original'?'conservar M23':'candidato')+' · '+r.proposal.reason));
  if(r.prior)root.append(element('small',r.prior.used?'Prioridad a reportes repetidos de la season del preview. No se asume build conjunta.':'Sin observaciones repetidas aplicadas a estas variantes.'));
  const roster=nativeDecisionInput.draft.members,actor=id=>id?.[0]==='o'?roster[Number(id.slice(1))-1]?.name:nativeDecisionInput.rivals[Number(id?.slice(1))-1];
  for(const a of r.candidate){const info=nativeKnowledge.getOptions(actor(a.actor)),move=info?.moves.find(m=>m.id===a.move)?.name??a.move??a.kind;

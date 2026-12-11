@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists} from '../src/engine/native-threat-coverage.mjs';
+import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists,trainingShadowGate} from '../src/engine/native-threat-coverage.mjs';
 import {initializeBoard,simulateTurn,createDamageOracle} from '../src/engine/native-turn.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 function setup(){
@@ -127,4 +127,14 @@ test('preview challenger compares common 15 pair universes and never selects on 
  for(const u of r.partition){assert.ok(u.heldFamilies.every(id=>!u.fitFamilies.includes(id)));assert.equal(u.held.length,6*u.heldFamilies.length);}
  for(const row of r.rows){assert.equal(row.reads.length,15);for(const read of row.reads){const u=r.partition.find(x=>x.pair.join()===read.pair.join());if(read.fit)assert.equal(read.fit.hypotheses,u.baseline.length+u.fit.length);}}
  assert.equal(JSON.stringify([draft,names,preview]),before);
+});
+
+test('training gate rejects worst-only tradeoffs before reserved evaluation',()=>{
+ const a=[{actor:'o1',kind:'damage',move:'hit',target:'r3'}],b=[{actor:'o1',kind:'damage',move:'wave',target:null}];
+ const group=(w,m,unsupported=0)=>({hypotheses:12,covered:12,plans:[{worst:0,mean:1,unsupported:0,branches:48},{worst:w,mean:m,unsupported,branches:48}]});
+ assert.equal(trainingShadowGate(a,b,group(.06,-.1),group(.01,-.14)).reason,'training-regression');
+ assert.equal(trainingShadowGate(a,b,group(.06,1),group(.01,1)).selected,'candidate');
+ assert.equal(trainingShadowGate(a,b,group(0,2),group(0,2)).reason,'no-worst-improvement');
+ assert.equal(trainingShadowGate(a,b,group(.1,2),group(.1,2,1)).reason,'incomplete-training-coverage');
+ assert.equal(trainingShadowGate(a,a,group(0,1),group(0,1)).selected,'original');
 });

@@ -93,9 +93,10 @@ for(const c of cases){
   const shadow=searchThreatCandidate(knowledge,draft,rivals,r.leadSlots,{bring:x.bring,lead:x.lead,mega:x.mega},x.read.best.plan,{rivalDraft,responseCap:8,variantMode:'mixed'});
   assert.equal(shadow.automaticPromotion,false);assert.equal(shadow.selectionUsedHoldout,false);
   if(c.known)assert.equal(shadow.status,'insufficient-variant-families');
+  if(shadow.proposal){assert.equal(shadow.proposal.selectionUsedHoldout,false);if(shadow.proposal.selected==='original'&&shadow.proposal.heldDelta)assert.deepEqual(shadow.proposal.heldDelta,{worst:0,mean:0});}
   if(shadow.partition){assert.ok(shadow.partition.heldFamilies.every(f=>!shadow.partition.fitFamilies.includes(f)));assert.equal(shadow.partition.held.length,6*shadow.partition.heldFamilies.length);}
   assert.equal(JSON.stringify(p),snapshot);
-  lives.push({reveal:r.leadSlots,ms:Math.round(ms),coverage:x.read.coverage,branches:x.metrics.branches,shadow:{status:shadow.status,verdict:shadow.verdict??null,samePlan:shadow.samePlan??null,deltas:shadow.deltas??null,fitFamilies:shadow.partition?.fitFamilies.length??0,heldFamilies:shadow.partition?.heldFamilies.length??0},
+  lives.push({reveal:r.leadSlots,ms:Math.round(ms),coverage:x.read.coverage,branches:x.metrics.branches,shadow:{status:shadow.status,verdict:shadow.verdict??null,samePlan:shadow.samePlan??null,proposal:shadow.proposal??null,deltas:shadow.deltas??null,fitFamilies:shadow.partition?.fitFamilies.length??0,heldFamilies:shadow.partition?.heldFamilies.length??0},
    accuracyBranches:x.metrics.accuracyBranches,continuationBranches:x.metrics.continuationBranches,
    changedPlan:x.read.best.key!==x.comparison.baseline.key,holdoutDelta:x.comparison.holdout.delta});
  }
