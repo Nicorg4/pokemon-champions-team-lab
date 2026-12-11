@@ -103,7 +103,7 @@ function initTrialShell(state){
  const own=$('native-builder'),rival=$('native-decision');
  const recommendation=shellNode('section','trial-recommendation');recommendation.append(element('h2','3. Recommendation'),shellNode('div','trial-bring-cards',null,'trial-bring-cards'),$('native-analysis-result'));
  const bringHeading=shellNode('h3','trial-bring-heading','Bring 4 · recomendación original','trial-bring-heading');
- $('trial-bring-cards').before(bringHeading);
+ recommendation.querySelector('#trial-bring-cards').before(bringHeading);
  const previewReads=$('native-preview-reads').closest('details');
  previewReads.open=true;
  previewReads.classList.add('trial-preview-plan');
