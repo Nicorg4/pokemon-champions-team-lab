@@ -90,7 +90,7 @@ for(const c of cases){
   assert.equal(x.comparison.holdout.selectionUsed,false);
   assert.ok(x.comparison.delta>=0);
   assert.equal(JSON.stringify(p),snapshot);assert.ok(ms<30000);
-  const shadow=searchThreatCandidate(knowledge,draft,rivals,r.leadSlots,{bring:x.bring,lead:x.lead,mega:x.mega},x.read.best.plan,{rivalDraft,responseCap:8});
+  const shadow=searchThreatCandidate(knowledge,draft,rivals,r.leadSlots,{bring:x.bring,lead:x.lead,mega:x.mega},x.read.best.plan,{rivalDraft,responseCap:8,variantMode:'mixed'});
   assert.equal(shadow.automaticPromotion,false);assert.equal(shadow.selectionUsedHoldout,false);
   if(c.known)assert.equal(shadow.status,'insufficient-variant-families');
   if(shadow.partition){assert.ok(shadow.partition.heldFamilies.every(f=>!shadow.partition.fitFamilies.includes(f)));assert.equal(shadow.partition.held.length,6*shadow.partition.heldFamilies.length);}
@@ -117,4 +117,4 @@ console.log(JSON.stringify({status:'PASS',unifiedParallelColdStart:true,teams:ro
 
 const shadows=rows.flatMap(r=>r.lives.map(l=>l.shadow));
 assert.ok(shadows.some(s=>s.status==='conditional-comparison'),'Expected at least one comparable unknown-rival shadow search');
-console.log(JSON.stringify({status:'PASS',threatShadowColdStart:true,cases:shadows.length,comparable:shadows.filter(s=>s.status==='conditional-comparison').length,results:shadows,automaticPromotion:false,independentGameEvidence:false}));
+console.log(JSON.stringify({status:'PASS',threatShadowColdStart:true,variantMode:'mixed',cases:shadows.length,comparable:shadows.filter(s=>s.status==='conditional-comparison').length,results:shadows,automaticPromotion:false,independentGameEvidence:false}));

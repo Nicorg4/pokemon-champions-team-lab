@@ -131,11 +131,12 @@ export function mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDra
   const abilities=[...new Set(represented.map(m=>m.ability).filter(Boolean))].sort();
   const possibleAbilities=rivalDraft?abilities:f.abilities.map(a=>a.id).filter(id=>abilityCoverage(id)==='partial').sort();
   const missingAbilities=possibleAbilities.filter(id=>!abilities.includes(id));
-  const possibleItems=!rivalDraft&&source&&!source.item&&!f.species.requiredItems?.length?itemStress.filter(id=>sourceItems.has(id)&&relevantItem(id,source,defenders)):[];
+  const actualItems=[...new Set(represented.map(m=>m.item).filter(Boolean))].sort();
+  const possibleItems=rivalDraft?actualItems:!source||source.item||f.species.requiredItems?.length?[]:itemStress.filter(id=>sourceItems.has(id)&&relevantItem(id,source,defenders));
   const axes={control:{possible:control.possible,represented:control.represented,missing:control.missing},
    offense:{possible:possibleOffense,represented:[...actualOffense].sort(),missing:possibleOffense.filter(k=>!actualOffense.has(k))},
    ability:{possible:possibleAbilities,represented:abilities,missing:missingAbilities},
-   item:{possible:possibleItems,represented:[],missing:[...possibleItems]}};
+   item:{possible:possibleItems,represented:actualItems,missing:possibleItems.filter(id=>!actualItems.includes(id))}};
   const row={...control,axes,addedFamilies:0};rows.push(row);
   if(rivalDraft||!source)continue;
   const seen=new Set(source.moves.map(m=>m.id)),moves=f.moves.filter(m=>!seen.has(m.id));
@@ -146,7 +147,7 @@ export function mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDra
    if(o&&axes.offense.missing.includes(offenseKey(o)))choices.push({axis:'offense',key:m.id,mechanisms:[offenseKey(o)],move:m,score:pressure(m,source,defenders)});
   }
   for(const id of missingAbilities)choices.push({axis:'ability',key:id,mechanisms:[id],ability:id,score:abilityRelevance(id,defenders)});
-  for(const id of possibleItems)choices.push({axis:'item',key:id,mechanisms:[id],item:id,score:itemStress.length-itemStress.indexOf(id)});
+  for(const id of axes.item.missing)choices.push({axis:'item',key:id,mechanisms:[id],item:id,score:itemStress.length-itemStress.indexOf(id)});
   for(const axis of mixedAxes)pools.push({axis,row,source,choices:choices.filter(c=>c.axis===axis),seen:new Set(axes[axis].represented)});
  }
  // Interleave factor classes and both slots. One independent change from

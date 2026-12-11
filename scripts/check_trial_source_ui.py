@@ -143,7 +143,7 @@ def main():
                         expect(page.locator('#native-threat-shadow-result')).to_contain_text('Candidato experimental',timeout=90000)
                         with page.expect_download() as ev:page.click('#native-threat-shadow-export')
                         shadow_ui=json.loads(Path(ev.value.path()).read_text())
-                        assert shadow_ui['diagnostic']['automaticPromotion'] is False and shadow_ui['diagnostic']['status']=='conditional-comparison'
+                        assert shadow_ui['diagnostic']['automaticPromotion'] is False and shadow_ui['diagnostic']['variantMode']=='mixed' and shadow_ui['diagnostic']['status']=='conditional-comparison'
                         page.locator('#native-threat-audit-panel > summary').click()
                         live_ms=round((time.perf_counter()-t)*1000)
                         shot(page,'05-real-catalog-live')
@@ -226,7 +226,8 @@ def main():
     replay=json.loads(run(['node','scripts/replay_native.mjs',str(catalog),str(record_path)],timeout=90))
     assert replay['status']=='PASS' and replay['previewMatch'] and replay['liveMatch']
     threats=[json.loads(line) for line in run(['node','scripts/check_native_threat_coverage.mjs',str(catalog),str(record_path)],timeout=90).splitlines() if line.strip()]
-    assert [t['scope'] for t in threats]==['one-move-coverage-stress-v1','threat-shadow-candidate-v1']
+    assert [t['scope'] for t in threats]==['one-move-coverage-stress-v1','threat-shadow-candidate-v1','mixed-factor-coverage-stress-v1','threat-shadow-candidate-v1']
+    assert threats[-1]['variantMode']=='mixed'
     for threat in threats:
         assert threat['status']=='PASS' and threat['rankingActive'] is False
         print(json.dumps(threat))
