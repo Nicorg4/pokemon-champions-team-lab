@@ -1,6 +1,6 @@
 # Roadmap
 
-## Current checkpoint (M31.9 public/package verified / Trial 0.1.0-rc.1, 2026-12-11)
+## Current checkpoint (M31.14 public/package verified / M31.15 experimental / Trial 0.1.0-rc.1, 2026-12-11)
 
 Product direction: legacy parity is a regression floor, not the design ceiling.
 The goal is an independent, more accurate, explainable product. Preserve
@@ -157,3 +157,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M31.5: experimental shadow search on expanded variants; withhold whole move-substitution families before selection. Private legacy adapter differential checks pass using exact I5b + older available backup. See [checkpoint and limits](m31-tactical-parity.md). No private tactical replay certification or automatic promotion.
 
 - M31.6–9: real engine action-category adherence fix; balanced threat expansion; temporally scoped corroboration of declared feedback; optional shadow candidate UI/export; paired held witness T2; legacy Top5 witness audit. M31.9 public/package PASS, latest independent pinned catalog PENDING at checkpoint; M31.8 expanded three-team cold-start PASS. No automatic promotion. See [M31 Round 2 checkpoint](m31-tactical-parity.md).
+
+- M31.10–15: mixed offensive/control/ability/item stress with cutoff-bound repeated current-season observations, optional pre-reveal common-universe finalist challenge, strict reveal boundary and separate timing metrics; experimental training-only no-regression gate. M31.14 public/package PASS; latest M31.15 CI Public unit tests 48891675950: in_progress; Pinned upstream catalog 48891675986: in_progress; Competitive Trial 0.1 package 48891669615: in_progress; Pinned upstream catalog 48891669611: in_progress; Public unit tests 48891669635: in_progress. Actual-catalog pre-reveal comparison incomplete; no promotion. Mixed cold-start includes one raw challenger rejected by regression evidence. See [M31 Round 3](m31-tactical-parity.md).
