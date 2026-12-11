@@ -232,6 +232,28 @@ class NativeJournalTests(unittest.TestCase):
         self.assertEqual(rows['e']['sameSeason']['observedBack'],1)
         self.assertFalse(first['rankingActive']);self.assertIsNone(first['probabilities'])
         self.assertNotIn('Not observed',json.dumps(first))
+    def test_observation_quality_respects_cutoff_without_rewriting_declared_feedback(self):
+        plan={'key':'real-plan','actions':[{'actor':'o1','kind':'damage','move':'hit','moveName':'Hit','target':'r3'},
+              {'actor':'o2','kind':'protect','move':'protect','moveName':'Protect'}]}
+        def record(action='move'):
+            sid=self.j.preview(fixture())['session'];self.j.reveal(revealed(sid,read={'best':plan,'alternative':None}))
+            d=self.j.register_get({'id':sid})['draft'];d['actualBring']=[1,2,3,4];d['actualLead']=[1,2]
+            d['turns']=[{'turn':1,'our':[{'slot':1,'actionType':action,**({'move':'Hit','targetRef':'r3'} if action=='move' else {'attemptedMove':'Hit','noActionReason':'flinch'})},
+                         {'slot':2,'actionType':'move','move':'Protect'}]}]
+            self.j.feedback({**feedback(sid,turn='yes'),'register':{'expectedRevision':0,'draft':d}})
+            return sid,d
+        early,d=record();record('none')
+        target=self.j.preview(fixture())['session'];self.j.reveal(revealed(target,read={'best':plan,'alternative':None}))
+        a=self.j.evidence({'id':target});b=self.j.live_evidence({'id':target})
+        self.assertEqual(a['observationQuality']['turn'],{'confirmed':1,'unconfirmed':1,'contradicted':0,'notAttributed':0})
+        self.assertEqual(b['plans']['primary']['observationQuality'],a['observationQuality']['turn'])
+        d['turns'][0]['our'][0]['move']='Different'
+        self.j.register_save({'id':early,'expectedRevision':1,'draft':d,'reason':'Correct observed move'})
+        self.assertEqual(a,self.j.evidence({'id':target}));self.assertEqual(b,self.j.live_evidence({'id':target}))
+        later=self.j.preview(fixture())['session'];self.j.reveal(revealed(later,read={'best':plan,'alternative':None}))
+        c=self.j.evidence({'id':later});self.assertEqual(c['observationQuality']['turn']['contradicted'],1)
+        self.assertEqual(c['feedback']['turn']['yes'],2)
+        self.assertEqual(self.j.read(early)['feedback']['body']['turn'],'yes')
     def test_feedback_cutoff_and_attribution_are_separate(self):
         early=self.j.preview(fixture())['session'];self.j.reveal(revealed(early));self.j.feedback(feedback(early))
         own=self.j.preview(fixture())['session'];self.j.reveal(revealed(own,bring=[1,2,3,5]));self.j.feedback(feedback(own,plan='own'))

@@ -376,6 +376,9 @@ function renderPriorEvidence(report){
  for(const [key,x] of Object.entries(report.turnByPlan??{}))root.append(element('p','Turn · '+key+' · sí '+x.yes+' / parcial '+x.partial+' / no '+x.no+' / no atribuible '+x.notAttributed));
  if(report.exactPreview){root.append(element('p','Mismo preview completo: '+report.exactPreview.sample+' casos previos.'));
   for(const [key,x] of Object.entries(report.exactPreview.feedback))root.append(element('p','Mismo preview y decisión · '+key+' · sí '+x.yes+' / parcial '+x.partial+' / no '+x.no+' / no atribuible '+x.notAttributed));}
+ if(report.observationQuality){const d=element('details');d.append(element('summary','Corroboración de feedback por observaciones previas'));
+  for(const [k,x] of Object.entries(report.observationQuality))d.append(element('p',k+' · '+x.confirmed+' confirmado / '+x.unconfirmed+' sin confirmar / '+x.contradicted+' contradictorio / '+x.notAttributed+' no atribuible'));
+  d.append(element('small','Las etiquetas declaradas no se reescriben; una acción interrumpida no demuestra una decisión distinta.'));root.append(d);}
  root.append(element('p','W/L secundario · '+report.resultSecondary.win+' victorias / '+report.resultSecondary.loss+' derrotas.'));
 }
 nativeDecisionEl('save-preview').onclick=()=>{

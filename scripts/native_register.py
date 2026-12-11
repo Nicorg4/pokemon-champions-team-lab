@@ -208,3 +208,34 @@ def action_comparison(draft,live):
             rows.append({'actor':identity,'status':status,'reason':reason})
         if rows:out[label]={'actions':rows,**{k:sum(r['status']==k for r in rows) for k in ('matched','mismatch','unknown')}}
     return out
+
+
+def feedback_observation_quality(draft,live,feedback):
+    """Separate corroboration from declared feedback; never rewrite labels.
+
+    Unknown or interrupted execution is not proof the player chose a
+    different plan. Explicit alternative executed actions or confirmed
+    roster differences are contradictions. Missing data stays unknown.
+    """
+    result={k:'unconfirmed' for k in ('selection','lead','turn')}
+    if not draft:return result
+    conflicts=selection_conflicts(draft,live)
+    if draft.get('actualBring'):
+        result['selection']='contradicted' if conflicts['bring'] else 'confirmed'
+    if conflicts['bring'] or conflicts['lead']:result['lead']='contradicted'
+    elif draft.get('actualBring') and draft.get('actualLead'):result['lead']='confirmed'
+    if result['lead']=='contradicted':
+        result['turn']='contradicted';return result
+    if feedback.get('plan') not in ('primary','alternative') or not draft.get('turns'):return result
+    comparison=action_comparison(draft,live).get(feedback['plan'])
+    if not comparison:return result
+    observed={a['slot']:a for a in draft['turns'][0]['our']}
+    for row in comparison['actions']:
+        actual=observed.get(int(row['actor'][1]))
+        # A move stopped by flinch, KO, sleep etc. does not establish
+        # that a different action was selected, even if execution differed.
+        if row['status']=='mismatch' and actual and actual['actionType'] in ('move','switch'):
+            result['turn']='contradicted';return result
+    if comparison['matched']==2 and len(comparison['actions'])==2 and result['lead']=='confirmed':
+        result['turn']='confirmed'
+    return result

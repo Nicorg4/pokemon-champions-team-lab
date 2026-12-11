@@ -5,7 +5,7 @@ record. Availability comes from the local server, not client timestamps.
 """
 from collections import defaultdict
 from native_opponent_evidence import aggregate as aggregate_opponent_observations,MAX_SESSIONS
-from native_register import normalize_register,blank_register,opponent_facts,selection_conflicts,validate_feedback_context,action_comparison,normalize_feedback_draft
+from native_register import normalize_register,blank_register,opponent_facts,selection_conflicts,validate_feedback_context,action_comparison,normalize_feedback_draft,feedback_observation_quality
 import hashlib
 import json
 import os
@@ -376,6 +376,13 @@ class NativeJournal:
             history=self._register_read(value['id'],events)
             return {'format':'team-lab-native-journal-v1','events':events,'clientReported':True,
                     **({'register':{'format':'team-lab-native-register-v1','revisions':history}} if history else {})}
+    def _prior_register_draft(self,sid,events,cutoff):
+        # Historical final/correction only; latest revision today is not
+        # necessarily what was available at the target preview.
+        history=self._register_read(sid,events)
+        revisions=[r for r in history if r['availableAt']<cutoff and r['body']['kind'] in ('final','correction')]
+        return {**blank_register(),**revisions[-1]['body']['draft']} if revisions else None
+
     def evidence(self,value):
         # A preview is the trusted server-time cutoff and exact team/catalog
         # context. No outcome from that preview or a later event can leak in.
@@ -386,6 +393,7 @@ class NativeJournal:
             context=target['preview'];i=context['body']['input'];fingerprint=digest(i['draft']['members'])
             def bucket():return {'yes':0,'partial':0,'no':0,'unknown':0,'notAttributed':0}
             counts={k:bucket() for k in ('selection','lead','turn')}
+            quality={k:dict.fromkeys(('confirmed','unconfirmed','contradicted','notAttributed'),0) for k in counts}
             turn_by_plan={k:bucket() for k in ('primary','alternative')}
             exact_preview={k:bucket() for k in ('selection','lead')}
             exact_sample=0
@@ -400,7 +408,10 @@ class NativeJournal:
                 eligible={'selection':set(r['bring'])==set(top['bring']),
                           'lead':set(r['bring'])==set(top['bring']) and set(r['lead'])==set(top['lead']) and r.get('mega')==top.get('mega'),
                           'turn':f['plan'] in ('primary','alternative') and f['adherence']=='yes'}
-                for k in counts:counts[k][f[k] if eligible[k] else 'notAttributed']+=1
+                corroboration=feedback_observation_quality(self._prior_register_draft(sid,events,context['availableAt']),r,f)
+                for k in counts:
+                    counts[k][f[k] if eligible[k] else 'notAttributed']+=1
+                    quality[k][corroboration[k] if eligible[k] and f[k]!='unknown' else 'notAttributed']+=1
                 if f['plan'] in turn_by_plan:turn_by_plan[f['plan']][f['turn'] if eligible['turn'] else 'notAttributed']+=1
                 # Strict full-preview subset for inspection, not a trained
                 # decision model. Only the same selected quartet/lead is
@@ -410,7 +421,7 @@ class NativeJournal:
                     exact_preview['selection'][f['selection'] if eligible['selection'] and set(r['bring'])==set(target_top['bring']) else 'notAttributed']+=1
                     exact_preview['lead'][f['lead'] if eligible['lead'] and set(r['bring'])==set(target_top['bring']) and set(r['lead'])==set(target_top['lead']) and r.get('mega')==target_top.get('mega') else 'notAttributed']+=1
             return {'scope':'exact-build-prior-feedback-only','cutoff':context['availableAt'],'sample':considered,
-                    'revision':context['body']['preview']['revision'],'feedback':counts,'turnByPlan':turn_by_plan,'exactPreview':{'sample':exact_sample,'feedback':exact_preview},'resultSecondary':results,'rankingActive':False,'clientReported':True}
+                    'revision':context['body']['preview']['revision'],'feedback':counts,'observationQuality':quality,'turnByPlan':turn_by_plan,'exactPreview':{'sample':exact_sample,'feedback':exact_preview},'resultSecondary':results,'rankingActive':False,'clientReported':True}
 
     def opponent_observations(self,value):
         if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected preview id')
@@ -458,16 +469,19 @@ class NativeJournal:
             counts={}
             for label,key in (('primary','best'),('alternative','alternative')):
                 plan=r['read'].get(key);fingerprint=identity(plan)
-                if fingerprint:counts[label]={'identity':fingerprint,'yes':0,'partial':0,'no':0,'unknown':0,'notAttributed':0}
+                if fingerprint:counts[label]={'identity':fingerprint,'yes':0,'partial':0,'no':0,'unknown':0,'notAttributed':0,'observationQuality':dict.fromkeys(('confirmed','unconfirmed','contradicted','notAttributed'),0)}
             matched=0
             for (sid,) in self.db.execute("SELECT session FROM native_events WHERE phase='feedback' AND available_at<?",(context['availableAt'],)).fetchall():
                 events=self._read(sid);q=events['preview']['body'];live=events['reveal']['body'];f=events['feedback']['body']
                 if not exact_context(q,live):continue
                 matched+=1
                 used=identity(live['read'].get('best' if f['plan']=='primary' else 'alternative')) if f['plan'] in ('primary','alternative') else None
+                corroboration=feedback_observation_quality(self._prior_register_draft(sid,events,context['availableAt']),live,f)
                 for c in counts.values():
-                    if used!=c['identity'] or f['adherence']!='yes':c['notAttributed']+=1
-                    else:c[f['turn']]+=1
+                    if used!=c['identity'] or f['adherence']!='yes':
+                        c['notAttributed']+=1;c['observationQuality']['notAttributed']+=1
+                    else:
+                        c[f['turn']]+=1;c['observationQuality'][corroboration['turn'] if f['turn']!='unknown' else 'notAttributed']+=1
             # A descriptive Wilson interval for binary yes/no only, not
             # a fitted success probability. Partial/unknown kept separate.
             from math import sqrt
