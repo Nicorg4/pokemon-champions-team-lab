@@ -191,6 +191,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():return self.send(403,{'error':'Forbidden'})
         assets={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/builder.js':('builder.js','text/javascript; charset=utf-8'),'/product-data.js':('product-data.js','text/javascript; charset=utf-8'),'/damage-tool.js':('damage-tool.js','text/javascript; charset=utf-8'),'/native-builder.js':('native-builder.js','text/javascript; charset=utf-8'),'/speed-tool.js':('speed-tool.js','text/javascript; charset=utf-8'),'/native-decision.js':('native-decision.js','text/javascript; charset=utf-8'),'/native-decision-worker.mjs':('native-decision-worker.mjs','text/javascript; charset=utf-8'),'/native-lead-worker.mjs':('native-lead-worker.mjs','text/javascript; charset=utf-8'),'/native-lead-pool.mjs':('native-lead-pool.mjs','text/javascript; charset=utf-8'),'/trial-shell.js':('trial-shell.js','text/javascript; charset=utf-8')}
         try:
+            if self.path=='/favicon.svg':
+                return self.send(200,'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#34245b"/><path d="M6 16h20M16 6v20" stroke="#a78bfa" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="16" r="5" fill="#22d3ee"/></svg>','image/svg+xml')
+            if self.path=='/favicon.ico':return self.send(204,b'','image/x-icon')
             if self.path in assets:
                 name,kind=assets[self.path];data=(ASSETS/name).read_text(encoding='utf-8')
                 return self.send(200,data.replace('__SESSION_TOKEN__',self.server.token) if name=='index.html' else data,kind)

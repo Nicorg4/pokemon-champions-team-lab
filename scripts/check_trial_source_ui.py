@@ -76,11 +76,12 @@ def main():
                 try:
                     url=ready(proc);page=browser.new_page(accept_downloads=True,viewport={'width':1600,'height':900})
                     page.on('pageerror',lambda e:failures.append('page: '+str(e)))
-                    page.on('console',lambda m:failures.append('console: '+m.text) if m.type=='error' else None)
+                    page.on('console',lambda m:failures.append('console: '+m.text+' · '+str(m.location)) if m.type=='error' else None)
                     page.on('response',lambda r:failures.append('http: '+str(r.status)+' '+r.url) if r.status>=400 else None)
                     page.goto(url,wait_until='domcontentloaded',timeout=15000)
                     expect(page.locator('#status')).to_contain_text('Listo.',timeout=30000)
                     assert page.evaluate('()=>window.teamLabReady===true && window.nativeTrialReady===true')
+                    assert page.request.get(url+'/favicon.svg').status==200
                     expect(page.locator('#product-version')).to_contain_text('0.1.0-rc.1')
                     if phase==1:
                         page.locator('#trial-team-library [data-source=legacy]').click()
