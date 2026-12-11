@@ -1,6 +1,7 @@
 // M31: I5b opponent capability coverage, separate from historical priors.
 // Stress variants are possible moves, never observed or statistically likely
 // sets. Existing M16/M23 hypothesis generator and snapshots stay unchanged.
+import {compareResolvedOpenings} from './native-decision.mjs';
 import {moveCapability} from './native-capabilities.mjs';
 import {opponentScenarios,revealScenarios,expandReserveScenarios} from './native-opponent.mjs';
 import {initializeBoard,actionCandidates,createDamageOracle,simulateTurn,boardValue,actionThreat} from './native-turn.mjs';
@@ -87,17 +88,20 @@ function responses(b,oracle,cap){
  }
  return selected;
 }
-export function auditThreatPlans(knowledge,draft,names,reveal,selection,plans,{rivalDraft=null,maxBoards=96,responseCap=16}={}){
- if(!Number.isInteger(responseCap)||responseCap<2||responseCap>32||!Array.isArray(plans)||!plans.length||plans.length>4)throw Error('Invalid audit bounds');
+function lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards}){
  const {bring,lead,mega}=selection,roster=knowledge.decisionRoster(draft);
  if(!Array.isArray(bring)||bring.length!==4||new Set(bring).size!==4||bring.some(x=>!roster.some(m=>m.slot===x))||!Array.isArray(lead)||lead.length!==2||new Set(lead).size!==2||lead.some(x=>!bring.includes(x))||mega!==null&&(!lead.includes(mega)||!roster.find(m=>m.slot===mega)?.mega))throw Error('Invalid locked selection');
+ const h=expandedThreatHypotheses(knowledge,names,reveal,{rivalDraft,maxBoards}),own=lead.map(s=>roster.find(m=>m.slot===s)),reserve=bring.filter(s=>!lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
+ return {h,boards:scenarios=>scenarios.map(s=>({id:s.id,board:initializeBoard(own,s.pair,mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve})}))};
+}
+function validatePlans(plans,lead,responseCap){
+ if(!Number.isInteger(responseCap)||responseCap<2||responseCap>32||!Array.isArray(plans)||!plans.length||plans.length>4)throw Error('Invalid audit bounds');
  if(plans.some(p=>!Array.isArray(p)||p.length!==2||new Set(p.map(a=>a.actor)).size!==2||p.some(a=>!lead.includes(Number(a.actor?.slice(1)))||a.actor?.[0]!=='o')))throw Error('Expected fixed own lead plans');
- const h=expandedThreatHypotheses(knowledge,names,reveal,{rivalDraft,maxBoards}),oracle=createDamageOracle(),own=lead.map(s=>roster.find(m=>m.slot===s)),reserve=bring.filter(s=>!lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
- function group(scenarios){
+}
+function evaluateBoards(boards,plans,oracle,responseCap){
   const rows=plans.map((_,i)=>({index:i,worst:null,mean:null,branches:0,unsupported:0,witness:null,sum:0}));
   let covered=0;
-  for(const s of scenarios){
-   const b=initializeBoard(own,s.pair,mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve});
+  for(const {id,board:b} of boards){
    if(!b)continue;
    const q=responses(b,oracle,responseCap);if(!q.length)continue;covered++;
    for(const [i,p] of plans.entries()){
@@ -106,12 +110,40 @@ export function auditThreatPlans(knowledge,draft,names,reveal,selection,plans,{r
     for(const r of q){
      const x=simulateTurn(b,[...p,...r],oracle,{rollMode:'stress',tie:'rival-first'}),v=boardValue(x,oracle,{dedupeThreats:true}).score;
      row.branches++;row.sum+=v;
-     if(row.worst===null||v<row.worst){row.worst=v;row.witness={scenario:s.id,opponent:r,trace:x.trace};}
+     if(row.worst===null||v<row.worst){row.worst=v;row.witness={scenario:id,opponent:r,trace:x.trace};}
     }
    }
   }
   for(const r of rows){r.mean=r.branches?r.sum/r.branches:null;delete r.sum;}
-  return {hypotheses:scenarios.length,covered,plans:rows};
+  return {hypotheses:boards.length,covered,plans:rows};
  }
+
+export function auditThreatPlans(knowledge,draft,names,reveal,selection,plans,{rivalDraft=null,maxBoards=96,responseCap=16}={}){
+ const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards});
+ validatePlans(plans,selection.lead,responseCap);
+ const oracle=createDamageOracle(),group=scenarios=>evaluateBoards(boards(scenarios),plans,oracle,responseCap);
  return {scope:h.scope,rankingActive:false,probabilities:null,responseCap,rows:h.rows,baseline:group(h.baseline),additional:group(h.added),limits:[...h.limits,'All-hit adverse rolls, bounded common opponent response pool. Fixed plans only; no reselection, no independent gameplay result. Unsupported plans counted, not interpreted as neutral.']};
+}
+ 
+// Shadow selection only. Split by complete move-substitution family BEFORE
+// candidate selection; no reserve sibling of a withheld variant can train it.
+export function searchThreatCandidate(knowledge,draft,names,reveal,selection,original,{rivalDraft=null,maxBoards=96,responseCap=16}={}){
+ const {h,boards}=lockedContext(knowledge,draft,names,reveal,selection,{rivalDraft,maxBoards});
+ validatePlans([original],selection.lead,responseCap);
+ const family=s=>s.id.split('|reserve|')[0],families=[...new Set(h.added.map(family))];
+ const common={scope:'threat-shadow-candidate-v1',rankingActive:false,probabilities:null,selectionUsedHoldout:false,independentGameEvidence:false};
+ if(families.length<2)return {...common,status:'insufficient-variant-families',families:families.length,candidate:null};
+ const heldIds=new Set(families.filter((_,i)=>i%3===2));
+ if(!heldIds.size)heldIds.add(families.at(-1));
+ const fit=h.added.filter(s=>!heldIds.has(family(s))),held=h.added.filter(s=>heldIds.has(family(s)));
+ const training=boards([...h.baseline,...fit]);
+ const search=compareResolvedOpenings(training,{ownPlans:16,rivalPlans:16,baselinePlans:8,baselineGroupPlans:8,baselineRivalPlans:6,holdoutLimit:0});
+ const partition={baseline:h.baseline.map(s=>s.id),fit:fit.map(s=>s.id),held:held.map(s=>s.id),fitFamilies:families.filter(f=>!heldIds.has(f)),heldFamilies:[...heldIds]};
+ if(!search.candidate?.plan||search.scope.covered!==training.length)return {...common,status:'incomplete-search',partition,candidate:null};
+ const candidate=search.candidate.plan,oracle=createDamageOracle(),plans=[original,candidate];
+ const groups={baseline:evaluateBoards(boards(h.baseline),plans,oracle,responseCap),fit:evaluateBoards(boards(fit),plans,oracle,responseCap),held:evaluateBoards(boards(held),plans,oracle,responseCap)};
+ const comparable=Object.values(groups).every(g=>g.covered===g.hypotheses&&g.plans.every(p=>p.unsupported===0&&p.branches>0)&&g.plans[0].branches===g.plans[1].branches);
+ return {...common,status:comparable?'conditional-comparison':'incomplete-comparison',partition,candidate,groups,searchBranches:search.metrics.branches,
+  samePlan:original.map(actionKey).sort().join(';')===candidate.map(actionKey).sort().join(';'),
+  limits:[...h.limits,'Held-out complete move-substitution families, not independent real matches. Fixed original and candidate compared on same response sample. No automatic promotion.']};
 }

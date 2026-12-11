@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans} from '../src/engine/native-threat-coverage.mjs';
+import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate} from '../src/engine/native-threat-coverage.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 function setup(){
  const {catalog,draft}=tacticalFixture(),sample=catalog.moves.find(m=>m.id==='protect');
@@ -29,4 +29,20 @@ test('fixed plans compared on common stress hypotheses; no selection or input mu
  const before=JSON.stringify([draft,names,p]),r=auditThreatPlans(...args,{maxBoards:24,responseCap:4});
  assert.ok(r.baseline.plans[0].branches>0);assert.ok(r.additional.plans[0].branches>0);assert.equal(r.rankingActive,false);
  assert.equal(JSON.stringify([draft,names,p]),before);
+});
+
+test('shadow candidate withholds complete variant families before selection',()=>{
+ const {k,draft,names}=setup(),p=[{actor:'o1',kind:'damage',move:'hit',target:'r3'},{actor:'o2',kind:'damage',move:'hit',target:'r3'}];
+ const selection={bring:[1,2,3,4],lead:[1,2],mega:null},before=JSON.stringify({draft,names,p,selection});
+ const r=searchThreatCandidate(k,draft,names,[3,4],selection,p,{maxBoards:36,responseCap:4});
+ assert.equal(r.status,'conditional-comparison');
+ assert.equal(r.rankingActive,false);assert.equal(r.selectionUsedHoldout,false);
+ assert.ok(r.partition.heldFamilies.length&&r.partition.fitFamilies.length);
+ assert.ok(r.partition.heldFamilies.every(x=>!r.partition.fitFamilies.includes(x)));
+ assert.equal(r.partition.held.length,6*r.partition.heldFamilies.length);
+ assert.equal(r.partition.fit.length,6*r.partition.fitFamilies.length);
+ assert.ok(r.groups.held.plans.every(p=>p.branches>0));
+ assert.equal(JSON.stringify({draft,names,p,selection}),before);
+ const known=searchThreatCandidate(k,draft,names,[3,4],selection,p,{rivalDraft:draft});
+ assert.equal(known.status,'insufficient-variant-families');assert.equal(known.candidate,null);
 });
