@@ -40,6 +40,8 @@ function trialAnalysisInvalidated(){
  if(!trialShell)return;
  if(trialShell.step===2)trialShell.step=1;
  $('trial-bring-cards')?.replaceChildren();
+ $('trial-alternatives')?.replaceChildren();
+ if($('trial-live-selection'))$('trial-live-selection').textContent='';
  $('trial-reveal-cards')?.replaceChildren();
  if($('trial-reveal-panel'))$('trial-reveal-panel').hidden=true;
  syncTrialSteps();
@@ -73,11 +75,17 @@ function refreshTrialCards(){
  }
  const valid=draft.members.filter(m=>m.name&&m.ability&&m.nature&&m.moves.every(Boolean)).length;
  $('trial-build-check').textContent=valid+'/6 builds con datos básicos · no certifica legalidad';
+ syncTrialDraftState();
 }
 function openTrialEditor(i){
  const s=trialShell;if(!s||s.dialog.open||nativeDecisionBusy||nativeSaving)return;
  const panel=$('native-members').children[i];if(!panel)return;
  s.edited={panel,index:i,before:nativeDraft().members[i]};s.dialogBody.append(panel);panel.open=true;
+ const f=nativeSlots[i];
+ for(const [field,input] of [['name',f.name],...f.moves.map((m,j)=>['move-'+j,m])]){
+  if(!input.closest('.trial-editor-search'))installTrialSelectSearch(input,'trial-editor-search-'+i+'-'+field,'Buscar '+(field==='name'?'especie':'movimiento'),'trial-editor-search');
+ }
+ for(const input of panel.querySelectorAll('input[type=search]')){input.value='';input.dispatchEvent(new Event('input'));}
  $('trial-editor-error').textContent='';
  s.dialog.returnValue='cancel';
  $('trial-editor-title').textContent='Edit · '+(nativeSlots[i].name.value||'Slot '+(i+1));
@@ -103,11 +111,14 @@ function initTrialShell(state){
  const own=$('native-builder'),rival=$('native-decision');
  const recommendation=shellNode('section','trial-recommendation');recommendation.append(element('h2','3. Recommendation'),shellNode('div','trial-bring-cards',null,'trial-bring-cards'),$('native-analysis-result'));
  const bringHeading=shellNode('h3','trial-bring-heading','Bring 4 · recomendación original','trial-bring-heading');
+ const alternatives=shellNode('div','trial-alternatives',null,'trial-alternatives');
+ recommendation.querySelector('#trial-bring-cards').after(alternatives);
+ const selected=shellNode('p','trial-live-selection',null,'trial-live-selection');alternatives.after(selected);
  recommendation.querySelector('#trial-bring-cards').before(bringHeading);
  const previewReads=$('native-preview-reads').closest('details');
  previewReads.open=true;
  previewReads.classList.add('trial-preview-plan');
- previewReads.querySelector('summary').textContent='T1 · condicionado a una hipótesis rival (no revelada)';
+ previewReads.querySelector('summary').textContent='T1 de la recomendación original · hipótesis rival (no revelada)';
  const resultStatus=$('native-analysis-status');
  // Keep the original progress node visible in the opponent stage until
  // analysis completes; copy only its text into recommendation.
@@ -132,7 +143,7 @@ function initTrialShell(state){
  own.querySelector('h2').textContent='1. Choose your team';
  rival.querySelector('h2').textContent='2. Opponent preview';
  const heading=shellNode('div','trial-team-heading',null,'trial-team-heading');
- heading.append(shellNode('p','trial-build-check',null,'muted'));
+ heading.append(shellNode('p','trial-build-check',null,'muted'),shellNode('p','trial-draft-state',null,'muted'));
  const roster=shellNode('div','trial-roster',null,'trial-roster');
  const library=shellNode('div','trial-team-library',null,'trial-team-library');
  const picker=shellNode('div','trial-team-controls',null,'trial-team-controls');
@@ -168,6 +179,10 @@ function initTrialShell(state){
  const next=shellButton('trial-continue','Continue to opponent →',()=>{try{const r=nativeKnowledge.auditTeam(nativeDraft());if(r.projectionCheck!=='pass'){ $('trial-build-check').textContent='Revisá el equipo: '+[...r.errors,...r.unknown].slice(0,3).join(' · ');return;}showTrialStep(1);}catch(e){$('trial-build-check').textContent=e.message;}},'trial-primary');
  teamFooter.append(element('small','Auditá las seis builds antes de continuar.'),next);own.append(teamFooter);
  const rivalFields=$('native-rivals');rivalFields.classList.add('trial-rival-grid');
+ const rivalRead=shellNode('section','trial-rival-read',null,'trial-rival-read');
+ rivalRead.append(element('h3','Opponent readout'),shellNode('p','trial-rival-check',null,'muted'),shellNode('p','trial-rival-evidence',null,'muted'),shellNode('div','trial-rival-threats',null,'trial-rival-threats'));
+ rivalFields.after(rivalRead);
+ const oldClear=$('native-rival-clear').onclick;$('native-rival-clear').onclick=()=>{oldClear();refreshTrialRivalCards();};
  rivalFields.addEventListener('change',refreshTrialRivalCards);
  for(let i=0;i<6;i++)installTrialSearch($('native-rival-'+i),i);
  const oldPaste=$('native-apply-preview').onclick;$('native-apply-preview').onclick=()=>{oldPaste();refreshTrialRivalCards();};
@@ -191,7 +206,7 @@ function initTrialShell(state){
  views.settings.append(settings,$('data-export'));
  views.damage.append($('damage-tool'),$('speed-tool'));
  main.append(main.querySelector('footer'));
- trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null};
+ trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft())};
  $('native-members').addEventListener('change',refreshTrialCards);
  $('native-name').addEventListener('input',()=>setTrialSource(null,null));
  // The modal owns a temporary edit until Save changes. No battle input
@@ -302,9 +317,25 @@ async function loadTrialStats(){
  }catch(e){if(serial===s.statsSerial)status.textContent=e.message;}
 }
 
-function setTrialSource(kind,id){
+function trialDraftDirty(){
+ return !!trialShell&&JSON.stringify(nativeDraft())!==trialShell.cleanDraft;
+}
+function syncTrialDraftState(){
+ if(!trialShell||!$('trial-draft-state'))return;
+ const dirty=trialDraftDirty();
+ $('trial-draft-state').textContent=dirty?'Draft con cambios sin guardar.':'Sin cambios pendientes respecto del draft cargado.';
+ $('trial-draft-state').classList.toggle('trial-dirty',dirty);
+}
+function confirmTrialDraftReplacement(){
+ return !trialDraftDirty()||window.confirm('Se perderán los cambios no guardados del draft actual. ¿Continuar?');
+}
+function setTrialSource(kind,id,savedDraft=null){
  if(!trialShell)return;
- trialShell.source=kind?{kind,id}:null;refreshTrialLibrary();
+ if(kind){
+  trialShell.cleanDraft=JSON.stringify(savedDraft??nativeDraft());
+  trialShell.source=trialDraftDirty()?null:{kind,id};
+ }else trialShell.source=null;
+ refreshTrialLibrary();syncTrialDraftState();
 }
 function refreshTrialLibrary(){
  if(!trialShell)return;
@@ -339,8 +370,8 @@ function refreshTrialLibrary(){
  for(const o of $('native-saved-choice').options)if(o.value)card('saved',o.value,o.textContent,'Revisión local · historial no atribuido a esta build');
  const add=shellButton('trial-add-team','+ Add team',()=>{
   if(nativeDecisionBusy||nativeSaving)return;
-  if(nativeDraft().members.some(m=>m.name)&&!window.confirm('Crear un equipo nuevo descarta las ediciones no guardadas del draft actual. ¿Continuar?'))return;
-  nativeDraw({name:'Nuevo equipo',members:Array.from({length:6},nativeEmpty)});setTrialSource(null,null);
+  if(!confirmTrialDraftReplacement())return;
+  nativeDraw({name:'Nuevo equipo',members:Array.from({length:6},nativeEmpty)});trialShell.cleanDraft=JSON.stringify(nativeDraft());setTrialSource(null,null);
  },'secondary trial-team-card');root.append(add);
 }
 function refreshTrialRivalCards(){
@@ -350,14 +381,47 @@ function refreshTrialRivalCards(){
   label.querySelector('.trial-rival-type')?.remove();
   const search=$('trial-rival-search-'+i),results=$('trial-rival-results-'+i);if(search){search.value='';results.hidden=true;}
   const info=nativeKnowledge.getOptions(input.value),row=shellNode('span',null,null,'trial-rival-type');
-  if(info)for(const t of info.species.types){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();row.append(badge);}
-  else row.textContent='Identidad no seleccionada';
+  if(info){
+   for(const t of info.species.types){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();row.append(badge);}
+   row.append(element('small','Base Spe '+info.species.baseStats.Spe));
+  }else row.textContent='Identidad no seleccionada';
   label.append(row);
  }
+ renderTrialRivalRead();
+}
+// Catalog possibilities are explicitly NOT opponent predictions. The
+// supplied draft is user evidence, not a revealed in-battle fact.
+const trialControlMoves={tailwind:'Speed control',trickroom:'Speed control',icywind:'Speed control',electroweb:'Speed control',fakeout:'Disruption',taunt:'Disruption',encore:'Disruption',spore:'Disruption',followme:'Redirection',ragepowder:'Redirection',reflect:'Screens',lightscreen:'Screens',auroraveil:'Screens',sunnyday:'Weather',raindance:'Weather',sandstorm:'Weather',snowscape:'Weather',grassyterrain:'Terrain',psychicterrain:'Terrain',electricterrain:'Terrain',mistyterrain:'Terrain',protect:'Protect',wideguard:'Protect',quickguard:'Protect'};
+const trialEntryAbilities={drought:'Weather',drizzle:'Weather',sandstream:'Weather',snowwarning:'Weather',grassysurge:'Terrain',psychicsurge:'Terrain',electricsurge:'Terrain',mistysurge:'Terrain',intimidate:'Disruption'};
+function renderTrialRivalRead(){
+ const root=$('trial-rival-threats');if(!root)return;root.replaceChildren();
+ const rows=Array.from({length:6},(_,i)=>nativeKnowledge.getOptions($('native-rival-'+i).value));
+ const selected=rows.filter(Boolean),unique=new Set(selected.map(r=>r.species.num)).size;
+ const exact=!!nativeRivalDraft&&nativeRivalDraft.members.every((m,i)=>m.name===$('native-rival-'+i).value);
+ $('trial-rival-check').textContent=selected.length+'/6 identidades · '+(unique<selected.length?'Especie duplicada: corregí el preview.':selected.length===6?'Preview completo.':'Completá seis especies distintas.');
+ $('trial-rival-evidence').textContent=exact?'Fuente: draft rival aportado. No es información revelada en batalla.':'Fuente: posibilidades del catálogo proyectado, no probabilidad ni moves observados. Speed mostrado = stat base.';
+ const groups=new Map();
+ function add(category,species){if(!category)return;if(!groups.has(category))groups.set(category,new Set());groups.get(category).add(species);}
+ for(const [i,r] of rows.entries()){
+  if(!r)continue;
+  const m=exact?nativeRivalDraft.members[i]:null;
+  for(const move of r.moves.filter(x=>!m||m.moves.includes(x.name))){
+   add(trialControlMoves[move.id],r.species.name);
+   if(move.nativeEffect?.pivot)add('Pivot',r.species.name);
+   if(move.category!=='Status'&&['allAdjacent','allAdjacentFoes'].includes(move.target))add('Spread',r.species.name);
+   const boosts=move.nativeEffect?.boosts??{};
+   if(move.target==='self'&&Object.values(boosts).some(x=>x>0))add('Setup',r.species.name);
+  }
+  for(const ability of r.abilities.filter(x=>!m||m.ability===x.name))add(trialEntryAbilities[ability.id],r.species.name);
+ }
+ for(const [category,names] of [...groups].sort(([a],[b])=>a.localeCompare(b))){
+  const card=shellNode('article',null,null,'trial-threat-card');card.append(element('strong',category),element('small',[...names].join(' · ')));root.append(card);
+ }
+ if(!groups.size)root.append(element('p','Sin capacidades clasificadas en el alcance de esta vista.'));
 }
 function renderTrialRecommendation(p){
  const root=$('trial-bring-cards');if(!root)return;root.replaceChildren();
- if(!p.top)return;
+ if(!p.top){$('trial-alternatives').replaceChildren();$('trial-live-selection').textContent='';return;}
  // Always label the original recommended lineup, not an edited live selection.
  for(const slot of [...p.top.lead,...p.top.bring.filter(s=>!p.top.lead.includes(s))]){
   const m=p.roster.find(x=>x.slot===slot),card=shellNode('article',null,null,'trial-mon');
@@ -369,7 +433,34 @@ function renderTrialRecommendation(p){
   if(p.top.mega===slot)card.append(shellNode('span',null,'Mega inicial','trial-mega'));
   root.append(card);
  }
- renderTrialReveal(p);
+ renderTrialAlternatives(p);renderTrialReveal(p);
+}
+function renderTrialAlternatives(p){
+ const root=$('trial-alternatives');root.replaceChildren();
+ root.append(element('h3','Opciones de Bring 4'),element('p','Seleccionar una opción prepara el cuarteto usado en Live; el preview original y su T1 no se reescriben.'));
+ const cards=shellNode('div',null,null,'trial-alternative-grid');root.append(cards);
+ for(const [i,row] of p.ranking.slice(0,3).entries()){
+  const button=shellButton('trial-option-'+i,'',()=>{
+   const select=$('native-bring-row');if(select.disabled)return;
+   select.value=String(i);select.dispatchEvent(new Event('change',{bubbles:true}));
+  },'secondary trial-alternative');
+  button.dataset.row=String(i);
+  const names=slots=>slots.map(s=>p.roster.find(m=>m.slot===s)?.name??String(s)).join(' + ');
+  button.append(element('strong',i===0?'#1 · Principal':'#'+(i+1)+' · Alternativa'),element('span','Lead · '+names(row.lead)),element('small','Back · '+names(row.bring.filter(s=>!row.lead.includes(s)))),element('small','Cobertura '+(100*row.coverage).toFixed(1)+'% · score '+number(row.score)));
+  cards.append(button);
+ }
+ syncTrialSelection();
+}
+function syncTrialSelection(){
+ const root=$('trial-live-selection');if(!root||!nativeAnalysis?.top)return;
+ const select=$('native-bring-row'),row=nativeAnalysis.ranking[Number(select.value)];
+ if(!row)return;
+ for(const b of $('trial-alternatives').querySelectorAll('button[data-row]')){
+  b.disabled=select.disabled;b.setAttribute('aria-pressed',String(b.dataset.row===select.value));
+ }
+ const lead=['native-own-lead-1','native-own-lead-2'].map(id=>Number($(id).value)).filter(Boolean);
+ const mega=Number($('native-live-mega').value);
+ root.textContent='Selección para Live · '+namesFor(row.bring)+' · Lead: '+namesFor(lead)+' · Mega inicial: '+(mega?slotName(mega):'ninguna');
 }
 
 function restoreTrialEditor(commit){
@@ -392,9 +483,12 @@ function finishTrialEdit(commit){
  restoreTrialEditor(commit);s.dialog.close(commit?'saved':'cancel');
 }
 function installTrialSearch(select,index){
- const label=select.closest('label'),search=shellNode('input','trial-rival-search-'+index),results=shellNode('div','trial-rival-results-'+index,null,'trial-search-results');
- search.type='search';search.placeholder='Buscar por nombre…';search.autocomplete='off';search.setAttribute('aria-label','Buscar rival '+(index+1));search.setAttribute('aria-controls',results.id);
- const wrapper=shellNode('div',null,null,'trial-rival-card');label.replaceWith(wrapper);wrapper.append(search,results,label);
+ installTrialSelectSearch(select,'trial-rival-search-'+index,'Buscar rival '+(index+1),'trial-rival-card','trial-rival-results-'+index);
+}
+function installTrialSelectSearch(select,id,description,wrapperClass,resultsId=id+'-results'){
+ const label=select.closest('label'),search=shellNode('input',id),results=shellNode('div',resultsId,null,'trial-search-results');
+ search.type='search';search.placeholder=description+'…';search.autocomplete='off';search.setAttribute('aria-label',description);search.setAttribute('aria-controls',results.id);
+ const wrapper=shellNode('div',null,null,wrapperClass);label.replaceWith(wrapper);wrapper.append(search,results,label);
  results.hidden=true;
  // Search text is not a selected rival. Blur emits change before click;
  // do not let that event invalidate the preview or remove result buttons.
@@ -403,7 +497,16 @@ function installTrialSearch(select,index){
  const choose=o=>{select.value=o.value;search.value='';results.hidden=true;select.dispatchEvent(new Event('change',{bubbles:true}));};
  const render=()=>{const rows=matches();results.replaceChildren();results.hidden=!search.value.trim();for(const o of rows)results.append(shellButton(null,o.textContent,()=>choose(o)));if(!rows.length)results.append(element('small','Sin coincidencias'));};
  search.oninput=render;
- search.onkeydown=e=>{if(e.key==='Escape'){search.value='';render();}if(e.key==='Enter'){e.preventDefault();const rows=matches();if(rows.length===1)choose(rows[0]);}};
+ search.onkeydown=e=>{
+  if(e.key==='Escape'&&search.value){e.stopPropagation();search.value='';render();}
+  if(e.key==='ArrowDown'&&!results.hidden){e.preventDefault();results.querySelector('button')?.focus();}
+  if(e.key==='Enter'){e.preventDefault();const rows=matches();if(rows.length===1)choose(rows[0]);}
+ };
+ results.addEventListener('keydown',e=>{
+  const buttons=[...results.querySelectorAll('button')],i=buttons.indexOf(document.activeElement);
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const next=i+(e.key==='ArrowDown'?1:-1);if(next<0)search.focus();else buttons[next]?.focus();}
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();search.value='';render();search.focus();}
+ });
  select.addEventListener('change',()=>{search.value='';results.hidden=true;});
 }
 
@@ -434,6 +537,7 @@ function chooseTrialReveal(slot){
 }
 function syncTrialReveal(){
  if(!trialShell||!$('trial-reveal-cards'))return;
+ syncTrialSelection();
  const a=$('native-reveal-1'),b=$('native-reveal-2'),picked=[Number(a.value),Number(b.value)].filter(Boolean);
  const count=$('trial-reveal-count');
  if(nativeTrialEnabled&&nativeUnified()&&!nativeRecordedId)count.textContent='Guardá el preview original para habilitar el reveal.';

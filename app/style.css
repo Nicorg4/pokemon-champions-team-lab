@@ -117,3 +117,32 @@
 .trial-shell .trial-dialog .draft-build>summary{display:none}
 @media(max-width:1050px){.trial-mon-layout{grid-template-columns:56px minmax(0,1fr)}}
 @media(max-width:620px){.trial-shell header{position:static}.trial-shell .trial-nav button{padding:7px;font-size:.77rem}.trial-shell .trial-dialog .fields{grid-template-columns:repeat(2,minmax(0,1fr))}.trial-stage-footer{align-items:stretch;flex-direction:column}.trial-mon-layout{grid-template-columns:64px minmax(0,1fr)}}
+
+/* M29.2–4 — explicit draft state, capability readout and live selection. */
+.trial-shell #trial-draft-state{font-size:.73rem;margin:3px 0}
+.trial-dirty{color:#fcd38b!important}
+.trial-editor-search{min-width:0;display:flex;flex-direction:column;gap:4px}
+.trial-editor-search input[type=search]{width:100%;padding:6px 8px;font-size:.77rem}
+.trial-editor-search .trial-search-results{max-height:150px;overflow:auto}
+.trial-rival-type{align-items:center;flex-wrap:wrap}
+.trial-rival-type small{color:var(--muted);font-size:.69rem;margin-left:auto}
+.trial-shell #trial-rival-read{background:#0b1422;padding:12px;margin:8px 0}
+.trial-rival-read h3{margin:0;font-size:1rem}
+.trial-rival-read p{font-size:.79rem;margin:4px 0}
+.trial-rival-threats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.trial-threat-card{border:1px solid var(--edge);background:#152038;border-radius:8px;padding:7px;min-width:0;overflow-wrap:anywhere}
+.trial-threat-card strong,.trial-threat-card small{display:block}
+.trial-threat-card strong{font-size:.79rem;color:#c4b5fd}
+.trial-threat-card small{font-size:.7rem;color:var(--muted)}
+.trial-alternatives h3{margin:6px 0;font-size:1rem}
+.trial-alternatives p{font-size:.77rem;color:var(--muted);margin:4px 0}
+.trial-alternative-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.trial-alternative{display:flex;flex-direction:column;gap:4px;text-align:left;min-width:0;overflow-wrap:anywhere}
+.trial-alternative strong{color:#c4b5fd;font-size:.85rem}
+.trial-alternative span{font-size:.83rem}
+.trial-alternative small{font-size:.71rem;color:var(--muted)}
+.trial-alternative[aria-pressed=true]{border-color:#48bccd;background:#15313d;box-shadow:inset 0 0 0 1px #48bccd}
+.trial-live-selection{padding:8px 10px;border-left:3px solid #48bccd;background:#101e2c;font-size:.78rem;overflow-wrap:anywhere}
+.trial-shell #trial-roster .trial-move{min-width:0;white-space:normal}
+@media(max-width:760px){.trial-rival-threats,.trial-alternative-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.trial-alternative-grid{grid-template-columns:1fr}}
