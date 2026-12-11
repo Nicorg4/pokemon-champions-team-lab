@@ -42,7 +42,14 @@ def main():
             x.update(isMega=True,baseSpecies=m['name'],baseAbility=m['ability'],megaForm=m['megaForm'],megaAbility=m['megaAbility'])
         return x
     input_path=ROOT/'private'/'authored-source-backup.json'
-    original=json.dumps({'state':{'engineVersion':52,'dataSchemaVersion':36,'logs':[]},'teams':{'fixture':{'name':draft['name'],'members':[legacy(m) for m in draft['members']]}}}).encode()
+    # Authored labels exercise historical read-only UI; NOT played matches.
+    sample_logs=[{'id':'authored-'+str(i),'team':'fixture','season':'M-9' if i<4 else 'M-8','date':'2026-12-03','result':result,
+                  'selectionWorked':selection,'leadWorked':lead,'turnWorked':turn,'p1':draft['members'][0]['name'],'p2':draft['members'][1]['name'],
+                  'p3':draft['members'][2]['name'],'p4':draft['members'][3]['name']}
+                 for i,(result,selection,lead,turn) in enumerate([
+                   ('Victoria','Sí','Sí','Parcialmente'),('Derrota','No','Parcialmente','No'),('Victoria','Sí','Sí','Sí'),
+                   ('Victoria','Parcialmente','Sí','Sí'),('Derrota','Sí','No','No'),('','', '','')])]
+    original=json.dumps({'state':{'engineVersion':52,'dataSchemaVersion':36,'logs':sample_logs},'teams':{'fixture':{'name':draft['name'],'members':[legacy(m) for m in draft['members']]}}}).encode()
     with input_path.open('xb') as f:f.write(original)
     run([sys.executable,'scripts/prepare_trial.py','--catalog',str(catalog),'--sha256',sha,'--backup',str(input_path),'--port','0'])
     prefix=[sys.executable,'scripts/trial.py']
@@ -126,15 +133,25 @@ def main():
                         page.select_option('#native-review-field-plan','primary')
                         page.select_option('#native-review-field-adherence','yes')
                         page.select_option('#native-review-field-turn','partial')
+                        page.select_option('#native-review-field-result','win')
                         page.fill('#native-review-notes','Authored source control; no actual match.')
                         page.click('#native-review-save')
                         expect(page.locator('#native-review-status')).to_contain_text('Feedback pendiente guardado')
                         shot(page,'06-real-catalog-log')
+                        page.click('#trial-log-legacy')
+                        expect(page.locator('#legacy-summary')).to_contain_text('6 de 6')
+                        expect(page.locator('#trial-native-log')).to_be_hidden()
+                        shot(page,'06b-legacy-log')
+                        page.click('#trial-log-native')
                         with page.expect_download() as ev:page.click('#native-export-session')
                         record=json.loads(Path(ev.value.path()).read_text())
                         page.click('#trial-nav-stats')
                         expect(page.locator('#trial-stats-status')).to_contain_text('Fuentes separadas')
+                        expect(page.locator('#trial-legacy-stats-grid')).to_contain_text('6 / 6')
                         shot(page,'07-real-catalog-stats')
+                        page.select_option('#trial-legacy-stats-season','M-9')
+                        expect(page.locator('#trial-legacy-stats-grid')).to_contain_text('4 / 6')
+                        expect(page.locator('#trial-stats-grid')).to_contain_text('Native · resultados registrados')
                         page.click('#trial-nav-damage');shot(page,'08-real-catalog-damage')
                         page.click('#trial-nav-settings');shot(page,'09-real-catalog-settings')
                     page.close()

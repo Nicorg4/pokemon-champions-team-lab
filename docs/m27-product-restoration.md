@@ -51,3 +51,7 @@ preserved, zero unexpected runtime errors, Analyze, Live, navigation,
 feedback/recovery/export, historical semantic and cold-start suite.
 Retain the working HTML until the restored candidate is validated
 on the user's installation. Main untouched.
+
+## M28 usability slice
+
+Transactional slot edit (Save changes/Cancel/Escape); canceled edits leave battle snapshot intact. Searchable opponent identity picker; blur cannot masquerade as selected identity. Action-first T1 cards; click two actual rival identities after recording the preview, with manual selection retained. Technical and evidence disclosures, with negative holdout and alternate accuracy warnings kept visible. Native log paginates all stored sessions with explicit filters and verifies visible rows' chains. Aggregate labels are descriptive and do not certify all hashes or learning eligibility. Legacy log and statistics remain independent, with separate filters and W/L denominators. Actual catalog source controls capture browser screens using authored teams and sample history, never personal data. No policy or schema changes. Exact HTML, sprites, current private backup and historical semantic parity still missing.

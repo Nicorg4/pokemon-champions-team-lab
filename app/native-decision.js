@@ -266,10 +266,12 @@ async function refreshNativeJournal(){
  if(!nativeJournalEnabled)return;
  try{
   const rows=await api('native/journal');
-  const select=nativeDecisionEl('history'),prev=select.value;
+  const select=nativeDecisionEl('history'),prev=select.value,prevLabel=select.selectedOptions[0]?.textContent;
   options(select,rows.map(r=>({value:r.id,label:r.team+' · '+r.season+' · '+(r.revision??'M16')+' · '+r.phase+' · '+r.availableAt.slice(0,16)})));
-  if(rows.some(r=>r.id===prev))select.value=prev;
+  if(prev&&prevLabel&&!rows.some(r=>r.id===prev))select.append(new Option(prevLabel,prev));
+  if(Array.from(select.options).some(o=>o.value===prev))select.value=prev;
   nativeDecisionEl('history-status').textContent=rows.length+' sesiones recientes.';
+  if(typeof refreshTrialLogAfterJournal==='function')refreshTrialLogAfterJournal();
  }catch(e){nativeDecisionEl('history-status').textContent=e.message;}
 }
 async function journalAction(fn,root){
@@ -489,7 +491,10 @@ nativeDecisionEl('review-session').onclick=async()=>{
   if(!live){root.append(element('p','Preview sin reveal registrado. No se puede reconstruir evidencia de ejecución ni reanudar el motor desde aquí.'));return;}
   root.append(element('p','Bring real · '+names(live.bring)),element('p','Lead real · '+names(live.lead)),element('p','Reveal · '+live.reveal.map(s=>p.input.rivals[s-1]).join(' / ')));
   renderPlan(root,'Principal registrado',live.read.best);renderPlan(root,'Alternativa registrada',live.read.alternative);
-  if(feedback){root.append(element('p','Feedback ya registrado; no se modifica.'),element('p',JSON.stringify(feedback)));return;}
+  if(feedback){root.append(element('h3','Feedback registrado'),element('p','Registro inmutable. No modifica la recomendación.'));
+   const fields=element('div');fields.className='fields';
+   for(const key of ['selection','lead','turn','plan','adherence','result']){const source=nativeDecisionEl('feedback-'+key),label=source.parentElement.firstChild.textContent,value=Array.from(source.options).find(o=>o.value===feedback[key])?.textContent??feedback[key]??'—';const card=element('div');card.className='build';card.append(element('small',label),element('strong',value));fields.append(card);}
+   root.append(fields);if(feedback.notes)root.append(element('p',feedback.notes));return;}
   root.append(element('h3','Feedback pendiente'),element('p','Evaluá solo esta sesión guardada. No cambia el análisis abierto ni utiliza builds actuales.'));
   const fields=element('div');fields.className='fields';root.append(fields);
   const selects={};
