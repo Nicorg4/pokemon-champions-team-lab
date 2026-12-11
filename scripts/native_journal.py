@@ -159,6 +159,59 @@ class NativeJournal:
                 out.append({'id':sid,'availableAt':p['availableAt'],'team':p['body']['input']['draft']['name'],
                             'season':p['body']['input']['season'],'revision':p['body']['preview']['revision'],'phase':'feedback' if 'feedback' in e else 'reveal' if 'reveal' in e else 'preview'})
             return out
+    def product_history(self,value):
+        """Descriptive product view, independent of attributed learning.
+
+        Aggregate recorded labels across all matching stored previews.
+        Only returned rows undergo full hash-chain verification, never
+        certify all records from this count. No snapshots sent in the list.
+        """
+        if not isinstance(value,dict) or set(value)-{'offset','limit','team','season','revision','phase','result'}:
+            raise ValueError('Unexpected native history filters')
+        offset,limit=value.get('offset',0),value.get('limit',25)
+        if type(offset) is not int or offset<0 or type(limit) is not int or not 1<=limit<=50:raise ValueError('Invalid pagination')
+        filters={k:value.get(k,'') for k in ('team','season','revision','phase','result')}
+        if any(not isinstance(v,str) or len(v)>100 for v in filters.values()) or filters['phase'] not in ('','preview','reveal','feedback') or filters['result'] not in ('','win','loss','unknown','pending') or filters['revision'] not in ('',*REVISIONS):
+            raise ValueError('Invalid native history filter')
+        # Exact comparison of displayed labels, not an assertion of equal
+        # builds, catalog, context or eligibility for learning.
+        base="""WITH records AS (
+          SELECT p.session AS id,p.available_at AS availableAt,
+            json_extract(p.body,'$.input.draft.name') AS team,
+            json_extract(p.body,'$.input.season') AS season,
+            json_extract(p.body,'$.preview.revision') AS revision,
+            CASE WHEN f.session IS NOT NULL THEN 'feedback'
+                 WHEN r.session IS NOT NULL THEN 'reveal' ELSE 'preview' END AS phase,
+            COALESCE(json_extract(f.body,'$.result'),'pending') AS result,
+            json_extract(f.body,'$.selection') AS selection,
+            json_extract(f.body,'$.lead') AS lead,
+            json_extract(f.body,'$.turn') AS turn,
+            json_extract(f.body,'$.adherence') AS adherence,
+            json_extract(f.body,'$.plan') AS plan
+          FROM native_events p
+          LEFT JOIN native_events r ON r.session=p.session AND r.phase='reveal'
+          LEFT JOIN native_events f ON f.session=p.session AND f.phase='feedback'
+          WHERE p.phase='preview'
+        ) """
+        where=' WHERE '+' AND '.join(k+'=?' for k,v in filters.items() if v) if any(filters.values()) else ''
+        args=[v for v in filters.values() if v]
+        with self.lock:
+            total=self.db.execute("SELECT COUNT(*) FROM native_events WHERE phase='preview'").fetchone()[0]
+            count=self.db.execute(base+'SELECT COUNT(*) FROM records'+where,args).fetchone()[0]
+            choices={k:[r[0] for r in self.db.execute(base+'SELECT DISTINCT '+k+' FROM records ORDER BY '+k)] for k in ('team','season','revision')}
+            def counts(k):
+                return {r[0]:r[1] for r in self.db.execute(base+'SELECT '+k+',COUNT(*) FROM records'+where+' GROUP BY '+k,args) if r[0] is not None}
+            phases=counts('phase');results=counts('result')
+            feedback={k:counts(k) for k in ('selection','lead','turn','adherence','plan')}
+            page=self.db.execute(base+'SELECT id FROM records'+where+' ORDER BY availableAt DESC,id LIMIT ? OFFSET ?',args+[limit,offset]).fetchall()
+            rows=[]
+            for (sid,) in page:
+                e=self._read(sid);p=e['preview'];i=p['body']['input'];f=e.get('feedback',{}).get('body',{})
+                rows.append({'id':sid,'availableAt':p['availableAt'],'team':i['draft']['name'],'season':i['season'],'revision':p['body']['preview']['revision'],
+                  'phase':'feedback' if 'feedback' in e else 'reveal' if 'reveal' in e else 'preview','result':f.get('result','pending'),
+                  'rivals':i['rivals'],'selection':f.get('selection'),'lead':f.get('lead'),'turn':f.get('turn'),'adherence':f.get('adherence'),'plan':f.get('plan')})
+        return {'source':'native-journal-descriptive','total':total,'matched':count,'offset':offset,'nextOffset':offset+len(rows) if offset+len(rows)<count and rows else None,
+                'filters':choices,'rows':rows,'phases':phases,'results':results,'feedback':feedback,'visiblePageIntegrityVerified':True,'allRecordsIntegrityVerified':False,'rankingActive':False}
     def detail(self,value):
         if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected session id')
         events=self.read(value['id'])

@@ -38,7 +38,9 @@ class DataWorkspace:
             self.native_clone=lambda value: legacy_draft(self.data,value)
         self.meta=manifest(raw) if raw is not None else None
         self.data=json.loads(raw) if raw is not None else None
-        if trial:self.trial_team_overview=lambda:team_overview(self.data)
+        if trial:
+            self.trial_team_overview=lambda:team_overview(self.data)
+            self.trial_native_history=journal.product_history
     def expire(self):pass
     def close(self):
         try:

@@ -41,6 +41,24 @@ class NativeJournalTests(unittest.TestCase):
             with self.j.db:self.j.db.execute("UPDATE native_events SET body='{}'")
         with self.assertRaises(sqlite3.IntegrityError):
             with self.j.db:self.j.db.execute("DELETE FROM native_events")
+    def test_product_history_pagination_full_counts_and_filters(self):
+        first=self.j.preview(fixture(name='Same'))['session']
+        self.j.reveal(revealed(first));self.j.feedback(feedback(first,turn='partial'))
+        for i in range(51):self.j.preview(fixture(name='Same' if i%2 else 'Other',season='M-8'))
+        last=self.j.preview(fixture(name='Same'))['session'];self.j.reveal(revealed(last))
+        self.assertEqual(len(self.j.history()),50)
+        report=self.j.product_history({'limit':1,'team':'Same','season':'M-9'})
+        self.assertEqual(report['total'],53);self.assertEqual(report['matched'],2)
+        self.assertEqual(report['results'],{'pending':1,'win':1})
+        self.assertEqual(report['feedback']['turn'],{'partial':1})
+        self.assertEqual(report['rows'][0]['id'],last);self.assertEqual(report['nextOffset'],1)
+        second=self.j.product_history({'limit':1,'offset':1,'team':'Same','season':'M-9'})
+        self.assertEqual(second['rows'][0]['id'],first);self.assertIsNone(second['nextOffset'])
+        self.assertEqual(self.j.product_history({'phase':'feedback'})['matched'],1)
+        self.assertEqual(self.j.product_history({'result':'pending'})['matched'],52)
+        self.assertFalse(report['rankingActive']);self.assertFalse(report['allRecordsIntegrityVerified'])
+        for request in ({'limit':51},{'offset':True},{'phase':'invalid'},{'team':5},{'extra':1}):
+            with self.assertRaises(ValueError):self.j.product_history(request)
     def test_feedback_cutoff_and_attribution_are_separate(self):
         early=self.j.preview(fixture())['session'];self.j.reveal(revealed(early));self.j.feedback(feedback(early))
         own=self.j.preview(fixture())['session'];self.j.reveal(revealed(own,bring=[1,2,3,5]));self.j.feedback(feedback(own,plan='own'))

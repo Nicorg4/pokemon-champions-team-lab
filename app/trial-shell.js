@@ -17,6 +17,7 @@ function showTrialView(view){
  }
  if(view==='battle')syncTrialSteps();
  if(view==='stats')loadTrialStats();
+ if(view==='log')loadTrialLog(0);
  window.scrollTo(0,0);
 }
 function syncTrialSteps(){
@@ -147,8 +148,8 @@ function initTrialShell(state){
  rival.append(shellButton('trial-back-team','← Your team',()=>showTrialStep(0)));
  recommendation.append(shellButton('trial-back-preview','← Opponent preview',()=>showTrialStep(1)),
   shellButton('trial-new-match','Nueva partida',()=>{if(nativeDecisionBusy||nativeSaving)return;$('native-next-match').click();showTrialStep(1);},'trial-primary'));
- const history=shellNode('section','trial-native-log');history.append(element('h2','Log · partidas nativas'),$('native-journal-history'));views.log.append(history,$('legacy-data'));
- const stats=shellNode('section','trial-stats');stats.append(element('h2','Stats · evidencia registrada'),shellNode('p','trial-stats-status'),shellNode('div','trial-stats-grid',null,'trial-stats-grid'));views.stats.append(stats);
+ const history=shellNode('section','trial-native-log');history.append(element('h2','Log · partidas nativas'),shellNode('div','trial-log-filters',null,'fields'),shellNode('p','trial-log-status'),shellNode('div','trial-log-table',null,'table-scroll'),shellNode('div','trial-log-pages',null,'trial-pagination'),$('native-journal-history'));views.log.append(history,$('legacy-data'));
+ const stats=shellNode('section','trial-stats');stats.append(element('h2','Stats · evidencia registrada'),shellNode('div','trial-stats-filters',null,'fields'),shellNode('p','trial-stats-status'),shellNode('div','trial-stats-grid',null,'trial-stats-grid'));views.stats.append(stats);
  const settings=shellNode('section','trial-settings');settings.append(element('h2','Settings · motor y datos'));
  for(const id of ['native-season','native-regulation','native-engine-revision','native-workers']){
   const control=$(id);settings.append(control.closest('label'));
@@ -157,28 +158,76 @@ function initTrialShell(state){
  views.settings.append(settings,$('data-export'));
  views.damage.append($('damage-tool'),$('speed-tool'));
  main.append(main.querySelector('footer'));
- trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,teamOverview:[],source:null};
+ trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,teamOverview:[],source:null};
  $('native-members').addEventListener('change',refreshTrialCards);
  $('native-name').addEventListener('input',()=>setTrialSource(null,null));
  // The modal owns a temporary edit until Save changes. No battle input
  // invalidation, selected source change or dirty-card redraw on Cancel.
  document.body.classList.add('trial-shell');
+ initTrialHistoryFilters('log');initTrialHistoryFilters('stats');
  refreshTrialCards();refreshTrialRivalCards();refreshTrialLibrary();showTrialView('battle');
  new MutationObserver(refreshTrialLibrary).observe($('native-saved-choice'),{childList:true});
  api('trial/teams').then(rows=>{trialShell.teamOverview=rows;refreshTrialLibrary();}).catch(e=>{$('trial-build-check').textContent+=' · historial de equipos no disponible';});
+}
+const trialLabels={preview:'Preview',reveal:'Reveal sin feedback',feedback:'Feedback registrado',win:'Victoria',loss:'Derrota',unknown:'Sin evaluar',pending:'Sin feedback',yes:'Sí',partial:'Parcial',no:'No',primary:'Principal',alternative:'Alternativa',own:'Propio'};
+function initTrialHistoryFilters(view){
+ const root=$('trial-'+view+'-filters');
+ for(const [key,label] of [['team','Equipo (nombre registrado)'],['season','Season'],['revision','Motor']])nativeSelect(root,label,'trial-'+view+'-'+key,[{value:'',label:'Todos'}]);
+ if(view==='log'){
+  nativeSelect(root,'Estado','trial-log-phase',['preview','reveal','feedback'].map(value=>({value,label:trialLabels[value]})));
+  nativeSelect(root,'Resultado','trial-log-result',['win','loss','unknown','pending'].map(value=>({value,label:trialLabels[value]})));
+  root.addEventListener('change',()=>loadTrialLog(0));
+ }else root.addEventListener('change',loadTrialStats);
+}
+function trialFilters(view){
+ return Object.fromEntries((view==='log'?['team','season','revision','phase','result']:['team','season','revision']).map(k=>[k,$('trial-'+view+'-'+k).value]));
+}
+function trialFilterChoices(view,report){
+ for(const k of ['team','season','revision']){
+  const select=$('trial-'+view+'-'+k),prev=select.value;
+  options(select,[{value:'',label:'Todos'},...report.filters[k].map(value=>({value,label:value}))]);
+  select.value=report.filters[k].includes(prev)?prev:'';
+ }
+}
+async function loadTrialLog(offset){
+ const s=trialShell,serial=++s.logSerial,root=$('trial-log-table'),status=$('trial-log-status'),pages=$('trial-log-pages');
+ status.textContent='Consultando partidas…';root.replaceChildren();pages.replaceChildren();
+ try{
+  const r=await api('trial/history',{offset,limit:25,...trialFilters('log')});
+  if(serial!==s.logSerial)return;
+  trialFilterChoices('log',r);s.logOffset=offset;
+  status.textContent=r.matched+' de '+r.total+' sesiones nativas · '+(r.rows.length?offset+1+'–'+(offset+r.rows.length):'sin registros')+' · sin mezclar legacy';
+  const table=element('table'),head=element('thead'),tr=element('tr'),body=element('tbody');
+  for(const name of ['Fecha / Season','Equipo / Motor','Rivales','Estado','Resultado','S / L / T','Detalle'])tr.append(element('th',name));head.append(tr);table.append(head,body);
+  for(const row of r.rows){
+   const t=element('tr');
+   for(const value of [row.availableAt.slice(0,16).replace('T',' ')+' UTC / '+row.season,row.team+' · '+row.revision,row.rivals.join(' / '),trialLabels[row.phase],trialLabels[row.result],[row.selection,row.lead,row.turn].map(k=>trialLabels[k]??'—').join(' / ')])t.append(element('td',value));
+   const cell=element('td'),button=shellButton(null,'Ver',()=>{
+    const select=$('native-history');if(!Array.from(select.options).some(o=>o.value===row.id))select.append(new Option(row.team+' · '+row.availableAt,row.id));
+    select.value=row.id;$('native-review-session').click();$('native-review-result').scrollIntoView({block:'start'});
+   });cell.append(button);t.append(cell);body.append(t);
+  }
+  root.append(table);
+  const back=shellButton('trial-log-prev','← Anterior',()=>loadTrialLog(Math.max(0,offset-25))),next=shellButton('trial-log-next','Siguiente →',()=>loadTrialLog(r.nextOffset));
+  back.disabled=offset===0;next.disabled=r.nextOffset===null;pages.append(back,next);
+ }catch(e){if(serial===s.logSerial)status.textContent=e.message;}
 }
 async function loadTrialStats(){
  const s=trialShell,serial=++s.statsSerial,root=$('trial-stats-grid'),status=$('trial-stats-status');
  status.textContent='Consultando registros locales…';root.replaceChildren();
  try{
-  const [native,legacy]=await Promise.all([api('native/journal'),s.state.backup?api('data/history',{offset:0,limit:1}):null]);
+  const [native,legacy]=await Promise.all([api('trial/history',{offset:0,limit:1,...trialFilters('stats')}),s.state.backup?api('data/history',{offset:0,limit:1}):null]);
   if(serial!==s.statsSerial)return;
-  const box=(title,rows)=>{const p=shellNode('article',null,null,'build');p.append(element('h3',title));for(const [k,v] of rows)p.append(element('p',k+' · '+v));root.append(p);};
-  const phases=Object.fromEntries(['preview','reveal','feedback'].map(k=>[k,native.filter(r=>r.phase===k).length]));
-  box('Sesiones nativas recientes (hasta 50)',[['Sesiones',native.length],...Object.entries(phases)]);
-  if(legacy){box('Historial legacy · solo lectura',[['Partidas',legacy.total],...Object.entries(legacy.results)]);for(const [k,v] of Object.entries(legacy.feedback))box(k,Object.entries(v));}
+  trialFilterChoices('stats',native);
+  const box=(title,rows)=>{const p=shellNode('article',null,null,'trial-stat-card');p.append(element('h3',title));for(const [k,v] of rows){const line=shellNode('div',null,null,'trial-stat-line');line.append(element('span',trialLabels[k]??k),element('strong',String(v)));p.append(line);}root.append(p);};
+  const winRate=(w,l)=>w+l?Math.round(100*w/(w+l))+'%':'—';
+  const n=native.results;
+  box('Native · resultados registrados',[['Sesiones',native.matched],['Win rate',winRate(n.win??0,n.loss??0)],...Object.entries(n)]);
+  box('Native · estado',Object.entries(native.phases));
+  for(const [k,v] of Object.entries(native.feedback))box('Native · '+k+' (sin atribución)',Object.entries(v));
+  if(legacy){const r=legacy.results;box('Legacy · backup completo',[['Partidas',legacy.total],['Win rate',winRate(r.Victoria??0,r.Derrota??0)],...Object.entries(r)]);for(const [k,v] of Object.entries(legacy.feedback))box('Legacy · '+k,Object.entries(v));}
   else box('Historial legacy',[['Backup','No configurado']]);
-  status.textContent='Fuentes separadas. No se combinan estadísticas ni se activa Learning.';
+  status.textContent='Fuentes separadas. Filtros solo para Native; mismo nombre no implica misma build. Win rate sobre W/L conocidos. Feedback descriptivo, sin atribución ni Learning.';
  }catch(e){if(serial===s.statsSerial)status.textContent=e.message;}
 }
 

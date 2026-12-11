@@ -89,6 +89,7 @@ def main():
                             expect(page.locator('#native-builder')).to_be_hidden()
                             page.click('#trial-nav-stats')
                             expect(page.locator('#trial-stats-status')).to_contain_text('Fuentes separadas')
+                            expect(page.locator('#trial-stats-grid')).to_contain_text('Native · resultados registrados')
                             shot(page,'04-stats')
                             page.click('#trial-nav-battle')
                             expect(page.locator('#trial-stage-0')).to_be_visible()
@@ -150,7 +151,10 @@ def main():
                             assert page.locator('#native-rival-0').input_value()==''
                             assert page.locator('#native-name').input_value()=='Synthetic backup'
                             page.click('#trial-nav-log')
-                            page.click('#native-review-session')
+                            expect(page.locator('#trial-log-table')).to_contain_text('Synthetic backup')
+                            page.select_option('#trial-log-phase','reveal')
+                            expect(page.locator('#trial-log-status')).to_contain_text('1 de 1')
+                            page.locator('#trial-log-table').get_by_role('button',name='Ver').click()
                             expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
                             shot(page,'09-log')
                             page.select_option('#native-review-field-plan','primary')
