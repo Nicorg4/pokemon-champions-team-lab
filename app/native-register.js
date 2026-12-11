@@ -84,7 +84,9 @@ function registerSelection(s,root){
   if(!d.turns.length)registerNewTurn(s);else{if(!d.turns[0].our.filter(Boolean).length)d.turns[0].our=d.actualLead.map(registerActor);registerChange(s,true);}
  });
  box.append(confirm,registerButton('Dejar selección sin confirmar',()=>{d.actualBring=[];d.actualLead=[];registerChange(s,true);}));
- const controls=registerNode('div','fields');box.append(controls);
+ box.append(element('p',d.actualBring.filter(Boolean).length===4&&d.actualLead.filter(Boolean).length===2?'Confirmado por el usuario: '+name(d.actualBring)+' · Lead '+name(d.actualLead):'Selección real todavía no confirmada.'));
+ const manual=element('details');manual.dataset.registerDisclosure='selection';manual.append(element('summary','Editar Bring y Lead manualmente'));
+ const controls=registerNode('div','fields');manual.append(controls);box.append(manual);
  for(const [key,label,count] of [['actualBring','Bring real',4],['actualLead','Lead real',2]]){
   for(let i=0;i<count;i++){
    registerSelect(controls,label+' '+(i+1),registerChoices(s,'our'),d[key][i],v=>{
@@ -100,6 +102,7 @@ function registerActorCard(s,t,side,index,root){
  const rows=t[side],a=rows[index],own=side==='our',names=registerNames(s,side),card=registerNode('article','register-actor');
  const allowed=own?(t.turn===1&&s.draft.actualLead.filter(Boolean).length===2?s.draft.actualLead:s.draft.actualBring.filter(Boolean).length===4?s.draft.actualBring:[1,2,3,4,5,6]):t.turn===1?s.record.events.reveal.body.reveal:[1,2,3,4,5,6];
  card.append(element('h4',(own?'Propio':'Rival')+' '+(index+1)+(a?.slot?' · '+names[a.slot-1]:'')));
+ if(a?.slot&&typeof trialSprite==='function')card.append(trialSprite(names[a.slot-1],'register-actor-art'));
  registerSelect(card,'Pokémon activo',registerChoices(s,side,allowed),a?.slot,v=>{
   if(a&&Object.entries(a).some(([k,x])=>k!=='slot'&&x!==null&&x!==''&&x!=='unknown')&&!window.confirm('Cambiar el actor elimina las observaciones de este slot. ¿Continuar?')){registerRenderAll(s);return;}
   rows[index]=v?registerActor(Number(v)):null;registerChange(s,true);
@@ -261,7 +264,8 @@ function registerReleaseFinal(id){const s=registerCache.get(id);if(s?.finalizing
 function registerCanLeave(id){const s=registerCache.get(id);return !s||!s.busy&&(!registerDirty(s)||window.confirm('Hay observaciones sin guardar. Permanecen en esta pestaña, pero no sobrevivirán al cierre. ¿Continuar?'));}
 async function registerAfterFeedback(id){
  const s=registerCache.get(id);if(!s)return;
- s.finalized=true;try{registerFromServer(s,await api('native/register/get',{id}));}catch(e){registerStatus(s,'Feedback guardado. Recargá Register para obtener la revisión final.');return;}
+ s.finalized=true;if(nativeRecordedId===id){nativeFeedbackRecorded=true;syncNativeControls();}
+ try{registerFromServer(s,await api('native/register/get',{id}));}catch(e){registerStatus(s,'Feedback guardado. Recargá Register para obtener la revisión final.');return;}
  registerReleaseFinal(id);registerRenderAll(s);
 }
 window.addEventListener('beforeunload',e=>{if([...registerCache.values()].some(registerDirty)){e.preventDefault();e.returnValue='';}});

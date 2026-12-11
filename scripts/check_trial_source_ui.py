@@ -141,6 +141,20 @@ def main():
                         shot(page,'05-real-catalog-live')
                         page.click('#native-save-reveal')
                         expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                        register=page.locator('#native-register-live')
+                        expect(register).to_contain_text('Quick T1')
+                        register.get_by_role('button',name='Confirmar Bring y Lead usados').click()
+                        own=register.locator('.register-timeline-actors .register-actor').first
+                        own.get_by_label('Acción observada').select_option('move')
+                        actual_slot=int(own.get_by_label('Pokémon activo').input_value())
+                        own.get_by_label('Movimiento ejecutado').fill(draft['members'][actual_slot-1]['moves'][0])
+                        register.get_by_role('button',name='Guardar borrador / Turno 1').click()
+                        expect(register.locator('.register-status')).to_contain_text('Revisión 1 guardada')
+                        page.set_viewport_size({'width':1366,'height':768})
+                        page.evaluate('()=>window.scrollTo(0,0)')
+                        if capture:page.screenshot(path=str(capture/'05b-real-catalog-register-viewport-1366.png'))
+                        page.set_viewport_size({'width':1600,'height':900})
+                        shot(page,'05b-real-catalog-register')
                     else:
                         page.locator('#trial-team-library [data-source=saved]').first.click()
                         expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
@@ -149,6 +163,7 @@ def main():
                         expect(page.locator('#trial-log-table')).to_contain_text(draft['name'])
                         page.locator('#trial-log-table').get_by_role('button',name='Ver').click()
                         expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
+                        expect(page.locator('#native-register-review .register-status')).to_contain_text('Revisión 1 guardada')
                         page.select_option('#native-review-field-plan','primary')
                         page.select_option('#native-review-field-adherence','yes')
                         page.select_option('#native-review-field-turn','partial')
@@ -187,6 +202,7 @@ def main():
     assert exported['sessions']==1 and exported['draftRevisions']==1
     data=json.loads(pack.read_bytes());assert data['sessions'][0]==record
     assert data['draftRevisions'][0]['draft']==draft
+    assert len(record['register']['revisions'])==2 and record['register']['revisions'][-1]['body']['kind']=='final'
     events=record['events'];pre=events['preview'];live=events['reveal'];fb=events['feedback']
     assert pre['body']['input']['rivalDraft'] is None and pre['body']['input']['rivals']==rivals
     assert pre['body']['preview']['revision']==live['body']['revision']=='native-decision-m23-v1'
@@ -202,7 +218,7 @@ def main():
     replay=json.loads(run(['node','scripts/replay_native.mjs',str(catalog),str(record_path)],timeout=90))
     assert replay['status']=='PASS' and replay['previewMatch'] and replay['liveMatch']
     assert not failures,failures
-    print(json.dumps({'status':'PASS','actualCatalog':True,'sourceOnlyPackage':True,'responsiveRealCatalog':True,'legacyAnalytics':True,'unknownRivalDraft':True,
+    print(json.dumps({'status':'PASS','actualCatalog':True,'sourceOnlyPackage':True,'responsiveRealCatalog':True,'legacyAnalytics':True,'registerRestart':True,'unknownRivalDraft':True,
       'trialVersion':report['trialVersion'],'catalogSha256':sha,'ownMegaCandidates':2,'previewMs':preview_ms,'liveMs':live_ms,
       'previewBranches':pre['body']['preview']['metrics']['branches'],'coverage':pre['body']['preview']['top']['coverage'],
       'liveCoverage':live['body']['read']['coverage'],'replay':True,'realRestart':True,'feedback':True,'sourceBytesPreserved':True,

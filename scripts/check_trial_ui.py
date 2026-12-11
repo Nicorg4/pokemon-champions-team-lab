@@ -231,6 +231,21 @@ def main():
                             expect(register).to_contain_text('Quick T1')
                             register.get_by_role('button',name='Confirmar Bring y Lead usados').click()
                             expect(register.locator('.register-timeline-actors .register-actor')).to_have_count(4)
+                            expect(page.locator('#trial-register-view')).to_be_visible()
+                            expect(page.locator('#trial-briefing-view')).to_be_hidden()
+                            page.set_viewport_size({'width':1366,'height':768})
+                            page.evaluate('()=>window.scrollTo(0,0)')
+                            bounds=register.locator('.register-timeline-actors').bounding_box()
+                            assert bounds and bounds['y']>=0 and bounds['y']+bounds['height']<=768+1,bounds
+                            if capture:page.screenshot(path=str(capture/'08a-register-viewport-1366.png'))
+                            page.set_viewport_size({'width':390,'height':844})
+                            assert page.evaluate('()=>document.documentElement.scrollWidth<=innerWidth+1')
+                            shot(page,'08a-register-390')
+                            page.set_viewport_size({'width':1440,'height':900})
+                            page.click('#trial-subview-briefing')
+                            expect(page.locator('#trial-briefing-view')).to_be_visible()
+                            page.click('#trial-subview-register')
+                            expect(register).to_be_visible()
                             own=register.locator('.register-timeline-actors .register-actor').first
                             own.get_by_label('Acción observada').select_option('move')
                             own.get_by_label('Movimiento ejecutado').fill('hit')
@@ -357,5 +372,5 @@ def main():
         assert backup.read_bytes()==original and catalog.read_bytes()==raw
         assert journal.is_file() and journal.with_name('native-drafts.sqlite3').is_file()
         assert not errors,errors
-    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'serializedDraftOperations':True,'cancelDirtyReplacement':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'registerTimelineRecovery':True,'savedPreviewResume':True,'registerAtomicFinalize':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','trialCLI':True,'parallelAnalyze':True,'separateViews':True,'threeBattleSteps':True,'editorDialog':True,'responsiveRoster':True,'visibleConditionalT1':True,'leadBackHierarchy':True,'draftState':True,'serializedDraftOperations':True,'cancelDirtyReplacement':True,'catalogRivalReadout':True,'liveQuartetChoices':True,'nativeAnalytics':True,'navigationPreservesPreview':True,'legacyBidirectionalPagination':True,'legacyActionsPreserveStepGate':True,'fourWorkerParity':True,'parallelCancel':True,'realRestart':True,'draftRecovery':True,'registerTimelineRecovery':True,'registerSubview':True,'registerViewport':True,'savedPreviewResume':True,'registerAtomicFinalize':True,'pendingFeedbackRecovery':True,'sourceBytesPreserved':True,'evidencePack':True,'pageErrors':len(errors)}))
 if __name__=='__main__':main()

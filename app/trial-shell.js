@@ -28,11 +28,44 @@ function syncTrialSteps(){
   s.steps[i].hidden=i!==s.step;s.stepButtons[i].setAttribute('aria-current',i===s.step?'step':'false');
   s.stepButtons[i].disabled=nativeDraftBusy||(i===2&&!nativeAnalysis);
  }
+ syncTrialBattleSubview();
 }
 function showTrialStep(step){
  if(!trialShell||nativeDraftBusy||!Number.isInteger(step)||step<0||step>2)return;
  if(step===2&&!nativeAnalysis)return;
  trialShell.step=step;showTrialView('battle');syncTrialSteps();
+}
+function syncTrialBattleSubview(){
+ const s=trialShell;if(!s||!$('trial-briefing-view'))return;
+ if(!nativeRevealRecorded)s.battleMode='briefing';
+ const register=s.battleMode==='register'&&nativeRevealRecorded;
+ $('trial-briefing-view').hidden=register;$('trial-register-view').hidden=!register;
+ $('trial-subview-register').disabled=!nativeRevealRecorded;
+ $('trial-subview-briefing').setAttribute('aria-current',register?'false':'page');
+ $('trial-subview-register').setAttribute('aria-current',register?'page':'false');
+}
+function trialSetBattleSubview(mode){
+ if(!trialShell||mode==='register'&&!nativeRevealRecorded)return;
+ trialShell.battleMode=mode;syncTrialBattleSubview();
+ if(mode==='register')trialRenderRegisterContext();
+ window.scrollTo(0,0);
+}
+function trialRenderRegisterContext(){
+ const root=$('trial-register-context');if(!root||!nativeLive)return;
+ root.replaceChildren(element('h3','Live T1 · planes guardados (no observaciones)'));
+ const plans=shellNode('div',null,null,'trial-register-plans');
+ for(const [label,plan] of [['Principal',nativeLive.read.best],['Alternativa',nativeLive.read.alternative]]){
+  const box=shellNode('article',null,null,'trial-register-plan');box.append(element('strong',label));
+  for(const a of plan?.actions??[])box.append(element('span',a.name+' · '+a.moveName+(a.targetName?' → '+a.targetName:'')+(a.replacementName?' → '+a.replacementName:'')));
+  if(!plan)box.append(element('span','Sin plan evaluable'));
+  plans.append(box);
+ }
+ root.append(plans);
+}
+function trialOpenRegister(){
+ if(!trialShell)return;
+ trialShell.battleMode='register';syncTrialBattleSubview();trialRenderRegisterContext();
+ if(trialShell.view==='battle'&&trialShell.step===2)window.scrollTo(0,0);
 }
 function trialAnalysisComplete(p){
  if(trialShell&&p){renderTrialRecommendation(p);if(trialShell.view==='battle')showTrialStep(2);else{trialShell.step=2;syncTrialSteps();}}
@@ -40,6 +73,7 @@ function trialAnalysisComplete(p){
 function trialAnalysisInvalidated(){
  if(!trialShell)return;
  if(trialShell.step===2)trialShell.step=1;
+ trialShell.battleMode='briefing';
  $('trial-bring-cards')?.replaceChildren();
  $('trial-alternatives')?.replaceChildren();
  if($('trial-live-selection'))$('trial-live-selection').textContent='';
@@ -239,8 +273,17 @@ function initTrialShell(state){
  const draftOptions=shellNode('details','trial-rival-draft-options');
  draftOptions.append(element('summary','Draft rival opcional · datos aportados'),$('native-rival-draft').closest('label'),$('native-rival-clear'));
  rivalRead.after(draftOptions);draftOptions.after($('native-rival-status'));
- recommendation.append(shellButton('trial-back-preview','← Opponent preview',()=>showTrialStep(1)),
-  shellButton('trial-new-match','Nueva partida',()=>{if(nativeDecisionBusy||nativeSaving)return;$('native-next-match').click();showTrialStep(1);},'trial-primary'));
+ const brief=shellNode('div','trial-briefing-view');
+ while(recommendation.firstChild)brief.append(recommendation.firstChild);
+ const register=shellNode('div','trial-register-view');register.hidden=true;
+ const registerStatus=shellNode('p','trial-register-journal-status',null,'muted');
+ const feedbackStatus=$('native-feedback-status');
+ new MutationObserver(()=>{registerStatus.textContent=feedbackStatus.textContent;}).observe(feedbackStatus,{childList:true,characterData:true,subtree:true});
+ register.append(shellNode('div','trial-register-context'),registerStatus,$('native-feedback-panel'));
+ const subnav=shellNode('nav','trial-battle-subviews',null,'trial-subnav');subnav.setAttribute('aria-label','Recommendation workspace');
+ subnav.append(shellButton('trial-subview-briefing','Battle briefing',()=>trialSetBattleSubview('briefing')),shellButton('trial-subview-register','Quick T1 / Register',()=>trialSetBattleSubview('register')));
+ recommendation.append(subnav,brief,register,shellButton('trial-back-preview','← Opponent preview',()=>showTrialStep(1)),
+  shellButton('trial-new-match','Nueva partida',()=>{if(nativeDecisionBusy||nativeSaving)return;$('native-next-match').click();if(!nativeAnalysis)showTrialStep(1);},'trial-primary'));
  const history=shellNode('section','trial-native-log');history.append(element('h2','Log · partidas nativas'),shellNode('div','trial-log-filters',null,'fields'),shellNode('p','trial-log-status'),shellNode('div','trial-log-table',null,'table-scroll'),shellNode('div','trial-log-pages',null,'trial-pagination'),$('native-journal-history'));const logTabs=shellNode('nav','trial-log-sources',null,'trial-subnav');logTabs.setAttribute('aria-label','Historial');
  logTabs.append(shellButton('trial-log-native','Native sessions',()=>showTrialLogSource('native')),shellButton('trial-log-legacy','Legacy backup',()=>showTrialLogSource('legacy')));views.log.append(logTabs,history,$('legacy-data'));
  $('trial-log-legacy').disabled=!state.backup;
@@ -259,7 +302,7 @@ function initTrialShell(state){
  views.settings.append(settings,$('data-export'));
  views.damage.append($('damage-tool'),$('speed-tool'));
  main.append(main.querySelector('footer'));
- trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),cleanSource:null,spriteIds:new Set(),spriteManifestReady:false,remoteSprites:spriteToggle.checked};
+ trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',battleMode:'briefing',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),cleanSource:null,spriteIds:new Set(),spriteManifestReady:false,remoteSprites:spriteToggle.checked};
  $('native-members').addEventListener('change',refreshTrialCards);
  $('native-name').addEventListener('input',()=>setTrialSource(null,null));
  // The modal owns a temporary edit until Save changes. No battle input

@@ -303,6 +303,7 @@ function syncNativeControls(){
  nativeDecisionEl('use-refined').disabled=nativeSaving||nativeDecisionBusy||nativeRevealStarted||!nativeRefined?.top;
  nativeDecisionEl('export-refined').disabled=nativeSaving||nativeDecisionBusy||!nativeRefined;
  if(typeof syncTrialReveal==='function')syncTrialReveal();
+ if(typeof syncTrialBattleSubview==='function')syncTrialBattleSubview();
 }
 function initNativeJournalUI(){
  nativeDecisionEl('journal-history').hidden=false;
@@ -363,6 +364,7 @@ nativeDecisionEl('save-reveal').onclick=()=>{
   nativeRevealRecorded=true;nativeDecisionEl('feedback-status').textContent='Reveal registrado · '+r.availableAt+' · la sesión no se reescribe.';
   if(nativeTrialEnabled&&typeof registerMount==='function'){
    registerMount($('native-register-live'),r.session);
+   if(typeof trialOpenRegister==='function')trialOpenRegister();
    registerBindFeedback($('native-feedback-panel'),r.session,Object.fromEntries(['selection','lead','turn','plan','adherence','result'].map(k=>[k,nativeDecisionEl('feedback-'+k)])),nativeDecisionEl('feedback-notes'),nativeDecisionEl('save-feedback'));
   }
   const prior=await api('native/journal/live-evidence',{id:r.session});

@@ -236,3 +236,21 @@
 @media(max-width:1000px){.register-actors{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:530px){.register-actors,.register-selection .fields{grid-template-columns:1fr}}
 
 .register-rival-observations .register-actors{grid-template-columns:repeat(3,minmax(0,1fr))}.register-rival-observations .trial-bring-art{float:right}.register-rival-observations input{width:100%}@media(max-width:760px){.register-rival-observations .register-actors{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.register-rival-observations .register-actors{grid-template-columns:1fr}}
+
+/* M30.6: compact register workspace, separate from full tactical briefing. */
+#trial-battle-subviews{margin:3px 0 8px}
+#trial-register-context h3{font-size:.96rem;margin:3px 0 6px}
+.trial-register-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.trial-register-plan{display:flex;flex-wrap:wrap;gap:6px 12px;padding:8px;border:1px solid #435471;background:#152038;border-radius:8px;font-size:.78rem;overflow-wrap:anywhere}
+.trial-register-plan strong{color:#c4b5fd}.trial-register-plan span{color:#d6e2ef}
+#trial-register-journal-status{margin:5px 0;font-size:.74rem}
+#trial-register-view .native-register{margin:6px 0;padding:8px}
+#trial-register-view .native-register>h3{font-size:1rem}
+.register-selection{padding:6px;margin:5px 0}
+.register-selection button,.register-turn-bar button,.register-actions button{padding:5px 9px;margin:0;font-size:.78rem}
+.register-selection details{margin:4px 0!important}
+.register-rival-observations .register-actors{align-items:start}
+.register-actor-art{width:38px;height:38px;float:right}
+.register-timeline-actors{align-items:start}
+.register-timeline-actors .register-actor{padding:7px}
+@media(max-width:600px){.trial-register-plans{grid-template-columns:1fr}.register-actor-art{width:30px;height:30px}}
