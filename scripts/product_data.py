@@ -88,3 +88,25 @@ def timeline_view(row):
         {'turn':deepcopy(t.get('turn')),'our':actions(t.get('our')),'opp':actions(t.get('opp')),
          'field':deepcopy(t.get('field')),'comment':field(t,'comment')}
         for t in turns if isinstance(t,dict)]}
+
+def team_overview(data):
+    """Legacy team counts by exact stable key; never attach old results to a new draft."""
+    from native_legacy_bridge import legacy_team_choices
+    if data is None:return []
+    choices=legacy_team_choices(data)
+    counts={t['key']:Counter() for t in choices}
+    recent={t['key']:[] for t in choices}
+    for row in reversed(logs(data)):
+        if not isinstance(row,dict):continue
+        key=field(row,'team')
+        if key not in counts:continue
+        outcome=field(row,'result')
+        outcome=outcome if outcome in ('Victoria','Derrota') else 'unknown'
+        counts[key][outcome]+=1
+        if len(recent[key])<10:recent[key].append(outcome)
+    out=[]
+    for t in choices:
+        key=t['key'];c=counts[key];w,l=c['Victoria'],c['Derrota']
+        out.append({**t,'matches':sum(c.values()),'wins':w,'losses':l,'unknown':c['unknown'],
+                    'winRate':w/(w+l) if w+l else None,'recentStorageOrder':recent[key]})
+    return out

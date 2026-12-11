@@ -52,7 +52,7 @@ def main():
                         assert page.locator('#native-engine-revision').input_value()=='native-decision-m23-v1'
                         assert page.locator('#native-workers').input_value()==('2' if page.evaluate('()=>navigator.hardwareConcurrency>=2') else '0')
                         if phase==1:
-                            page.click('#native-clone')
+                            page.locator('#trial-team-library [data-source=legacy]').click()
                             expect(page.locator('#native-result')).to_contain_text('Copia de builds')
                             expect(page.locator('#trial-roster .trial-mon')).to_have_count(6)
                             expect(page.locator('#trial-stage-1')).to_be_hidden()
@@ -83,6 +83,7 @@ def main():
                             page.click('#native-analyze')
                             expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
                             expect(page.locator('#trial-stage-2')).to_be_visible()
+                            expect(page.locator('#trial-bring-cards > article')).to_have_count(4)
                             expect(page.locator('#trial-stage-0')).to_be_hidden()
                             expect(page.locator('#trial-stage-1')).to_be_hidden()
                             expect(page.locator('#native-adapt')).to_be_disabled()
@@ -97,7 +98,7 @@ def main():
                             page.click('#native-save-reveal')
                             expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
                         else:
-                            page.click('#native-load-saved')
+                            page.locator('#trial-team-library [data-source=saved]').first.click()
                             expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
                             assert page.locator('#native-name').input_value()=='Synthetic backup'
                             page.click('#trial-step-1')

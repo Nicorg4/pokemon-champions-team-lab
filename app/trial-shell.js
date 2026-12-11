@@ -33,11 +33,12 @@ function showTrialStep(step){
  trialShell.step=step;showTrialView('battle');syncTrialSteps();
 }
 function trialAnalysisComplete(p){
- if(trialShell&&p)showTrialStep(2);
+ if(trialShell&&p){renderTrialRecommendation(p);if(trialShell.view==='battle')showTrialStep(2);else{trialShell.step=2;syncTrialSteps();}}
 }
 function trialAnalysisInvalidated(){
  if(!trialShell)return;
  if(trialShell.step===2)trialShell.step=1;
+ $('trial-bring-cards')?.replaceChildren();
  syncTrialSteps();
 }
 function refreshTrialCards(){
@@ -91,7 +92,7 @@ function initTrialShell(state){
  }
  battle.append(stepNav,...steps);
  const own=$('native-builder'),rival=$('native-decision');
- const recommendation=shellNode('section','trial-recommendation');recommendation.append(element('h2','3. Recommendation'),$('native-analysis-result'));
+ const recommendation=shellNode('section','trial-recommendation');recommendation.append(element('h2','3. Recommendation'),shellNode('div','trial-bring-cards',null,'trial-bring-cards'),$('native-analysis-result'));
  const resultStatus=$('native-analysis-status');
  // Keep the original progress node visible in the opponent stage until
  // analysis completes; copy only its text into recommendation.
@@ -103,6 +104,10 @@ function initTrialShell(state){
  const heading=shellNode('div','trial-team-heading',null,'trial-team-heading');
  heading.append(shellNode('p','trial-build-check',null,'muted'));
  const roster=shellNode('div','trial-roster',null,'trial-roster');
+ const library=shellNode('div','trial-team-library',null,'trial-team-library');
+ const picker=shellNode('div','trial-team-controls',null,'trial-team-controls');
+ for(const node of [$('native-name').closest('label'),$('native-clone-panel'),$('native-import').closest('label'),$('native-saved-drafts')])picker.append(node);
+ own.insertBefore(library,$('native-members'));own.insertBefore(picker,$('native-members'));
  own.insertBefore(heading,$('native-members'));own.insertBefore(roster,$('native-members'));
  $('native-members').hidden=true;
  const dialog=shellNode('dialog','trial-editor',null,'trial-dialog'),dialogBody=shellNode('div','trial-editor-body');
@@ -117,8 +122,15 @@ function initTrialShell(state){
  });
  // Import/save/clone retain their existing validation. Technical audit
  // and matchup setup stay accessible without taking over the main view.
+ const technical=shellNode('details','trial-team-tools');technical.append(element('summary','Build check · cobertura y herramientas'),$('native-audit'),$('native-profile'),$('native-profile-result'),own.querySelector('details'));
+ own.insertBefore(technical,$('native-result'));
  const next=shellButton('trial-continue','Continue to opponent →',()=>showTrialStep(1),'trial-primary');
  own.append(next);
+ const rivalFields=$('native-rivals');rivalFields.classList.add('trial-rival-grid');
+ rivalFields.addEventListener('change',refreshTrialRivalCards);
+ const oldPaste=$('native-apply-preview').onclick;$('native-apply-preview').onclick=()=>{oldPaste();refreshTrialRivalCards();};
+ const oldDraft=$('native-rival-draft').onchange;$('native-rival-draft').onchange=async()=>{await oldDraft();refreshTrialRivalCards();};
+ const oldNext=$('native-next-match').onclick;$('native-next-match').onclick=()=>{oldNext();refreshTrialRivalCards();};
  rival.append(shellButton('trial-back-team','← Your team',()=>showTrialStep(0)));
  recommendation.append(shellButton('trial-back-preview','← Opponent preview',()=>showTrialStep(1)),
   shellButton('trial-new-match','Nueva partida',()=>{$('native-next-match').click();showTrialStep(1);},'trial-primary'));
@@ -131,7 +143,7 @@ function initTrialShell(state){
  settings.append($('native-engine-description'),$('native-provenance'),element('p','Learning permanece inactivo. Cambiar configuración invalida el análisis actual.'));
  views.settings.append(settings,$('data-export'));
  views.damage.append($('damage-tool'),$('speed-tool'));
- trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0};
+ trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,teamOverview:[],source:null};
  $('native-members').addEventListener('change',refreshTrialCards);
  dialogBody.addEventListener('change',()=>{
   // The fields were moved out of native-members: preserve the original
@@ -140,7 +152,9 @@ function initTrialShell(state){
  });
  dialogBody.addEventListener('input',()=>{invalidateNativeResults();refreshTrialCards();});
  document.body.classList.add('trial-shell');
- refreshTrialCards();showTrialView('battle');
+ refreshTrialCards();refreshTrialRivalCards();refreshTrialLibrary();showTrialView('battle');
+ new MutationObserver(refreshTrialLibrary).observe($('native-saved-choice'),{childList:true});
+ api('trial/teams').then(rows=>{trialShell.teamOverview=rows;refreshTrialLibrary();}).catch(e=>{$('trial-build-check').textContent+=' · historial de equipos no disponible';});
 }
 async function loadTrialStats(){
  const s=trialShell,serial=++s.statsSerial,root=$('trial-stats-grid'),status=$('trial-stats-status');
@@ -155,4 +169,58 @@ async function loadTrialStats(){
   else box('Historial legacy',[['Backup','No configurado']]);
   status.textContent='Fuentes separadas. No se combinan estadísticas ni se activa Learning.';
  }catch(e){if(serial===s.statsSerial)status.textContent=e.message;}
+}
+
+function setTrialSource(kind,id){
+ if(!trialShell)return;
+ trialShell.source=kind?{kind,id}:null;refreshTrialLibrary();
+}
+function refreshTrialLibrary(){
+ if(!trialShell)return;
+ const root=$('trial-team-library');root.replaceChildren();
+ const source=trialShell.source;
+ const card=(kind,id,name,caption)=>{
+  const b=shellButton(null,'',()=>{
+   if(nativeDecisionBusy||nativeSaving)return;
+   if(kind==='legacy'){$('native-legacy-team').value=id;$('native-clone').click();}
+   else{$('native-saved-choice').value=id;$('native-load-saved').click();}
+  },'secondary trial-team-card');
+  b.dataset.source=kind;b.dataset.key=id;
+  b.setAttribute('aria-pressed',String(source?.kind===kind&&source.id===id));
+  b.append(element('strong',name),element('small',caption));root.append(b);
+ };
+ const legacy=new Map(trialShell.teamOverview.map(t=>[t.key,t]));
+ for(const o of $('native-legacy-team').options){
+  if(!o.value)continue;
+  const r=legacy.get(o.value);
+  const caption=r?((r.winRate===null?'—':Math.round(r.winRate*100)+'% WR')+' · '+r.matches+' matches · últimas guardadas '+r.recentStorageOrder.filter(x=>x==='Victoria').length+'-'+r.recentStorageOrder.filter(x=>x==='Derrota').length):'Backup · estadísticas pendientes';
+  card('legacy',o.value,o.textContent,caption);
+ }
+ for(const o of $('native-saved-choice').options)if(o.value)card('saved',o.value,o.textContent,'Revisión local · historial no atribuido a esta build');
+ const add=shellButton('trial-add-team','＋ Add team',()=>{
+  if(nativeDecisionBusy||nativeSaving)return;
+  if(nativeDraft().members.some(m=>m.name)&&!window.confirm('Crear un equipo nuevo descarta las ediciones no guardadas del draft actual. ¿Continuar?'))return;
+  nativeDraw({name:'Nuevo equipo',members:Array.from({length:6},nativeEmpty)});setTrialSource(null,null);
+ },'secondary trial-team-card');root.append(add);
+}
+function refreshTrialRivalCards(){
+ if(!trialShell)return;
+ for(let i=0;i<6;i++){
+  const input=$('native-rival-'+i),label=input.closest('label');
+  label.querySelector('.trial-rival-type')?.remove();
+  const info=nativeKnowledge.getOptions(input.value),row=shellNode('span',null,null,'trial-rival-type');
+  if(info)for(const t of info.species.types){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();row.append(badge);}
+  else row.textContent='Identidad no seleccionada';
+  label.append(row);
+ }
+}
+function renderTrialRecommendation(p){
+ const root=$('trial-bring-cards');if(!root)return;root.replaceChildren();
+ if(!p.top)return;
+ for(const slot of p.top.bring){
+  const m=p.roster.find(x=>x.slot===slot),card=shellNode('article',null,null,'trial-mon');
+  card.append(element('small',p.top.lead.includes(slot)?'LEAD':'RESERVE'),element('h3',m?.name??String(slot)));
+  if(p.top.mega===slot)card.append(shellNode('span',null,'Mega inicial','trial-mega'));
+  root.append(card);
+ }
 }

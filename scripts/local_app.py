@@ -199,6 +199,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=='/api/state':return self.send(200,self.server.app.state())
             if self.path=='/api/native/journal' and callable(getattr(self.server.app,'native_journal_history',None)):return self.send(200,self.server.app.native_journal_history())
             if self.path=='/api/native/drafts' and callable(getattr(self.server.app,'native_draft_list',None)):return self.send(200,self.server.app.native_draft_list())
+            if self.path=='/api/trial/teams' and callable(getattr(self.server.app,'trial_team_overview',None)):return self.send(200,self.server.app.trial_team_overview())
             if self.path=='/api/native/teams' and callable(getattr(self.server.app,'native_teams',None)):return self.send(200,self.server.app.native_teams())
             if self.path=='/api/native/catalog' and callable(getattr(self.server.app,'native_catalog',None)):return self.send(200,self.server.app.native_catalog())
             if self.path=='/api/catalog' and callable(getattr(self.server.app,'catalog',None)):return self.send(200,self.server.app.catalog())

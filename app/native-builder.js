@@ -92,6 +92,7 @@ async function initNativeBuilder({journal=false,trial=false,draftStore=false}={}
 $('native-import').onchange=async()=>{
  try{const file=$('native-import').files[0];if(!file)return;if(file.size>65536)throw Error('Draft demasiado grande');
   loadNativeDraft(JSON.parse(await file.text()),'Draft cargado en memoria; todavía no auditado.');
+  if(typeof setTrialSource==='function')setTrialSource(null,null);
  }catch(e){$('native-result').textContent=e.message;}finally{$('native-import').value='';}
 };
 $('native-audit').onclick=()=>{
@@ -156,7 +157,7 @@ function loadNativeDraft(value,message){
 }
 $('native-clone').onclick=async()=>{
  const button=$('native-clone');button.disabled=true;
- try{loadNativeDraft(await api('native/clone',{key:$('native-legacy-team').value}),'Copia de builds; no se copió historial, reglas ni Learning. Auditá antes de usar.');}
+ try{loadNativeDraft(await api('native/clone',{key:$('native-legacy-team').value}),'Copia de builds; no se copió historial, reglas ni Learning. Auditá antes de usar.');if(typeof setTrialSource==='function')setTrialSource('legacy',$('native-legacy-team').value);}
  catch(e){$('native-result').textContent=e.message;}finally{button.disabled=false;}
 };
 
@@ -171,6 +172,7 @@ $('native-save-draft').onclick=async()=>{
   const draft=nativeImportShape(nativeDraft()),audit=nativeKnowledge.auditTeam(draft);
   if(audit.projectionCheck!=='pass')throw Error('Auditá y corregí el equipo antes de guardarlo.');
   const r=await api('native/drafts/save',{draft});await refreshSavedDrafts();$('native-saved-choice').value=r.id;
+  if(typeof setTrialSource==='function')setTrialSource('saved',r.id);
   $('native-saved-status').textContent='Revisión guardada localmente. No modifica el backup ni Learning.';
  }catch(e){$('native-saved-status').textContent=e.message;}finally{button.disabled=false;}
 };
@@ -178,6 +180,7 @@ $('native-load-saved').onclick=async()=>{
  try{
   const r=await api('native/drafts/get',{id:$('native-saved-choice').value});
   loadNativeDraft(r.draft,'Revisión local cargada; auditá antes de usar.');
+  if(typeof setTrialSource==='function')setTrialSource('saved',r.id);
   $('native-saved-status').textContent=r.catalogMatches?'Revisión recuperada.':'Catálogo diferente: revisá y auditá las builds.';
  }catch(e){$('native-saved-status').textContent=e.message;}
 };

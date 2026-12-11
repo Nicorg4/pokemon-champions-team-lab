@@ -4,7 +4,7 @@ from pathlib import Path
 from copy import deepcopy
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
-from product_data import history_page,history_detail,backup_export,session_export
+from product_data import history_page,history_detail,backup_export,session_export,team_overview
 
 class ProductDataTests(unittest.TestCase):
     def setUp(self):
@@ -51,6 +51,16 @@ class ProductDataTests(unittest.TestCase):
         self.assertEqual(r['format'],'team-lab-journal-session-v1')
         self.assertEqual(r['events']['preview']['payload']['id'],'yes')
         with self.assertRaises(ValueError):session_export(J(),{'id':'no'})
+    def test_team_overview_counts_exact_keys_and_unknown_outcomes(self):
+        self.source['teams']['a']={'name':'Display A','members':[{}]*6}
+        self.source['teams']['empty']={'name':'Empty','members':[{}]*6}
+        self.source['state']['logs'].append({'team':'a','result':'unknown'})
+        self.source['state']['logs'].append({'team':'Display A','result':'Derrota'})
+        before=deepcopy(self.source);a,b=team_overview(self.source)
+        self.assertEqual((a['matches'],a['wins'],a['losses'],a['unknown'],a['winRate']),(3,2,0,1,1))
+        self.assertEqual(a['recentStorageOrder'],['unknown','Victoria','Victoria'])
+        self.assertIsNone(b['winRate']);self.assertEqual(b['matches'],0)
+        self.assertEqual(self.source,before);self.assertEqual(team_overview(None),[])
     def test_invalid_inputs(self):
         for request in [{'offset':True},{'offset':-1},{'limit':0},{'limit':51},{'query':5},{'extra':1}]:
             with self.assertRaises(ValueError):history_page(self.source,request)

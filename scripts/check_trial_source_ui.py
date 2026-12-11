@@ -71,7 +71,7 @@ def main():
                     assert page.evaluate('()=>window.teamLabReady===true && window.nativeTrialReady===true')
                     expect(page.locator('#product-version')).to_contain_text('0.1.0-rc.1')
                     if phase==1:
-                        page.click('#native-clone')
+                        page.locator('#trial-team-library [data-source=legacy]').click()
                         expect(page.locator('#native-result')).to_contain_text('Copia de builds')
                         with page.expect_download() as dl:page.click('#native-export')
                         assert json.loads(Path(dl.value.path()).read_text())==draft

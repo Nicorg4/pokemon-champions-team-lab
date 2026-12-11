@@ -5,7 +5,7 @@ import signal
 from pathlib import Path
 from backup_archive import manifest,MAX_BYTES
 from local_app import Server
-from product_data import history_page,history_detail,backup_export
+from product_data import history_page,history_detail,backup_export,team_overview
 from native_catalog import load_catalog
 from native_legacy_bridge import legacy_team_choices,legacy_draft
 from native_journal import NativeJournal
@@ -38,6 +38,7 @@ class DataWorkspace:
             self.native_clone=lambda value: legacy_draft(self.data,value)
         self.meta=manifest(raw) if raw is not None else None
         self.data=json.loads(raw) if raw is not None else None
+        if trial:self.trial_team_overview=lambda:team_overview(self.data)
     def expire(self):pass
     def close(self):
         try:
