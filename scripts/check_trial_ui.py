@@ -1,6 +1,7 @@
 """Actual trial CLI and Chromium restart; synthetic data only."""
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,10 @@ from local_app import ROOT
 
 def main():
     private=ROOT/'private';private.mkdir(exist_ok=True)
+    capture=Path(os.environ['TRIAL_UI_CAPTURE']) if os.environ.get('TRIAL_UI_CAPTURE') else None
+    if capture:capture.mkdir(parents=True,exist_ok=True)
+    def shot(page,name):
+        if capture:page.screenshot(path=str(capture/(name+'.png')),full_page=True)
     fixture=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {tacticalFixture} from './tests/tactical-fixture.mjs';console.log(JSON.stringify(tacticalFixture()));"],cwd=ROOT))
     with tempfile.TemporaryDirectory(dir=private) as temp:
         p=Path(temp);catalog=p/'catalog.json';config=p/'trial.json';journal=p/'native.sqlite3';backup=p/'source.json'
@@ -43,7 +48,7 @@ def main():
                         # subprocess emits one local URL before serving.
                         line=proc.stdout.readline().strip()
                         assert line.startswith('Competitive Trial 0.1.0-rc.1'),line
-                        page=browser.new_page(accept_downloads=True)
+                        page=browser.new_page(accept_downloads=True,viewport={'width':1440,'height':900})
                         page.on('pageerror',lambda e:errors.append(str(e)))
                         page.goto(line.split()[-1],wait_until='domcontentloaded',timeout=15000)
                         expect(page.locator('#status')).to_contain_text('Listo.')
@@ -55,19 +60,23 @@ def main():
                             page.locator('#trial-team-library [data-source=legacy]').click()
                             expect(page.locator('#native-result')).to_contain_text('Copia de builds')
                             expect(page.locator('#trial-roster .trial-mon')).to_have_count(6)
+                            shot(page,'01-your-team')
                             expect(page.locator('#trial-stage-1')).to_be_hidden()
                             expect(page.locator('#damage-tool')).to_be_hidden()
                             page.click('#trial-edit-0')
                             expect(page.locator('#trial-editor')).to_be_visible()
+                            shot(page,'02-edit-build')
                             assert page.locator('#native-0-name').input_value()==fixture['draft']['members'][0]['name']
                             page.click('#trial-editor-close')
                             expect(page.locator('#trial-editor')).to_be_hidden()
                             expect(page.locator('#native-members > details')).to_have_count(6)
                             page.click('#trial-nav-damage')
                             expect(page.locator('#damage-tool')).to_be_visible()
+                            shot(page,'03-damage')
                             expect(page.locator('#native-builder')).to_be_hidden()
                             page.click('#trial-nav-stats')
                             expect(page.locator('#trial-stats-status')).to_contain_text('Fuentes separadas')
+                            shot(page,'04-stats')
                             page.click('#trial-nav-battle')
                             expect(page.locator('#trial-stage-0')).to_be_visible()
                             page.click('#native-save-draft')
@@ -78,12 +87,15 @@ def main():
                             expect(page.locator('#native-rival-status')).to_contain_text('Draft rival aportado')
                             page.click('#trial-nav-settings')
                             page.select_option('#native-workers','2')
+                            shot(page,'05-settings')
                             page.click('#trial-nav-battle')
                             page.click('#trial-step-1')
+                            shot(page,'06-opponent-preview')
                             page.click('#native-analyze')
                             expect(page.locator('#native-analysis-status')).to_contain_text('15/15 cuartetos',timeout=90000)
                             expect(page.locator('#trial-stage-2')).to_be_visible()
                             expect(page.locator('#trial-bring-cards > article')).to_have_count(4)
+                            shot(page,'07-recommendation')
                             expect(page.locator('#trial-stage-0')).to_be_hidden()
                             expect(page.locator('#trial-stage-1')).to_be_hidden()
                             expect(page.locator('#native-adapt')).to_be_disabled()
@@ -95,6 +107,7 @@ def main():
                             page.select_option('#native-reveal-1','1');page.select_option('#native-reveal-2','2')
                             page.click('#native-adapt')
                             expect(page.locator('#native-live-result')).to_contain_text('T1 principal adaptado',timeout=30000)
+                            shot(page,'08-live')
                             page.click('#native-save-reveal')
                             expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
                         else:
@@ -117,6 +130,7 @@ def main():
                             page.click('#trial-nav-log')
                             page.click('#native-review-session')
                             expect(page.locator('#native-review-result')).to_contain_text('Feedback pendiente')
+                            shot(page,'09-log')
                             page.select_option('#native-review-field-plan','primary')
                             page.select_option('#native-review-field-adherence','yes')
                             page.select_option('#native-review-field-turn','partial')

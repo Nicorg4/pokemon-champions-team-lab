@@ -45,6 +45,9 @@ default, and is not certified as a replacement.
 
 ### Active next gates
 
+[M27 product restoration](m27-product-restoration.md) is the immediate priority: restore the working legacy application's UI and workflows, preserve M23 policy, and require actual browser readiness and task completion. Exact HTML comparison remains blocked on the original private file.
+
+
 1. Restore the exact current I5b/GK-01 original HTML, latest schema-36 backup
    and private projection pack/bundle. Run input preflight, full import and
    metadata preservation, historical semantic cases and actual legacy vs

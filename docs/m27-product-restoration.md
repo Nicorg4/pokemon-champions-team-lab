@@ -1,0 +1,53 @@
+# M27 — product restoration acceptance contract
+
+The working original HTML is the product-quality floor. The latest
+provided screenshot shows Battle / Log / Stats / Settings / Damage,
+the three-step Battle flow, a team-card strip, compact 3×2 roster,
+type badges, Mega labels, item/ability/nature/SP/moves, Edit and
+Continue. The M26 user screenshot showed a failed native boot
+(initNativeBuilder is not defined) and legacy administrative forms.
+
+## Scope of the current slice
+
+- M27.1: defer initialization until DOMContentLoaded, hide irrelevant
+  legacy controls even on failure, fail closed on missing modules or
+  rejected catalog, actual readiness flags and slow-module regression.
+- M27.2–5: trial-only presentation of the existing native modules,
+  separate Battle/Log/Stats/Settings/Damage views, three distinct
+  Battle steps, compact roster and modal editor, source-scoped team
+  cards, typed opponent grid, Bring cards, responsive CSS and real
+  browser navigation/replay tests. The current draft is not a saved
+  revision unless explicitly saved. Previous records remain separate.
+  Recent legacy results are reverse storage order, not certified
+  chronology. Unknown outcomes excluded from win-rate denominator.
+  Native Stats is a recent-session phase summary (up to 50), not
+  a restored full legacy analytics dashboard. No active Learning.
+- No tactical scoring change, schema migration or private data commit.
+  Ordinary non-trial views retain their existing control paths.
+
+## Explicit limits
+
+The actual latest working HTML is not present in the repository or
+accessible project/library files. This slice is based on the provided
+screenshot and existing native code, not copied original CSS. Do not
+call it exact visual or functional parity. Sprites, archive/reorder,
+original edit workflow details, full Stats/Log/Settings/Damage parity
+and complete battle timeline are outstanding. No external sprite
+requests were added; resolve provenance from the actual HTML first.
+The current Engine 52 backup is also unavailable; Engine 51/48 are older.
+Do not infer the current Aegis builds from older backups.
+
+## Next source-grounded gate
+
+Obtain the exact current HTML and backup; hash and run locally, inspect
+CSS, markup, handlers, persistence, and actual workflows. Inventory
+route-by-route, reproduce reference states and compare equivalent
+viewport screenshots. Keep all original functionality and interaction
+quality as acceptance criteria, not just test counts. Do not publish
+private HTML, personal data or unreviewed third-party assets.
+
+Verify actual Chromium boot/readiness, real import with metadata
+preserved, zero unexpected runtime errors, Analyze, Live, navigation,
+feedback/recovery/export, historical semantic and cold-start suite.
+Retain the working HTML until the restored candidate is validated
+on the user's installation. Main untouched.

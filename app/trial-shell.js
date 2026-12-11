@@ -133,7 +133,7 @@ function initTrialShell(state){
  const oldNext=$('native-next-match').onclick;$('native-next-match').onclick=()=>{oldNext();refreshTrialRivalCards();};
  rival.append(shellButton('trial-back-team','← Your team',()=>showTrialStep(0)));
  recommendation.append(shellButton('trial-back-preview','← Opponent preview',()=>showTrialStep(1)),
-  shellButton('trial-new-match','Nueva partida',()=>{$('native-next-match').click();showTrialStep(1);},'trial-primary'));
+  shellButton('trial-new-match','Nueva partida',()=>{if(nativeDecisionBusy||nativeSaving)return;$('native-next-match').click();showTrialStep(1);},'trial-primary'));
  const history=shellNode('section','trial-native-log');history.append(element('h2','Log · partidas nativas'),$('native-journal-history'));views.log.append(history,$('legacy-data'));
  const stats=shellNode('section','trial-stats');stats.append(element('h2','Stats · evidencia registrada'),shellNode('p','trial-stats-status'),shellNode('div','trial-stats-grid',null,'trial-stats-grid'));views.stats.append(stats);
  const settings=shellNode('section','trial-settings');settings.append(element('h2','Settings · motor y datos'));
@@ -145,12 +145,13 @@ function initTrialShell(state){
  views.damage.append($('damage-tool'),$('speed-tool'));
  trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',dialog,dialogBody,edited:null,state,statsSerial:0,teamOverview:[],source:null};
  $('native-members').addEventListener('change',refreshTrialCards);
+ $('native-name').addEventListener('input',()=>setTrialSource(null,null));
  dialogBody.addEventListener('change',()=>{
   // The fields were moved out of native-members: preserve the original
   // invalidation contract for all edits while the dialog is open.
-  invalidateNativeResults();refreshTrialCards();
+  invalidateNativeResults();setTrialSource(null,null);refreshTrialCards();
  });
- dialogBody.addEventListener('input',()=>{invalidateNativeResults();refreshTrialCards();});
+ dialogBody.addEventListener('input',()=>{invalidateNativeResults();setTrialSource(null,null);refreshTrialCards();});
  document.body.classList.add('trial-shell');
  refreshTrialCards();refreshTrialRivalCards();refreshTrialLibrary();showTrialView('battle');
  new MutationObserver(refreshTrialLibrary).observe($('native-saved-choice'),{childList:true});

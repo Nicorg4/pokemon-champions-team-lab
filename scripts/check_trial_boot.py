@@ -45,7 +45,7 @@ def main():
                     expect(page.locator('#trial-stage-1')).to_be_hidden()
                     expect(page.locator('#trial-view-log')).to_be_hidden()
                     page.set_viewport_size({'width':390,'height':844})
-                    assert page.evaluate('()=>document.documentElement.scrollWidth<=window.innerWidth')
+                    assert page.evaluate('()=>document.documentElement.scrollWidth<=window.innerWidth'), page.evaluate("()=>Array.from(document.querySelectorAll('body *')).filter(x=>x.getClientRects().length&&x.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(x=>[x.tagName,x.id,x.className,x.getBoundingClientRect().right])")
                     assert not errors,errors
                     page.close()
                     # A missing dependency must not produce fake readiness
