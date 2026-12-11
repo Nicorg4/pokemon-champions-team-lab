@@ -18,3 +18,7 @@ Keep the exact original artifacts locally under `private/legacy/`. Do not commit
 Previous development notes report successful syntax, Chromium boot and backup-import smoke checks, but Analyze timed out and full historical/cold-start suites remain unverified. These are historical observations, not CI results of this repository. Never count a timeout as a pass.
 
 For the public migration, characterize behavior against the private baseline locally. Publish only synthetic fixtures and approved source code/data. A hash alone does not make a baseline available or executable.
+
+## I5b re-acquisition (2026-12-11)
+
+The user supplied the exact original HTML again. Direct byte inspection confirmed the registered I5b SHA-256 above (1,854,551 bytes), Engine 52, Schema 36, RR2.5 Dev I5b, and tactical ID board-m12-generalist-i5b. Both inline scripts independently passed `node --check`. The HTML initializes an empty team dictionary and empty log list; the separate backup is still needed for actual builds/history. Browser navigation in the current chat sandbox was blocked by administrator policy (`ERR_BLOCKED_BY_ADMINISTRATOR`), so fresh Chromium boot is NOT VERIFIED. No original bytes were published; unresolved historical identifiers and third-party catalog provenance remain the publication gate. See [UI reference](legacy-ui-reference.md) for source-inspected requirements and [legacy README](../legacy/README.md) for local storage.

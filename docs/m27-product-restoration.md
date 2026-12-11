@@ -59,3 +59,7 @@ Transactional slot edit (Save changes/Cancel/Escape); canceled edits leave battl
 ## M28.6 — navigation state and legacy paging
 
 Global legacy actions restore prior button disabled states instead of enabling every button; authoritative native and Trial step gates are resynchronized. Legacy paging now supports both directions with visible ranges, filter reset to page one, and a request serial guarding against stale history responses. Added Chromium regression with 26 authored legacy records, a single-result filter, record detail and an unavailable Recommendation step. No scoring, catalog or persistence changes. Browser/CI results must be recorded separately; this change is not a stability certification.
+
+## Source reference update (2026-12-11)
+
+Exact I5b was supplied in chat and matched the registered fingerprint; the prior statement that it was unavailable refers to earlier work. Its bytes are still not in this public repository. [Source-inspected UI contract](legacy-ui-reference.md) is now available across chats. The backup, GK-01, visual captures and historical parity remain outstanding. Do not assume that a future chat can read the original bytes solely because it can read these docs.
