@@ -45,9 +45,15 @@ See [M16–M18 native runtime](m16-m18-native-runtime.md) for the new
 independent workflow. The native candidate does not change the legacy
 default, and is not certified as a replacement.
 
+### Source-first migration contract (M30 onward)
+
+The project is a formal migration of the working I5b HTML, followed by engine improvement, not an independent product redesign. Before each work block inspect the exact original HTML (registered SHA-256), identify its existing functions, fields, UI flow and regression witnesses, compare with current native code, preserve useful behavior and document intentional differences. When exact source is unavailable explicitly record that gap; do not substitute assumptions or treat a design inventory as the source itself. Current catalog/legal data still requires independent current verification. Preserve native evidence boundaries and append-only records; do not copy legacy defects or species-specific decision rules. Validate each port against equivalent behavior before extending it.
+
+**M30 — Battle Lifecycle (next substantial round):** source anchors verified directly in I5b: `newBattleSessionId`, `draftMatchesCurrentBattle`, `refreshRegisterDraftBattleSources`, `emptyBattleTimeline`, `normalizeTimelineActor`, `timelineAddTurn`, `renderQuickTurnOneLogger`, `syncDraftFromTimeline`, `syncRecommendationFeedback`, `saveLog`, `beginEditLog`, `exportData`, `importData`. Recover session-bound register drafts, continuity between Battle/Log and restart, optional observed turns and rival facts, final registration and historical correction with immutable decision provenance. Keep selected/recommended/observed actions distinct; do not convert planned moves into observed facts. Map legacy fields and unknowns before changing schema. Use focused tests, public browser/clean-package gates, and private backup checks where available. M31 follows with source-grounded tactical parity and generalist improvement; M32 performance; M33 integrated validation. M29.10 code commit `7408322e6f690ed20f4d055f57236725882b286e`: all four CI workflows passed, including routed sprite tests; real CDN coverage not certified.
+
 ### Active next gates
 
-[M27 product restoration](m27-product-restoration.md) is the immediate priority: restore the working legacy application's UI and workflows, preserve M23 policy, and require actual browser readiness and task completion. Exact HTML comparison remains blocked on the original private file.
+[M27 product restoration](m27-product-restoration.md) is the immediate priority: restore the working legacy application's UI and workflows, preserve M23 policy, and require actual browser readiness and task completion. Exact I5b source is available in this conversation and hash-verified; it is not bundled in the public repository. Private full semantic parity remains unverified.
 
 
 1. Restore the exact current I5b/GK-01 original HTML, latest schema-36 backup
