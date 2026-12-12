@@ -2,7 +2,7 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: Competitive Trial 0.1.0-rc.1 (M26 candidate), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is an explicit unified candidate for normal play through Live T1, with versioned feedback and replay. M16 remains the default control; neither is certified against legacy history or the official game. The original compatibility path remains separate.
+**Status: Competitive Trial 0.1.0-rc.1 (M31.21 candidate), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is the Trial default for normal play through Live T1; M31 is an opt-in integrated experimental policy with separate revisioned feedback and replay. M16 remains available as control. None is certified against legacy history or the official game. The original compatibility path remains separate.
 
 ## Product goal
 
@@ -13,8 +13,8 @@ Enter six legal builds and six opponents, even with zero own match history. Obta
 The first source-only candidate passed clean extracted-package setup, real
 pinned catalog generation, Chromium play workflow, restart and semantic
 replay. See [installation guide](docs/m26-trial-01.md) and [measured validation](docs/m26-validation.md).
-The tested package is the artifact of [run 48692771651](https://github.com/Nicorg4/pokemon-champions-team-lab/actions/runs/48692771651)
-at commit `6a8281e42e04484dd31b1998404924afcbf68e7b` (seven-day artifact retention).
+The latest tested package is the artifact of [run 48903128137](https://github.com/Nicorg4/pokemon-champions-team-lab/actions/runs/48903128137)
+at commit `05491ca0183f9a4e5edd58a06fcf3a1844b1bfd9` (seven-day artifact retention). See [M31 Round 5](docs/m31-tactical-parity.md) for the integrated validation and limitations.
 It is source-only, not an official installer or a stable release.
 
 ## Competitive trial setup
@@ -35,6 +35,8 @@ four-worker modes remain available. Save the preview before Live T1,
 then record reveal and qualitative feedback. See [M25](docs/m25-performance-and-preparation.md)
 for the fresh catalog build option, benchmark and private review commands.
 No upstream code is executed during everyday play.
+
+To try the integrated candidate, open Settings and select M31 before Analyze. It chooses among M23 finalists using a training-only gate and retains the chosen selection at reveal. M23 remains default. M31 is experimental, slower than the target, and does not activate Learning or historical priors. Stored previews and reveals retain their engine revision.
 
 See [M24 trial guide](docs/m24-competitive-trial.md) for session recovery and full evidence export. Linux/macOS or WSL inside its Linux filesystem; native Windows is not supported yet.
 
