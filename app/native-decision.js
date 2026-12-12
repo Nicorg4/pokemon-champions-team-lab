@@ -117,7 +117,32 @@ function renderPlan(root,title,plan){
  }
  card.append(details);
 }
-function renderNativeAnalysis(p,ms,timing){
+function renderModelEvidence(root,r){
+ if(!r)return;
+ const d=element('details');d.className='native-model-evidence';d.append(element('summary','Cobertura del modelo · independiente del historial'));
+ if(r.error){d.append(element('p','Diagnóstico no disponible: '+r.error));root.append(d);return;}
+ const ratio=(label,x)=>{if(x)d.append(element('p',label+' · '+x.covered+'/'+x.total));};
+ if(r.phase==='preview'){
+  ratio('Cuartetos representados',r.quartetCandidates);
+  d.append(element('p','Pares visibles con plan '+r.pairs.withPlan+'/'+r.pairs.expected+' · cobertura completa dentro del modelo '+r.pairs.complete+'/'+r.pairs.expected+'.'));
+  if(r.pairs.invalid||r.pairs.duplicates)d.append(element('p','Advertencia: identidades de pares duplicadas o inválidas.'));
+  if(r.comparison){d.append(element('p','Finalistas mixtos completos '+r.comparison.completeFinalists+'/'+r.comparison.comparedFinalists));ratio('Pares fit del finalista seleccionado',r.comparison.selectedFitPairs);ratio('Pares reservados del contraste interno',r.comparison.heldPairs);}
+ }else{
+  d.append(element('p',r.primaryPresent?'Plan principal disponible dentro del modelo.':'Sin plan principal completo.'));
+  ratio('Hipótesis evaluables',r.hypotheses);ratio('Respuestas muestreadas',r.sampledResponses);ratio('Planes conjuntos evaluados',r.jointPlans);
+  ratio('Respuestas reservadas del contraste M23',r.comparison?.heldResponses);
+  ratio('Hipótesis fit del contraste mixto',r.comparison?.fitHypotheses);
+  if(r.comparison?.accuracyPreferredKey&&r.comparison.accuracyPreferredKey!==r.comparison.primaryKey)d.append(element('p','La sensibilidad a precisión favorece otro plan; no altera el ranking.'));
+ }
+ const c=r.comparison;
+ if(c?.rawChallengerHeldDelta)d.append(element('p','Δ reservado del challenger bruto vs control (no necesariamente seleccionado): '+number(c.rawChallengerHeldDelta.worst)+' / '+number(c.rawChallengerHeldDelta.mean)));
+ if(c?.selectedVsControlHeldDelta)d.append(element('p','Δ reservado de la propuesta seleccionada vs control: '+number(c.selectedVsControlHeldDelta.worst)+' / '+number(c.selectedVsControlHeldDelta.mean)));
+ if(c?.selectedVsBaselineHeldWorstDelta!=null)d.append(element('p','Δ peor caso reservado vs baseline M23: '+number(c.selectedVsBaselineHeldWorstDelta)));
+ for(const a of r.selectedCapabilities)d.append(element('p',a.name+' · '+a.supported+' moves soportados, '+a.unsupported+' excluidos · habilidad '+a.ability+' · item '+a.item));
+ d.append(element('small','Cobertura no es confianza calibrada, frecuencia rival ni probabilidad de victoria. Hipótesis/holdout internos y mecánicas parciales; sin datos históricos.'));
+ root.append(d);
+}
+function renderNativeAnalysis(p,ms,timing,model=null){
  const root=nativeDecisionEl('analysis-result');root.hidden=false;
  nativeDecisionEl('selection').replaceChildren();
  nativeDecisionEl('ranking').replaceChildren();
@@ -143,7 +168,7 @@ function renderNativeAnalysis(p,ms,timing){
   nativeDecisionEl('bring-row').value='0';updateNativeLiveSelection();
   for(const id of ['reveal-1','reveal-2'])options(nativeDecisionEl(id),p.rivals.map((n,i)=>({value:String(i+1),label:n})),true);
  }
- const warnings=nativeDecisionEl('analysis-warnings');for(const w of p.warnings)warnings.append(element('p',w));
+ const warnings=nativeDecisionEl('analysis-warnings');renderModelEvidence(warnings,model);for(const w of p.warnings)warnings.append(element('p',w));
  for(const c of p.coverage)warnings.append(element('p',c.name+' · movimientos soportados '+c.supported.join(' / ')+' · excluidos '+c.unsupported.map(x=>x.id+' ('+x.reason+')').join(' / ')+' · habilidad '+c.ability+' · item '+c.item));
  const status=nativeDecisionEl('analysis-status');status.textContent='Analyze nativo: '+p.ranking.length+'/15 cuartetos · '+p.metrics.branches+' ramas · '+(ms/1000).toFixed(2)+' s · experimental.';
  if(timing){status.dataset.performance=JSON.stringify(timing);status.title='Preparación '+(timing.setupMs/1000).toFixed(2)+' s · Control '+(timing.controlMs/1000).toFixed(2)+' s · Mixto/cierre '+(timing.mixedMs/1000).toFixed(2)+' s · '+timing.workers+' workers';}else{delete status.dataset.performance;status.removeAttribute('title');}
@@ -198,12 +223,12 @@ function startNativeDecisionWorker(input,resume=null){
       const latest=await api('native/journal/detail',{id:resume.id});
       if(worker!==nativeDecisionWorker||m.requestId!==nativeDecisionSerial)return;
       if(latest.events.preview.sha256!==resume.sha256||latest.events.reveal||latest.events.feedback)throw Error('La sesión cambió. Revisá el historial actualizado.');
-      nativeRecordedId=resume.id;nativePriorReceipt={previewId:resume.id,previewSha256:latest.events.preview.sha256,cutoff:latest.events.preview.availableAt};nativeAnalysis=resume.preview;renderNativeAnalysis(nativeAnalysis,m.elapsedMs,m.timing);renderThreatCoverage(m.threatCoverage);
+      nativeRecordedId=resume.id;nativePriorReceipt={previewId:resume.id,previewSha256:latest.events.preview.sha256,cutoff:latest.events.preview.availableAt};nativeAnalysis=resume.preview;renderNativeAnalysis(nativeAnalysis,m.elapsedMs,m.timing,m.modelEvidence);renderThreatCoverage(m.threatCoverage);
       nativeDecisionEl('journal-status').textContent='Preview registrado · recuperado sin reescritura · '+latest.events.preview.availableAt;
       const recoveredSerial=nativeDecisionSerial;
       try{const evidence=await api('native/journal/evidence',{id:resume.id});if(recoveredSerial===nativeDecisionSerial&&nativeRecordedId===resume.id){renderPriorEvidence(evidence);await renderPriorOpponentObservations(resume.id,recoveredSerial);await renderLearningShadow(resume.id,'preview',recoveredSerial);}}catch(e){if(recoveredSerial===nativeDecisionSerial)nativeDecisionEl('prior-evidence').textContent='Evidencia previa no disponible: '+e.message;}
      }catch(e){if(worker!==nativeDecisionWorker)return;invalidateNativeDecision();nativeDecisionEl('analysis-status').textContent=e.message;}
-    }else{nativeAnalysis=m.result;renderNativeAnalysis(m.result,m.elapsedMs,m.timing);renderThreatCoverage(m.threatCoverage);}
+    }else{nativeAnalysis=m.result;renderNativeAnalysis(m.result,m.elapsedMs,m.timing,m.modelEvidence);renderThreatCoverage(m.threatCoverage);}
    }
    if(m.kind==='quartet-progress')nativeDecisionEl('quartet-result').textContent='Cuartetos '+m.progress.completed+'/'+m.progress.total+' · '+m.progress.branches+' ramas…';
    if(m.kind==='quartet-comparison'){nativeQuartetComparison=m.result;renderNativeQuartets(m.result,m.elapsedMs);nativeBusy(false);}
@@ -235,6 +260,7 @@ function startNativeDecisionWorker(input,resume=null){
      root.append(audit);
      if(c.diagnostics)renderUnifiedDiagnostics(root,c.diagnostics,m.result.read);}
     if(m.result.candidatePolicy)renderIntegratedLive(root,m.result.candidatePolicy);
+    renderModelEvidence(root,m.modelEvidence);
     if(m.result.warnings?.length){const warnings=element('details');warnings.append(element('summary','Alcance y limitaciones del plan'));for(const w of m.result.warnings)warnings.append(element('p',w));root.append(warnings);}
     nativeBusy(false);
    }

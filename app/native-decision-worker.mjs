@@ -1,4 +1,6 @@
 import {createLeadPool} from '/native-lead-pool.mjs';
+import {modelEvidence} from '/src/domain/decision-evidence.mjs';
+const modelDiagnostic=(snapshot,phase,coverage=null)=>{try{return modelEvidence(snapshot,phase,coverage);}catch(e){return {error:e.message};}};
 import {createNativeCatalog} from '/src/knowledge/native-catalog.mjs';
 import {createNativeDecision,NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION} from '/src/engine/native-decision.mjs';
 import {INTEGRATED_DECISION_REVISION,integratePreview,integratePreviewParallel,adaptIntegrated} from '/src/engine/native-integrated.mjs';
@@ -34,7 +36,7 @@ self.onmessage=async event=>{
    threatContext={knowledge,draft:payload.draft,rivals:payload.rivals,rivalDraft:payload.rivalDraft??null,context:payload.priorContext,preview:controlPreview,integratedPreview:revision===INTEGRATED_DECISION_REVISION?result:null,revealStarted:false,lockedSelection:null};
    let threatCoverage=null;try{threatCoverage=opponentThreatCoverage(knowledge,payload.rivals,{rivalDraft:threatContext.rivalDraft});}catch(e){threatCoverage={error:e.message};}
    const timing={workers,setupMs:setupEnd-started,controlMs:controlEnd-setupEnd,mixedMs:decisionEnd-controlEnd,coverageMs:performance.now()-decisionEnd};
-   self.postMessage({kind:'analysis',requestId,result,elapsedMs,threatCoverage,timing});
+   self.postMessage({kind:'analysis',requestId,result,elapsedMs,threatCoverage,timing,modelEvidence:modelDiagnostic(result,'preview')});
   }else if(kind==='preview-challenge'){
    if(!threatContext||threatContext.revealStarted||revision!==UNIFIED_DECISION_REVISION)throw Error('Requiere preview M23 anterior al reveal');
    const {knowledge,draft,rivals,rivalDraft,preview,context}=threatContext;
@@ -50,7 +52,7 @@ self.onmessage=async event=>{
     result=adaptIntegrated(c.knowledge,c.draft,c.rivals,session,c.integratedPreview,payload.reveal,selection,{rivalDraft:c.rivalDraft});
     c.lockedSelection=structuredClone(selection);
    }else result=(revision===UNIFIED_DECISION_REVISION?session.adaptUnified:session.adapt)(payload.reveal,payload.selection);
-   self.postMessage({kind:'live',requestId,result,elapsedMs:performance.now()-started});
+   self.postMessage({kind:'live',requestId,result,elapsedMs:performance.now()-started,modelEvidence:modelDiagnostic(result,'live',threatContext?.preview?.coverage)});
   }else if(kind==='threat-audit'){
    if(!session||!threatContext||revision!==UNIFIED_DECISION_REVISION)throw Error('M23 preview requerido');
    const {knowledge,draft,rivals,rivalDraft}=threatContext;

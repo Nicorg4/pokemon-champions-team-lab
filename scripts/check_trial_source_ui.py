@@ -232,6 +232,7 @@ def main():
                         integrated_timing=json.loads(page.locator('#native-analysis-status').get_attribute('data-performance'))
                         assert integrated_timing['workers']==2 and all(integrated_timing[k]>=0 for k in ('setupMs','controlMs','mixedMs','coverageMs'))
                         assert integrated_timing['controlMs']>0 and integrated_timing['mixedMs']>0
+                        expect(page.locator('#native-analysis-warnings .native-model-evidence > summary')).to_have_text('Cobertura del modelo · independiente del historial')
                         expect(page.locator('#trial-bring-cards > article')).to_have_count(4)
                         page.click('#native-save-preview')
                         expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
@@ -259,6 +260,7 @@ def main():
                         started=time.perf_counter();page.click('#native-adapt')
                         expect(page.locator('#native-live-result')).to_contain_text('M31 · gate táctico',timeout=60000)
                         integrated_live_ms=round((time.perf_counter()-started)*1000)
+                        expect(page.locator('#native-live-result .native-model-evidence > summary')).to_have_text('Cobertura del modelo · independiente del historial')
                         shot(page,'11-integrated-live')
                         page.click('#native-save-reveal')
                         expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
