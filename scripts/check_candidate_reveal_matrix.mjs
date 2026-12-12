@@ -19,7 +19,7 @@ const abilities=['grassysurge','clearbody','intimidate','unaware','commander','r
 // Authored role/coverage stress fixture, not claims about current usage.
 // Four source-resolved supported moves; fixed choice of mechanics to cover
 // terrain, priority, pivot, Commander, setup and Choice lock.
-const required=[['fakeout','grassyglide','woodhammer'],['shadowball','dracometeor','dragonpulse'],['fakeout','partingshot','flareblitz'],['protect','wavecrash','orderup'],['protect','muddywater','dracometeor'],['earthquake','rockslide','protect']];
+const required=[['fakeout','grassyglide','woodhammer'],['shadowball','dracometeor','dragonpulse'],['fakeout','partingshot','flareblitz'],['protect','waterfall','earthquake'],['protect','muddywater','dracometeor'],['earthquake','rockslide','protect']];
 const rivalDraft={name:'Public explicit rival stress fixture',members:rivals.map((name,i)=>{
  const f=knowledge.getOptions(name),moves=f.moves.map(x=>moveCapability(x,{reserveMode:true})).filter(x=>x.supported);
  const chosen=required[i].map(id=>{const m=moves.find(x=>x.id===id);assert.ok(m,name+' missing required supported mechanic '+id);return m;});
@@ -28,7 +28,7 @@ const rivalDraft={name:'Public explicit rival stress fixture',members:rivals.map
  const ability=f.abilities.find(x=>x.id===abilities[i]);assert.ok(ability,name+' missing ability');
  const physical=f.species.baseStats.Atk>=f.species.baseStats.SpA&&i!==1,slow=i===3;
  return {name:f.species.name,item:items[i],ability:ability.name,nature:physical?(slow?'Brave':'Jolly'):'Timid',megaForm:'',megaAbility:'',
-  points:{HP:slow?32:2,Atk:physical?32:0,Def:slow?2:0,SpA:physical?0:32,SpD:0,Spe:slow?0:32},moves:[...chosen,extra[0]].map(x=>x.name)};
+  points:{HP:slow?32:2,Atk:physical?32:0,Def:slow?2:0,SpA:physical?0:32,SpD:0,Spe:slow?0:32},moves:[...chosen,i===3?(f.moves.find(x=>x.id==='orderup')??extra[0]):extra[0]].map(x=>x.name)};
 })};
 const audit=knowledge.auditTeam(rivalDraft);assert.equal(audit.projectionCheck,'pass',JSON.stringify(audit.errors));
 const pairs=xs=>xs.flatMap((a,i)=>xs.slice(i+1).map(b=>[a,b]));
