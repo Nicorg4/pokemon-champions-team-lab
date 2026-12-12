@@ -207,3 +207,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M34.1–7 verified implementation checkpoint `61ee4bf8`: public 254 JS /149 Python, tools-browser and actual-catalog clean package PASS; pinned PASS through M34.5, later repeats pending. Manual actual-catalog 1366x768 M34.6 screenshots confirm first-viewport original Bring/T1/save and all editor SP controls. Source-only artifact 16595557711. No engine/schema/learning changes. M34.8 remains original/private acceptance (exact I5b unavailable in this round), consistent Analyze <8 s and real historical/Aegis verification open. See [checkpoint](m34-product-ux.md#verified-m3417-checkpoint-2026-12-12).
 
 - M34.8a: exact original-backup bytes download (authenticated local route, compatibility JSON endpoint retained); HTTP and real-browser byte checks. CI pending.
+
+- M34.8b: local aggregate private-input acceptance preflight, full bounded metadata/detail/byte checks and optional explicit catalog audit; original hash not visual parity. CI pending.

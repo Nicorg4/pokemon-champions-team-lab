@@ -51,6 +51,11 @@ def main():
                    ('Victoria','Parcialmente','Sí','Sí'),('Derrota','Sí','No','No'),('','', '','')])]
     original=json.dumps({'state':{'engineVersion':52,'dataSchemaVersion':36,'logs':sample_logs},'teams':{'fixture':{'name':draft['name'],'members':[legacy(m) for m in draft['members']]}}}).encode()
     with input_path.open('xb') as f:f.write(original)
+    from check_trial_acceptance import audit_inputs
+    acceptance=audit_inputs(input_path,catalog=catalog,sha=sha)
+    assert acceptance['backup']['status']=='PASS' and acceptance['backup']['recordDetails']==6 and acceptance['catalog']['status']=='PASS'
+    assert acceptance['status']=='NOT_READY' and not acceptance['visualParityVerified']
+    print(json.dumps(acceptance))
     run([sys.executable,'scripts/prepare_trial.py','--catalog',str(catalog),'--sha256',sha,'--backup',str(input_path),'--port','0'])
     prefix=[sys.executable,'scripts/trial.py']
     report=json.loads(run([*prefix,'check']));assert report['trialVersion']=='0.1.0-rc.1' and report['catalogSha256']==sha and report['backup']['teams']==1

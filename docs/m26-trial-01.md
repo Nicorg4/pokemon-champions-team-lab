@@ -104,3 +104,9 @@ python scripts/trial.py --config private/restored.json run
 ```
 
 The restore command verifies existing preview/reveal/feedback hashes, every register revision, draft fingerprints, matching source backup manifest and database integrity before publishing new private databases. It refuses existing targets, catalog/source mismatch and malformed packs. No merge or overwrite, no signature/authenticity certification, no automatic activation of Learning. A hard process interruption between publishing the two files may leave an orphan draft database; use a new path and retain the source pack.
+
+### Local acceptance preflight (M34.8)
+
+    python3 scripts/check_trial_acceptance.py --backup private/backup.json --i5b private/legacy/pokemon_champions_team_lab_engine52_rr25dev_i5b_aegis.html --catalog private/catalog/showdown-md.json --sha256 YOUR_CATALOG_SHA256
+
+No HTML execution, upstream network, real journal writes or private output records. `READY_FOR_MANUAL_REVIEW` means input readiness only, not visual parity, legal certification, historical replay or stability. Use `--structural-only` with an older backup to test just its bounded read-only compatibility (exit zero for that specific PASS). The raw download in Settings preserves the original bytes when available; native sessions/revisions still require the separate Trial evidence export.
