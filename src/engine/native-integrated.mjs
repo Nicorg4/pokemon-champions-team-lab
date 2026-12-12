@@ -1,13 +1,13 @@
 // Opt-in M31 policy. M23 remains an immutable control and the default.
 // No real reveal during preview; no held outcome selects a quartet or action.
 import {createNativeDecision,UNIFIED_DECISION_REVISION} from './native-decision.mjs';
-import {auditPreviewFinalists,searchThreatCandidate} from './native-threat-coverage.mjs';
+import {auditPreviewFinalists,auditPreviewFinalistsParallel,searchThreatCandidate} from './native-threat-coverage.mjs';
 export const INTEGRATED_DECISION_REVISION='native-decision-m31-v1';
 const copy=structuredClone;
 const selection=x=>({bring:[...x.bring],lead:[...x.lead],mega:x.mega});
 const same=(a,b)=>a.mega===b.mega&&[...a.bring].sort().join() === [...b.bring].sort().join()&&[...a.lead].sort().join() === [...b.lead].sort().join();
 const flags={learningActive:false,historyUsed:false,probabilities:null,automaticPromotion:false,selectionUsedHoldout:false,independentGameEvidence:false};
-export function integratePreview(knowledge,draft,names,baseline,{rivalDraft=null,onProgress=()=>{}}={}){
+function finishIntegratedPreview(baseline,audit){
  if(baseline?.revision!==UNIFIED_DECISION_REVISION)throw Error('Expected M23 control preview');
  const out=copy(baseline);
  out.revision=INTEGRATED_DECISION_REVISION;
@@ -17,7 +17,7 @@ export function integratePreview(knowledge,draft,names,baseline,{rivalDraft=null
   out.candidatePolicy={...flags,controlRevision:UNIFIED_DECISION_REVISION,reason:'insufficient-control-finalists',selectedControlRank:baseline.top?.rank??null,previewPlanSource:'M23',controlTop:baseline.top?selection(baseline.top):null};
   return out;
  }
- const audit=auditPreviewFinalists(knowledge,draft,names,baseline,{rivalDraft,onProgress});
+ if(!audit)throw Error('Missing mixed audit');
  const chosen=audit.proposal.selectedRank??baseline.top.rank,row=audit.rows.find(x=>x.rank===chosen);
  if(!row)throw Error('Missing selected fit row');
  const original=baseline.ranking.find(x=>x.rank===chosen);
@@ -42,6 +42,14 @@ export function integratePreview(knowledge,draft,names,baseline,{rivalDraft=null
   fitPairDeltas:audit.fitPairDeltas??[],partition:audit.partition,limits:audit.limits};
  out.metrics={...out.metrics,controlBranches:out.metrics.branches,mixedPreviewBranches:audit.searchBranches,branches:out.metrics.branches+audit.searchBranches};
  return out;
+}
+export function integratePreview(knowledge,draft,names,baseline,options={}){
+ const audit=baseline?.top&&baseline.ranking.length>=2?auditPreviewFinalists(knowledge,draft,names,baseline,options):null;
+ return finishIntegratedPreview(baseline,audit);
+}
+export async function integratePreviewParallel(knowledge,draft,names,baseline,execute,options={}){
+ const audit=baseline?.top&&baseline.ranking.length>=2?await auditPreviewFinalistsParallel(knowledge,draft,names,baseline,execute,options):null;
+ return finishIntegratedPreview(baseline,audit);
 }
 export function adaptIntegrated(knowledge,draft,names,session,preview,reveal,override={}, {rivalDraft=null}={}){
  if(preview?.revision!==INTEGRATED_DECISION_REVISION||!preview.top)throw Error('Analyze M31 before reveal');
@@ -77,7 +85,7 @@ export function createIntegratedDecision(knowledge,draft,names,options={}){
  const finish=(control,onProgress)=>{saved=integratePreview(knowledge,draft,names,control,{rivalDraft:options.rivalDraft??null,onProgress:p=>onProgress({...p,phase:'mixed'})});return copy(saved);};
  return {
   analyze(onProgress=()=>{}){return saved?copy(saved):finish(baseline.analyzeUnified(onProgress),onProgress);},
-  async analyzeParallel(execute,onProgress=()=>{}){return saved?copy(saved):finish(await baseline.analyzeUnifiedParallel(execute,onProgress),onProgress);},
+  async analyzeParallel(execute,onProgress=()=>{}){if(saved)return copy(saved);const control=await baseline.analyzeUnifiedParallel(execute,onProgress);saved=await integratePreviewParallel(knowledge,draft,names,control,execute,{rivalDraft:options.rivalDraft??null,onProgress:p=>onProgress({...p,phase:'mixed'})});return copy(saved);},
   adapt(reveal,selection){return adaptIntegrated(knowledge,draft,names,baseline,saved,reveal,selection,{rivalDraft:options.rivalDraft??null});}
  };
 }

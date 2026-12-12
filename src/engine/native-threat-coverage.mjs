@@ -500,7 +500,7 @@ export function trainingPreviewGate(original,candidate){
  if(delta.worst<=0)return {...base,reason:'no-worst-improvement',delta};
  return {...base,selectedRank:candidate.rank,reason:'training-nonregression-worst-improved',delta};
 }
-export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=null,prior=null,priorContext=null,maxFinalists=3,maxFamilies=6,responseCap=6,onProgress=()=>{},reference=false}={}){
+function preparePreviewAudit(knowledge,draft,names,preview,{rivalDraft=null,prior=null,priorContext=null,maxFinalists=3,maxFamilies=6,responseCap=6,onProgress=()=>{},reference=false}={}){
  if(preview?.revision!=='native-decision-m23-v1'||!preview.top||!Array.isArray(preview.ranking))throw Error('Expected completed M23 preview');
  if(!Number.isInteger(maxFinalists)||maxFinalists<2||maxFinalists>3||!Number.isInteger(maxFamilies)||maxFamilies<2||maxFamilies>6||!Number.isInteger(responseCap)||responseCap<2||responseCap>8)throw Error('Invalid preview audit bounds');
  const roster=knowledge.decisionRoster(draft),admitted=admissiblePriorObservations(prior,priorContext,names);
@@ -516,31 +516,31 @@ export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=
   if(families.length>=2&&!heldIds.size)heldIds.add(families.at(-1));
   return {pair,entryFeasibility:x.entryFeasibility,baseline:x.baseline,fit:x.added.filter(s=>!heldIds.has(family(s))),held:x.added.filter(s=>heldIds.has(family(s))),fitFamilies:families.filter(id=>!heldIds.has(id)),heldFamilies:[...heldIds]};
  });
- const make=(c,scenarios)=>{
-  const own=c.lead.map(s=>roster.find(m=>m.slot===s)),reserve=c.bring.filter(s=>!c.lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
-  return scenarios.map(s=>({id:s.id,board:initializeBoard(own,s.pair,c.mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve})}));
- };
- const oracle=createDamageOracle({keyMode:'compact',pressureMode:'direct'});
- function sample(c,scenarios,plan){
-  if(!scenarios.length)return {hypotheses:0,covered:0,worst:null,mean:null,branches:0,unsupported:0,complete:false};
-  const g=evaluateBoards(make(c,scenarios),[plan],oracle,responseCap,{reference}),p=g.plans[0];
-  return {hypotheses:g.hypotheses,covered:g.covered,excluded:g.excluded,unsupportedExamples:p.unsupportedExamples,worst:p.worst,mean:p.mean,branches:p.branches,unsupported:p.unsupported,complete:g.covered===g.hypotheses&&p.unsupported===0&&p.branches>0,responseCoverage:g.responseCoverage};
- }
- const rows=[];let completed=0,searchBranches=0;
- for(const c of candidates){
-  const reads=[];
-  for(const u of universes){
-   const train=[...u.baseline,...u.fit],s=searchCommonOpenings(make(c,train),{ownCap:8,responseCap,reference});
-   searchBranches+=s.metrics.branches;
-   const plan=s.candidate?.plan??null,p=s.candidate,g=s.evaluation;
-   // Reuse the already evaluated winning training plan on identical boards.
-   const fit=!plan?null:reference?sample(c,train,plan):{...g,unsupportedExamples:p.unsupportedExamples,worst:p.worst,mean:p.mean,branches:p.branches,unsupported:p.unsupported,complete:g.covered===g.hypotheses&&p.unsupported===0&&p.branches>0};
-   reads.push({pair:u.pair,plan,best:commonPlanView(s.candidate),alternative:commonPlanView(s.alternative),fit,searchStatus:s.status,searchScope:s.scope,complete:!!fit?.complete&&s.scope.covered===train.length});
-   onProgress({completed:++completed,total:candidates.length*universes.length,branches:searchBranches});
+ // Only baseline and fit scenarios enter a worker. The held partition
+ // stays in the coordinator until the proposal has been fixed.
+ const tasks=universes.map((u,index)=>({kind:'mixed-fit-v1',index,pair:u.pair,roster,candidates,train:[...u.baseline,...u.fit],responseCap,reference}));
+ function finish(results){
+ if(!Array.isArray(results)||results.length!==tasks.length)throw Error('Incomplete mixed task batch');
+ let searchBranches=0;
+ const rows=candidates.map(c=>({...c,reads:[]}));
+ for(const [index,result] of results.entries()){
+  const task=tasks[index];
+  if(!result||result.index!==index||result.pair?.join()!==task.pair.join()||!Array.isArray(result.rows)||result.rows.length!==candidates.length||!Number.isSafeInteger(result.branches)||result.branches<0)throw Error('Invalid mixed task result');
+  let counted=0;
+  for(const [j,row] of result.rows.entries()){
+   if(row.rank!==candidates[j].rank||row.read?.pair?.join()!==task.pair.join()||typeof row.read.complete!=='boolean'||row.read.searchScope?.hypotheses!==task.train.length||!Number.isSafeInteger(row.branches)||row.branches<0)throw Error('Invalid mixed task row');
+   if(row.read.complete&&(!row.read.best||!row.read.fit?.complete||row.read.fit.covered!==task.train.length||!Number.isFinite(row.read.fit.worst)))throw Error('Invalid complete mixed task row');
+   rows[j].reads.push(row.read);counted+=row.branches;
   }
-  const complete=reads.every(r=>r.complete);
-  rows.push({...c,reads,complete,worst:complete?Math.min(...reads.map(r=>r.fit.worst)):null,meanPairWorst:complete?reads.reduce((s,r)=>s+r.fit.worst,0)/reads.length:null});
+  if(counted!==result.branches)throw Error('Mixed branch count mismatch');
+  searchBranches+=result.branches;
  }
+ for(const row of rows){
+  const reads=row.reads,complete=reads.every(r=>r.complete);
+  Object.assign(row,{complete,worst:complete?Math.min(...reads.map(r=>r.fit.worst)):null,meanPairWorst:complete?reads.reduce((s,r)=>s+r.fit.worst,0)/reads.length:null});
+ }
+ const oracle=createDamageOracle({keyMode:'compact',pressureMode:'direct'});
+ const sample=(c,scenarios,plan)=>samplePreviewFit(roster,c,scenarios,plan,oracle,responseCap,reference);
  const ranked=rows.filter(r=>r.complete).sort((a,b)=>b.worst-a.worst||b.meanPairWorst-a.meanPairWorst||a.rank-b.rank);
  // Incomplete comparison is not a promotion. Original must also be covered.
  const original=rows[0],candidate=original.complete&&ranked.length===rows.length?ranked[0]:null;
@@ -560,4 +560,40 @@ export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=
  audit.proposal.heldDelta=full?audit.proposal.selectedRank===original.rank?{worst:0,meanPairWorst:0}:{worst:audit.held.deltaWorst,meanPairWorst:audit.held.deltaMeanPairWorst}:null;
  audit.verdict=candidate.rank===original.rank?'same-finalist':!full?'no-complete-held-comparison':audit.held.deltaWorst<0||audit.held.deltaMeanPairWorst<0?'observed-model-regression':audit.held.deltaWorst>0?'conditional-held-worst-improved':'no-demonstrated-held-worst-improvement';
  return audit;
+ }
+ return {tasks,finish,onProgress};
+}
+function makePreviewBoards(roster,c,scenarios){
+  const own=c.lead.map(s=>roster.find(m=>m.slot===s)),reserve=c.bring.filter(s=>!c.lead.includes(s)).map(s=>roster.find(m=>m.slot===s));
+  return scenarios.map(s=>({id:s.id,board:initializeBoard(own,s.pair,c.mega,s.mega,{ownReserve:reserve,rivalReserve:s.reserve})}));
+}
+function samplePreviewFit(roster,c,scenarios,plan,oracle,responseCap,reference){
+  if(!scenarios.length)return {hypotheses:0,covered:0,worst:null,mean:null,branches:0,unsupported:0,complete:false};
+  const g=evaluateBoards(makePreviewBoards(roster,c,scenarios),[plan],oracle,responseCap,{reference}),p=g.plans[0];
+  return {hypotheses:g.hypotheses,covered:g.covered,excluded:g.excluded,unsupportedExamples:p.unsupportedExamples,worst:p.worst,mean:p.mean,branches:p.branches,unsupported:p.unsupported,complete:g.covered===g.hypotheses&&p.unsupported===0&&p.branches>0,responseCoverage:g.responseCoverage};
+ }
+export function evaluatePreviewFitTask(task){
+ const {kind,index,pair,roster,candidates,train,responseCap,reference}=task;
+ if(kind!=='mixed-fit-v1'||!Number.isInteger(index)||index<0||index>=15||!Array.isArray(pair)||pair.length!==2||!Array.isArray(candidates)||candidates.length<2||candidates.length>3||!Array.isArray(train)||!train.length||train.length>96)throw Error('Invalid mixed fit task');
+ const oracle=createDamageOracle({keyMode:'compact',pressureMode:'direct'});
+ const rows=candidates.map(c=>{
+  const s=searchCommonOpenings(makePreviewBoards(roster,c,train),{ownCap:8,responseCap,reference});
+  const plan=s.candidate?.plan??null,p=s.candidate,g=s.evaluation;
+  const fit=!plan?null:reference?samplePreviewFit(roster,c,train,plan,oracle,responseCap,reference):{...g,unsupportedExamples:p.unsupportedExamples,worst:p.worst,mean:p.mean,branches:p.branches,unsupported:p.unsupported,complete:g.covered===g.hypotheses&&p.unsupported===0&&p.branches>0};
+  return {rank:c.rank,branches:s.metrics.branches,read:{pair,plan,best:commonPlanView(s.candidate),alternative:commonPlanView(s.alternative),fit,searchStatus:s.status,searchScope:s.scope,complete:!!fit?.complete&&s.scope.covered===train.length}};
+ });
+ return {index,pair,rows,branches:rows.reduce((sum,r)=>sum+r.branches,0)};
+}
+export function auditPreviewFinalists(knowledge,draft,names,preview,options={}){
+ const {tasks,finish,onProgress}=preparePreviewAudit(knowledge,draft,names,preview,options);
+ let completed=0,branches=0;
+ const results=tasks.map(t=>{const r=evaluatePreviewFitTask(t);completed+=r.rows.length;branches+=r.branches;onProgress({completed,total:tasks.length*t.candidates.length,branches});return r;});
+ return finish(results);
+}
+export async function auditPreviewFinalistsParallel(knowledge,draft,names,preview,execute,options={}){
+ if(typeof execute!=='function')throw Error('Expected mixed task executor');
+ const {tasks,finish,onProgress}=preparePreviewAudit(knowledge,draft,names,preview,options);
+ let completed=0,branches=0;
+ const results=await execute(tasks,r=>{completed+=r.rows.length;branches+=r.branches;onProgress({completed,total:tasks.length*tasks[0].candidates.length,branches});});
+ return finish(results);
 }

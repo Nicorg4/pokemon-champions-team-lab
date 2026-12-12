@@ -8,7 +8,7 @@ import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
 import {moveCapability} from '../src/engine/native-capabilities.mjs';
 import {createNativeDecision} from '../src/engine/native-decision.mjs';
 import {searchThreatCandidate,auditPreviewFinalists} from '../src/engine/native-threat-coverage.mjs';
-import {integratePreview,adaptIntegrated,INTEGRATED_DECISION_REVISION} from '../src/engine/native-integrated.mjs';
+import {integratePreview,integratePreviewParallel,adaptIntegrated,INTEGRATED_DECISION_REVISION} from '../src/engine/native-integrated.mjs';
 const source=openSource(process.argv[2]),catalog=projectCatalog(source),knowledge=createNativeCatalog(catalog);
 const items=['Sitrus Berry','Leftovers','Choice Scarf','Life Orb','Focus Sash','Rocky Helmet'];
 const rosters=[
@@ -92,9 +92,13 @@ for(const c of cases){
  assert.deepEqual(integrated.candidatePolicy.controlTop,{bring:p.top.bring,lead:p.top.lead,mega:p.top.mega});
  assert.equal(integrated.candidatePolicy.learningActive,false);
  assert.equal(integrated.candidatePolicy.selectionUsedHoldout,false);
+ const mixedPool=createNodeLeadPool({catalog,draft,rivals,options},2),parallelMixedStart=performance.now();
+ let parallelIntegrated;try{parallelIntegrated=await integratePreviewParallel(knowledge,draft,rivals,p,mixedPool.execute,{rivalDraft});}finally{await mixedPool.close();}
+ const parallelMixedMs=Math.round(performance.now()-parallelMixedStart);
+ assert.deepEqual(parallelIntegrated,integrated);
  const chosen=p.ranking.find(x=>x.rank===integrated.candidatePolicy.selectedControlRank);
  assert.deepEqual(integrated.top.bring,chosen.bring);assert.deepEqual(integrated.top.lead,chosen.lead);assert.equal(integrated.top.mega,chosen.mega);
- const integration={previewExtraMs:integrationMs,controlRank:integrated.candidatePolicy.selectedControlRank,bring:integrated.top.bring,lead:integrated.top.lead,mega:integrated.top.mega,
+ const integration={previewExtraMs:integrationMs,parallelMixedMs,fullMixedSnapshotParity:true,controlRank:integrated.candidatePolicy.selectedControlRank,bring:integrated.top.bring,lead:integrated.top.lead,mega:integrated.top.mega,
   source:integrated.candidatePolicy.previewPlanSource,trainingReason:integrated.candidatePolicy.reason,validation:integrated.candidatePolicy.validation??null,lives:[]};
  const supported=p.top.reads.filter(x=>x.best).sort((a,b)=>a.best.worst-b.best.worst);
  const reads=[supported[0],supported.at(-1)].filter((x,i,a)=>a.indexOf(x)===i);

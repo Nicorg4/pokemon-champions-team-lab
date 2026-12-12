@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
-import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists,trainingShadowGate,searchCommonOpenings,resolveRivalEntryModes,trainingPreviewGate} from '../src/engine/native-threat-coverage.mjs';
+import {opponentThreatCoverage,expandedThreatHypotheses,auditThreatPlans,searchThreatCandidate,resolvedModeOutcomes,mixedThreatHypotheses,auditPreviewFinalists,trainingShadowGate,searchCommonOpenings,resolveRivalEntryModes,trainingPreviewGate,auditPreviewFinalistsParallel,evaluatePreviewFitTask} from '../src/engine/native-threat-coverage.mjs';
 import {initializeBoard,simulateTurn,createDamageOracle} from '../src/engine/native-turn.mjs';
 import {tacticalFixture} from './tactical-fixture.mjs';
 function setup(){
@@ -194,4 +194,20 @@ test('common search response reuse and threat memoization preserve all results',
  const names=draft.members.map(m=>m.name),a={rank:1,bring:[1,2,3,4],lead:[1,2],mega:null},b={rank:2,bring:[1,2,3,5],lead:[1,2],mega:null},preview={revision:'native-decision-m23-v1',top:a,ranking:[a,b]};
  const opts={maxFinalists:2,maxFamilies:2,responseCap:2};
  assert.deepEqual(auditPreviewFinalists(k,draft,names,preview,opts),auditPreviewFinalists(k,draft,names,preview,{...opts,reference:true}));
+});
+
+test('mixed fit parallel assembly preserves full audit and keeps held boards out of workers',async()=>{
+ const {k,draft}=setup(),names=draft.members.map(m=>m.name),a={rank:1,bring:[1,2,3,4],lead:[1,2],mega:null},b={rank:2,bring:[1,2,3,5],lead:[1,2],mega:null},preview={revision:'native-decision-m23-v1',top:a,ranking:[a,b]};
+ const options={maxFinalists:2,maxFamilies:2,responseCap:2},expected=auditPreviewFinalists(k,draft,names,preview,options),held=new Set(expected.partition.flatMap(x=>x.held)),progress=[];
+ const execute=async(tasks,done)=>{
+  assert.equal(tasks.length,15);
+  assert.ok(tasks.every(t=>!Object.hasOwn(t,'held')&&t.train.every(s=>!held.has(s.id))));
+  const out=[];
+  for(const task of [...tasks].reverse()){const v=evaluatePreviewFitTask(structuredClone(task));out[task.index]=v;done(v);}
+  return out;
+ };
+ const actual=await auditPreviewFinalistsParallel(k,draft,names,preview,execute,{...options,onProgress:x=>progress.push(x)});
+ assert.deepEqual(actual,expected);assert.equal(progress.at(-1).completed,30);
+ await assert.rejects(auditPreviewFinalistsParallel(k,draft,names,preview,async()=>[],options),/Incomplete mixed/);
+ await assert.rejects(auditPreviewFinalistsParallel(k,draft,names,preview,async(tasks,done)=>(await execute(tasks,done)).reverse(),options),/Invalid mixed task result/);
 });

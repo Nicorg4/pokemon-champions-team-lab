@@ -101,3 +101,10 @@ test('M31 integrated snapshot preserves original control, locks selection and re
  assert.equal(replayNative(bytes,record).status,'PASS');
  record.live.candidatePolicy.reason='tampered';assert.equal(replayNative(bytes,record).status,'FAIL');
 });
+
+test('integrated parallel failed mixed batch cannot expose a preview or permit reveal',async()=>{
+ const {catalog,draft}=tacticalFixture(),k=createNativeCatalog(catalog),names=draft.members.map(m=>m.name),options={rivalDraft:draft,settings:{ownPlans:2,rivalPlans:2,groupPlans:2}};
+ const d=createIntegratedDecision(k,draft,names,options),agent=createNativeDecision(k,draft,names,options);
+ await assert.rejects(d.analyzeParallel(async(tasks,done)=>{if(tasks[0]?.kind==='mixed-fit-v1')return [];return tasks.map(t=>{const v=agent.evaluateLeadTask(t);done(v);return v;});}),/Incomplete mixed/);
+ assert.throws(()=>d.adapt([1,2]),/Analyze M31/);
+});

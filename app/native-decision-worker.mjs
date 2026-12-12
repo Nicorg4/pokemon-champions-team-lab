@@ -1,7 +1,7 @@
 import {createLeadPool} from '/native-lead-pool.mjs';
 import {createNativeCatalog} from '/src/knowledge/native-catalog.mjs';
 import {createNativeDecision,NATIVE_DECISION_REVISION,UNIFIED_DECISION_REVISION} from '/src/engine/native-decision.mjs';
-import {INTEGRATED_DECISION_REVISION,integratePreview,adaptIntegrated} from '/src/engine/native-integrated.mjs';
+import {INTEGRATED_DECISION_REVISION,integratePreview,integratePreviewParallel,adaptIntegrated} from '/src/engine/native-integrated.mjs';
 import {opponentThreatCoverage,auditThreatPlans,searchThreatCandidate,auditPreviewFinalists} from '/src/engine/native-threat-coverage.mjs';
 let session=null,revision=null,threatContext=null;
 self.onmessage=async event=>{
@@ -15,13 +15,18 @@ self.onmessage=async event=>{
    const knowledge=createNativeCatalog(payload.catalog);
    session=createNativeDecision(knowledge,payload.draft,payload.rivals,{rivalDraft:payload.rivalDraft,settings:payload.settings,keyMode:unified?'compact':'object',pressureMode:unified?'direct':'actions'});
    const progress=p=>self.postMessage({kind:'progress',requestId,progress:p});
-   let result;
+   let result,controlPreview;
+   const mixedOptions={rivalDraft:payload.rivalDraft,onProgress:p=>progress({...p,phase:'mixed'})};
    if(unified&&[2,4].includes(payload.workers)){
     const pool=await createLeadPool({...payload,pressureMode:'direct'},payload.workers);
-    try{result=await session.analyzeUnifiedParallel(pool.execute,progress);}finally{pool.close();}
-   }else result=(unified?session.analyzeUnified:session.analyze)(progress);
-   const controlPreview=result;
-   if(revision===INTEGRATED_DECISION_REVISION)result=integratePreview(knowledge,payload.draft,payload.rivals,controlPreview,{rivalDraft:payload.rivalDraft,onProgress:p=>progress({...p,phase:'mixed'})});
+    try{
+     controlPreview=await session.analyzeUnifiedParallel(pool.execute,progress);
+     result=revision===INTEGRATED_DECISION_REVISION?await integratePreviewParallel(knowledge,payload.draft,payload.rivals,controlPreview,pool.execute,mixedOptions):controlPreview;
+    }finally{pool.close();}
+   }else{
+    controlPreview=(unified?session.analyzeUnified:session.analyze)(progress);
+    result=revision===INTEGRATED_DECISION_REVISION?integratePreview(knowledge,payload.draft,payload.rivals,controlPreview,mixedOptions):controlPreview;
+   }
    const elapsedMs=performance.now()-started;
    threatContext={knowledge,draft:payload.draft,rivals:payload.rivals,rivalDraft:payload.rivalDraft??null,context:payload.priorContext,preview:controlPreview,integratedPreview:revision===INTEGRATED_DECISION_REVISION?result:null,revealStarted:false,lockedSelection:null};
    let threatCoverage=null;try{threatCoverage=opponentThreatCoverage(knowledge,payload.rivals,{rivalDraft:threatContext.rivalDraft});}catch(e){threatCoverage={error:e.message};}
