@@ -329,6 +329,18 @@ def main():
     integrated_path=ROOT/'private'/'integrated-control-session.json';integrated_path.write_text(json.dumps(integrated_record))
     integrated_replay=json.loads(run(['node','scripts/replay_native.mjs',str(catalog),str(integrated_path)],timeout=120))
     assert integrated_replay['status']=='PASS' and integrated_replay['previewMatch'] and integrated_replay['liveMatch']
+    # Current-build M23/M31 comparison, no history or labels enter Analyze.
+    case_path=ROOT/'private'/'candidate-control-cases.json'
+    case_path.write_text(json.dumps({'format':'team-lab-private-review-v1','cases':[{'id':'authored-control','draft':draft,'rivals':rivals,'reveal':[1,2]}]}))
+    candidate_path=ROOT/'private'/'candidate-control-review.json'
+    candidate_summary=json.loads(run(['node','scripts/compare_native_candidates.mjs',str(catalog),sha,str(case_path),str(candidate_path),'2'],timeout=150))
+    assert candidate_summary['status']=='PASS' and candidate_summary['cases']==candidate_summary['supported']==candidate_summary['previewSnapshotsUnchanged']==1
+    assert not candidate_summary['learningActive'] and not candidate_summary['historicalReplayVerified']
+    candidate_row=json.loads(candidate_path.read_bytes())['rows'][0]
+    assert candidate_row['m23']['selection']=={k:record['events']['preview']['body']['preview']['top'][k] for k in ('bring','lead','mega')}
+    assert candidate_row['m31']['selection']=={k:integrated_saved['preview']['top'][k] for k in ('bring','lead','mega')}
+    assert candidate_row['common']['m23']['selection']==candidate_row['common']['m31']['selection']==candidate_row['lockedSelection']
+    print(json.dumps(candidate_summary))
     from check_native_learning_source import verify_source_shadow
     print(json.dumps(verify_source_shadow(integrated_record,record,catalog=catalog)))
     print(json.dumps({'status':'PASS','integratedSourceUI':True,'previewMs':integrated_preview_ms,'stageTiming':integrated_timing,'resumeMs':integrated_resume_ms,'liveMs':integrated_live_ms,'controlRank':integrated_saved['preview']['candidatePolicy']['selectedControlRank'],'previewPlanSource':integrated_saved['preview']['candidatePolicy']['previewPlanSource'],'livePlanSource':integrated_live['live']['candidatePolicy']['livePlanSource'],'sameSnapshotAfterRestart':True,'replay':integrated_replay,'learningActive':False}))

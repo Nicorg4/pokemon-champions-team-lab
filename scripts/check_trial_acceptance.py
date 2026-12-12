@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sqlite3
 import tempfile
 
 from backup_archive import BackupArchive, MAX_BYTES, manifest
@@ -159,7 +160,7 @@ def audit_inputs(backup,*,i5b=None,catalog=None,sha=None):
         require(bounded(backup,MAX_BYTES)==raw)
         result['sourceFileUnchanged']=True
     except FileNotFoundError:result={'status':'NOT_VERIFIED','reason':'backup-missing'}
-    except (ValueError,TypeError,KeyError,AttributeError,OSError,RuntimeError):
+    except (ValueError,TypeError,KeyError,AttributeError,OSError,RuntimeError,sqlite3.Error,OverflowError):
         result={'status':'FAIL','reason':'backup-validation-or-invariant-failed'}
     projection=catalog_audit(catalog,sha,drafts)
     ready=result.get('status')=='PASS' and result.get('currentEngineSchema') and original['status']==projection['status']=='PASS'

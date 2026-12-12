@@ -209,3 +209,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M34.8a: exact original-backup bytes download (authenticated local route, compatibility JSON endpoint retained); HTTP and real-browser byte checks. CI pending.
 
 - M34.8b: local aggregate private-input acceptance preflight, full bounded metadata/detail/byte checks and optional explicit catalog audit; original hash not visual parity. CI pending.
+
+- M34.8c: current-build private M23/M31 same-control comparison, locked selection Live and separate alternate-board diagnostic; public actual-catalog source test. CI pending.

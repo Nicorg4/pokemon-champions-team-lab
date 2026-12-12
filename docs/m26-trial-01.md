@@ -110,3 +110,11 @@ The restore command verifies existing preview/reveal/feedback hashes, every regi
     python3 scripts/check_trial_acceptance.py --backup private/backup.json --i5b private/legacy/pokemon_champions_team_lab_engine52_rr25dev_i5b_aegis.html --catalog private/catalog/showdown-md.json --sha256 YOUR_CATALOG_SHA256
 
 No HTML execution, upstream network, real journal writes or private output records. `READY_FOR_MANUAL_REVIEW` means input readiness only, not visual parity, legal certification, historical replay or stability. Use `--structural-only` with an older backup to test just its bounded read-only compatibility (exit zero for that specific PASS). The raw download in Settings preserves the original bytes when available; native sessions/revisions still require the separate Trial evidence export.
+
+### Private M23/M31 decision comparison (M34.8)
+
+Use an explicitly prepared `team-lab-private-review-v1` case pack (see `prepare_native_review.mjs`, maximum 10 cases in this command). Each case includes the current six-build draft, six rival preview identities and two reveal slots; optional actual selection must be supplied explicitly. Historical previews with current builds are diagnostics only.
+
+    node scripts/compare_native_candidates.mjs private/catalog/showdown-md.json YOUR_CATALOG_SHA256 private/cases.json private/new-candidate-review.json 2
+
+The aggregate stdout contains counts; the detailed report is private, contains selection/actions, and must not be committed. A successful comparison means supported decisions with locked same-selection Live and unchanged preview snapshots, not real tactical superiority. No historical replay, learning or promotion.
