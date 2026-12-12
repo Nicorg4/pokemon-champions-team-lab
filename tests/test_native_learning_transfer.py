@@ -54,6 +54,8 @@ class TransferTests(unittest.TestCase):
             self.assertEqual(d['pairedVsExact']['combined']['additionalCoverage'],1)
             self.assertEqual(d['pairedVsExact']['combined']['count'],0)
             self.assertIsNone(d['pairedVsExact']['combined']['meanBrierDelta'])
+            self.assertEqual(d['comparisonReadiness']['combined'],'no-paired-evidence')
+            self.assertFalse(d['promotionEligible'])
     def test_same_roles_changed_selected_build_never_transfers_credit(self):
         for n in range(5):self.record(selected=101+n)
         self.record(selected=120)
@@ -83,6 +85,8 @@ class TransferTests(unittest.TestCase):
         for d in r['dimensions'].values():
             self.assertEqual(d['methods']['exact']['scored'],1);self.assertEqual(d['methods']['combined']['scored'],1)
             self.assertEqual(d['pairedVsExact']['combined']['meanBrierDelta'],0)
+            self.assertEqual(d['comparisonReadiness']['combined'],'paired-evidence-descriptive-only')
+            self.assertFalse(d['promotionEligible'])
             for m in ('combined30d','combined90d'):
                 self.assertEqual(d['methods'][m]['scored'],0)
                 self.assertEqual(d['pairedVsExact'][m]['lostCoverage'],1)

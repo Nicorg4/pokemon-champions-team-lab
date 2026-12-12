@@ -36,6 +36,7 @@ def relation(target,prior,tf,pf,selection):
     if not tf or not pf or tf['rival']!=pf['rival']:return None
     t,p=target['input']['draft']['members'],prior['input']['draft']['members']
     selected=selection['bring'];tm,pm=member_map(tf),member_map(pf)
+    if set(tm)!=set(range(1,7)) or set(pm)!=set(range(1,7)):return None
     if any(t[s-1]!=p[s-1] or tm.get(s)!=pm.get(s) for s in selected):return 'changed-selected'
     return 'exact' if t==p else 'benchOnly'
 
@@ -153,7 +154,11 @@ def finalize(out):
         n=b['count'];paired[name]={'count':n,'meanBrierDelta':b['brierDeltaSum']/n if n else None,
           'meanLogLossDelta':b['logLossDeltaSum']/n if n else None,
           'additionalCoverage':b['additionalCoverage'],'lostCoverage':b['lostCoverage']}
+    # Explicitly describe evidence availability rather than promoting on
+    # a small favorable sample or choosing a recency window post hoc.
+    readiness={m:('no-paired-evidence' if b['count']==0 else 'paired-evidence-descriptive-only') for m,b in paired.items()}
     return {'eligible':eligible,'excluded':dict(out['excluded']),'priorTruncatedTargets':out['priorTruncatedTargets'],
+      'comparisonReadiness':readiness,'promotionEligible':False,
       'methods':methods,'pairedVsExact':paired,'changedSelectedComparisons':out['changedSelectedComparisons'],
       'sameRoleSignatureComparisons':out['sameRoleSignatureComparisons'],
       'meanRoleSimilarity':out['roleSimilaritySum']/out['roleSimilarityCount'] if out['roleSimilarityCount'] else None,
