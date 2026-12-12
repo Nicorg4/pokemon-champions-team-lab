@@ -246,6 +246,8 @@ def main():
                         page.click('#trial-tool-speed');expect(page.locator('#speed-tool')).to_be_visible()
                         page.click('#trial-tool-damage');expect(page.locator('#damage-tool')).to_be_visible()
                         page.click('#trial-nav-settings');shot(page,'09-real-catalog-settings')
+                        with page.expect_download() as ev:page.click('#export-original')
+                        assert Path(ev.value.path()).read_bytes()==original
                     elif phase==3:
                         page.locator('#trial-team-library [data-source=saved]').first.click()
                         expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')

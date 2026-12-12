@@ -34,7 +34,9 @@ async function legacyLoad(offset){
  $('legacy-detail').hidden=true;$('legacy-record').textContent='';$('legacy-timeline').hidden=true;$('legacy-timeline').replaceChildren();
 }
 function downloadLocalJson(value,name){
- const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'});
+ downloadLocalBlob(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}),name);
+}
+function downloadLocalBlob(blob,name){
  const url=URL.createObjectURL(blob),a=document.createElement('a');
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -42,7 +44,24 @@ function downloadLocalJson(value,name){
 $('legacy-search').onclick=()=>action(async()=>{await legacyLoad(0);$('data-status').textContent='Historial consultado.';}).finally(syncLegacyNext);
 $('legacy-prev').onclick=()=>{if(legacyOffset>0)action(async()=>legacyLoad(Math.max(0,legacyOffset-legacyPageSize))).finally(syncLegacyNext);};
 $('legacy-next').onclick=()=>{if(legacyNext!==null)action(async()=>legacyLoad(legacyNext)).finally(syncLegacyNext);};
-$('export-original').onclick=()=>action(async()=>{downloadLocalJson(await api('data/backup',{kind:'source'}),'team-lab-backup-original.json');$('data-status').textContent='Copia JSON original solicitada al navegador.';});
+let rawBackupExport=false;
+function configureBackupExport(enabled){
+ rawBackupExport=enabled;
+ if(!enabled)return;
+ $('export-original').textContent='Descargar backup original · bytes exactos';
+ $('data-export').querySelector('p').textContent='Descarga los bytes originales cargados al iniciar esta sesión. No normaliza JSON, no redondea números, no modifica archivos ni incluye las revisiones o sesiones nativas. El journal nativo se exporta aparte con Trial.';
+}
+$('export-original').onclick=()=>action(async()=>{
+ if(rawBackupExport){
+  const response=await fetch('/api/data/backup/raw',{headers:{'X-Team-Lab-Token':token},cache:'no-store'});
+  if(!response.ok)throw Error('No se pudo recuperar el backup original.');
+  downloadLocalBlob(await response.blob(),'team-lab-backup-original.json');
+  $('data-status').textContent='Descarga de los bytes originales solicitada al navegador.';
+ }else{
+  downloadLocalJson(await api('data/backup',{kind:'source'}),'team-lab-backup-original.json');
+  $('data-status').textContent='Copia JSON de valores solicitada; no garantiza bytes originales.';
+ }
+});
 $('export-working').onclick=()=>action(async()=>{downloadLocalJson(await api('data/backup',{kind:'working'}),'team-lab-backup-revisiones.json');$('data-status').textContent='Copia JSON con revisiones solicitada al navegador.';});
 $('export-session').onclick=()=>action(async()=>{if(!current?.id)throw Error('Abrí o generá una sesión primero.');downloadLocalJson(await api('data/session',{id:current.id}),'team-lab-session.json');$('data-status').textContent='Exportación de sesión solicitada. No es un backup legacy.';});
 

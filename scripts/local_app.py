@@ -200,6 +200,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in DOMAIN_ASSETS:
                 return self.send(200,(ROOT/self.path[1:]).read_text(encoding='utf-8'),'text/javascript; charset=utf-8')
             if self.path=='/api/state':return self.send(200,self.server.app.state())
+            if self.path=='/api/data/backup/raw' and callable(getattr(self.server.app,'export_raw_backup',None)):
+                return self.send(200,self.server.app.export_raw_backup(),'application/octet-stream')
             if self.path=='/api/native/journal' and callable(getattr(self.server.app,'native_journal_history',None)):return self.send(200,self.server.app.native_journal_history())
             if self.path=='/api/native/drafts' and callable(getattr(self.server.app,'native_draft_list',None)):return self.send(200,self.server.app.native_draft_list())
             if self.path=='/api/trial/sprites' and callable(getattr(self.server.app,'trial_sprite_list',None)):return self.send(200,self.server.app.trial_sprite_list())

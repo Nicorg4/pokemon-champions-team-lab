@@ -4,12 +4,16 @@ import json
 import sys
 import tempfile
 import unittest
+import threading
+from urllib.request import Request,urlopen
+from urllib.error import HTTPError
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from trial import create_config,load_trial
 from native_catalog import REVISION,FORMAT
 from data_workspace import DataWorkspace
 from trial_sprites import LocalSprites,MAX_BYTES
+from local_app import Server
 
 class TrialTests(unittest.TestCase):
     def setUp(self):
@@ -33,6 +37,29 @@ class TrialTests(unittest.TestCase):
         self.create(backup='private/source.json');c,data,path,loaded,meta=load_trial(self.root,self.config)
         self.assertEqual(raw,loaded);self.assertEqual(p.read_bytes(),raw);self.assertEqual(meta['engine'],51)
         with self.assertRaises(ValueError):DataWorkspace(raw,data,trial=True)
+    def test_exact_backup_download_authorized_and_read_only(self):
+        # Deliberately noncanonical JSON; the large integer is not exactly
+        # representable by a JavaScript Number.
+        raw=b' { "teams": {}, "state": {"logs":[],"engineVersion":51,"dataSchemaVersion":36,"unknown":9007199254740993} }\n'
+        for source in (raw,None):
+            with Server(DataWorkspace(source),0) as server:
+                worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
+                try:
+                    url=server.origin+'/api/data/backup/raw'
+                    self.assertEqual(server.app.state()['rawBackupExport'],source is not None)
+                    with self.assertRaises(HTTPError) as error:urlopen(url,timeout=5)
+                    self.assertEqual(error.exception.code,403)
+                    request=Request(url,headers={'X-Team-Lab-Token':server.token})
+                    if source is None:
+                        with self.assertRaises(HTTPError) as error:urlopen(request,timeout=5)
+                        self.assertEqual(error.exception.code,404)
+                    else:
+                        with urlopen(request,timeout=5) as response:
+                            self.assertEqual(response.read(),raw)
+                            self.assertEqual(response.headers['Cache-Control'],'no-store')
+                            self.assertEqual(response.headers['Content-Type'],'application/octet-stream')
+                        self.assertEqual(server.app.export_backup({'kind':'source'}),json.loads(raw))
+                finally:server.shutdown();worker.join()
     def test_local_sprite_identity_bounds_and_symlink(self):
         folder=self.private/'sprites';folder.mkdir()
         png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Wl1sAAAAASUVORK5CYII=')

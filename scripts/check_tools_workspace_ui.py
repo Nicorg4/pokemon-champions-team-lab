@@ -11,8 +11,10 @@ def main():
     fixture={'state':{'engineVersion':51,'dataSchemaVersion':36,'logs':[{
         'id':'fixture','team':'Example','date':'2026-01-01','season':'S','result':'Victoria','p1':'A',
         'selectionWorked':'Sí','battleTimeline':{'turns':[{'turn':1,'our':[{'name':'A','attemptedMove':'Protect','move':'','fainted':False}],'opp':[],'field':{'trickRoom':False}}]}}]},'teams':{}}
+    fixture['state']['unknownMetadata']=9007199254740993
+    raw=(' '+json.dumps(fixture,ensure_ascii=False,indent=3)+'\n').encode()
     errors=[]
-    with Server(DataWorkspace(json.dumps(fixture).encode()),0) as server:
+    with Server(DataWorkspace(raw),0) as server:
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         try:
             with sync_playwright() as w:
@@ -32,8 +34,8 @@ def main():
                     page.locator('#legacy-timeline summary').click()
                     assert 'attemptedMove: Protect' in page.locator('#legacy-timeline').inner_text()
                     with page.expect_download() as event:page.click('#export-original')
-                    downloaded=json.loads(Path(event.value.path()).read_text())
-                    assert downloaded==fixture
+                    downloaded=Path(event.value.path()).read_bytes()
+                    assert downloaded==raw and json.loads(downloaded)==fixture
                     page.fill('#damage-attack','137');page.fill('#damage-defense','119');page.select_option('#damage-category','special')
                     page.click('#damage-calculate')
                     expect(page.locator('#damage-output')).to_contain_text('35–42 HP')
@@ -52,6 +54,6 @@ def main():
                     assert not errors,errors
                 finally:browser.close()
         finally:server.shutdown();thread.join()
-    print(json.dumps({'status':'PASS','realBrowserToServer':True,'syntheticBackup':True,'timeline':True,'download':True,'damage':True,'mobile':True,'pageErrors':len(errors)}))
+    print(json.dumps({'status':'PASS','realBrowserToServer':True,'syntheticBackup':True,'timeline':True,'download':True,'exactOriginalBytes':True,'damage':True,'mobile':True,'pageErrors':len(errors)}))
 
 if __name__=='__main__':main()

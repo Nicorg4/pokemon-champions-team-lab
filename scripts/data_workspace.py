@@ -41,7 +41,9 @@ class DataWorkspace:
             self.native_teams=lambda: legacy_team_choices(self.data)
             self.native_clone=lambda value: legacy_draft(self.data,value)
         self.meta=manifest(raw) if raw is not None else None
+        self.raw=raw  # immutable original bytes, separate from JSON value views
         self.data=json.loads(raw) if raw is not None else None
+        if raw is not None:self.export_raw_backup=lambda:self.raw
         if trial:
             self.trial_team_overview=lambda:team_overview(self.data)
             self.trial_native_history=journal.product_history
@@ -54,7 +56,7 @@ class DataWorkspace:
         finally:
             if self.drafts:self.drafts.close()
     def state(self):
-        return {'dataOnly':True,'nativeTrial':self.trial,'trialVersion':TRIAL_VERSION if self.trial else None,'nativeDraftStore':self.drafts is not None,'nativeCatalog':self.native is not None,'nativeJournal':self.journal is not None,'backup':self.meta,'teams':[],'history':[],'current':None,'expired':False}
+        return {'dataOnly':True,'nativeTrial':self.trial,'trialVersion':TRIAL_VERSION if self.trial else None,'nativeDraftStore':self.drafts is not None,'nativeCatalog':self.native is not None,'nativeJournal':self.journal is not None,'backup':self.meta,'rawBackupExport':self.raw is not None,'teams':[],'history':[],'current':None,'expired':False}
     def legacy_history(self,value):
         if self.data is None:raise ValueError('No backup loaded')
         return history_page(self.data,value)

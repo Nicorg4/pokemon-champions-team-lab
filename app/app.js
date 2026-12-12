@@ -43,6 +43,7 @@ async function bootTeamLab(){
    $('product-status').textContent='Candidato 0.1';
    document.title='Team Lab · Competitive Trial '+s.trialVersion;
   }
+  if(typeof configureBackupExport==='function')configureBackupExport(s.rawBackupExport===true);
   if(s.dataOnly){
    // Hide incompatible legacy controls even when native boot fails.
    for(const id of ['setup','builder','session-history','export-working','export-session'])$(id).hidden=true;
