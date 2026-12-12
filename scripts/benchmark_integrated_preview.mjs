@@ -33,3 +33,7 @@ for(const label of ['reference','candidate','candidate','reference']){
 const aggregate=label=>{const rows=runs.filter(x=>x.label===label);return {previewMs:rows.reduce((s,x)=>s+x.previewMs,0)/rows.length,liveMs:rows.reduce((s,x)=>s+x.liveMs,0)/rows.length}};
 const reference=aggregate('reference'),candidate=aggregate('candidate');
 console.log(JSON.stringify({status:'PASS',scope:'integrated-preview-ab-v1',workers:2,availableParallelism:availableParallelism(),runs,reference,candidate,previewReductionPct:100*(1-candidate.previewMs/reference.previewMs),fullSnapshotParity:true,allCandidateBelow8s:runs.filter(x=>x.label==='candidate').every(x=>x.previewMs<8000),performanceSla:false}));
+
+// Run the diagnostic only after the independent ABBA measurements.
+const {profileControl}=await import('./benchmark_control_profile.mjs');
+await profileControl(catalog,fixture);
