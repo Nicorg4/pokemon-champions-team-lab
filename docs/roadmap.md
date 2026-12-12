@@ -211,3 +211,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M34.8b: local aggregate private-input acceptance preflight, full bounded metadata/detail/byte checks and optional explicit catalog audit; original hash not visual parity. CI pending.
 
 - M34.8c: current-build private M23/M31 same-control comparison, locked selection Live and separate alternate-board diagnostic; public actual-catalog source test. CI pending.
+
+- M34.8a–c checkpoint: exact backup download, local full bounded input verification and M23/M31 same-control comparison. M34.8b 254 JS / 153 Python, real-catalog source package and exact raw backup download PASS. Older private backup structural/byte checks passed locally; no actual current Aegis, I5b, historical replay or local Chromium gate. M34.8c public PASS, full source and pinned validation pending at checkpoint. See [M34.8 checkpoint](m34-product-ux.md#m348-checkpoint-2026-12-12). M23 default/M31 experimental unchanged.
