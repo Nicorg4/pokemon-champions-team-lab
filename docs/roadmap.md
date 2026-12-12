@@ -179,3 +179,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M33.4: model-coverage diagnostic independent of history, separate raw challenger and selected-policy held evidence; no scalar confidence or scoring. CI pending.
 
 - M33.5: strict target/replacement/Mega contradiction guards and positive authored learning control on actual source-catalog snapshots; no ranking change, CI pending.
+
+- M33.5 round 1 verified checkpoint: strict native shadow attribution, cutoff-aware UI, walk-forward audit, cold-start model coverage, stricter action/observed Mega guards. Public 251 JS / 143 Python and real-catalog clean package PASS; positive M31 source-snapshot learning control uses six synthetic sessions only. M33.4 repeat A/B fully equal to M31.21 (34.27% lower time, cumulative M32 gains). Latest pinned repeat pending at checkpoint. No scoring, schema or decision change, no real confidence calibration, legacy import or historical replay certification. See [M33 checkpoint](m33-learning-confidence.md); M33 continues with private evidence and validated generalization, then M34.
