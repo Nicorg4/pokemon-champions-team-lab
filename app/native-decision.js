@@ -358,6 +358,7 @@ function syncNativeControls(){
  if(typeof syncTrialReveal==='function')syncTrialReveal();
  if(typeof syncTrialBattleSubview==='function')syncTrialBattleSubview();
  if(typeof syncTrialBriefingStatus==='function')syncTrialBriefingStatus();
+ if(typeof syncTrialConfiguration==='function')syncTrialConfiguration();
 }
 function initNativeJournalUI(){
  nativeDecisionEl('journal-history').hidden=false;

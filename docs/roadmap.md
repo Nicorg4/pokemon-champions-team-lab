@@ -201,3 +201,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M34.5: native log queue shortcuts, separate Damage/Speed subviews and builder-to-Speed routing, computed damage range visualization. CI pending.
 
 - M34.6: actual Chromium screenshot-driven briefing/editor density correction and first-viewport acceptance; original HTML equivalence still not verified. CI pending.
+
+- M34.7: settings information hierarchy and active engine/context header, explicit legacy manifest, no new state or default changes. CI pending.

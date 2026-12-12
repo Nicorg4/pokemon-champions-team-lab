@@ -396,3 +396,15 @@
  .trial-shell #trial-editor .trial-editor-header h2{flex:0 0 100%;font-size:1rem}
  .trial-shell #trial-editor .trial-editor-header button{flex:1}
 }
+
+/* M34.7: settings cards and honest active engine/context label. */
+.trial-shell #trial-settings{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.trial-shell #trial-settings>h2,.trial-shell #trial-config-context,.trial-shell #trial-settings-engine{grid-column:1/-1}
+.trial-shell #trial-settings>h2{margin:0}
+.trial-config-context{background:#101e30;color:#a5f3fc;border:1px solid #375a6c;border-radius:8px;padding:8px 12px;margin:0;font-size:.83rem}
+.trial-settings-card{min-width:0;border:1px solid var(--edge);background:#0c1524;border-radius:10px;padding:12px;overflow-wrap:anywhere}
+.trial-settings-card h3{margin:0 0 8px;color:#c4b5fd}
+.trial-settings-card p,.trial-settings-card small{font-size:.82rem}
+.trial-backup-manifest{border:1px solid var(--edge);padding:8px;border-radius:8px;margin:10px 0;background:#111d2e}
+.trial-shell #trial-settings .notice{margin:8px 0}
+@media(max-width:760px){.trial-shell #trial-settings{grid-template-columns:1fr}.trial-settings-card{padding:9px}}

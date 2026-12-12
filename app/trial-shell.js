@@ -221,6 +221,16 @@ function openTrialEditor(i){
  $('trial-editor-title').textContent='Edit · '+(nativeSlots[i].name.value||'Slot '+(i+1));
  renderTrialEditorStats();s.dialog.showModal();
 }
+function syncTrialConfiguration(){
+ const s=trialShell;if(!s)return;
+ const selected=$('native-engine-revision').value;
+ const label=({'native-decision-m16-v1':'M16 · control','native-decision-m23-v1':'M23 · candidato','native-decision-m31-v1':'M31 · experimental'})[selected]??'Motor no reconocido';
+ $('product-version').textContent='Competitive Trial '+s.state.trialVersion+' · '+label+' · datos locales';
+ const config=$('trial-config-context');if(!config)return;
+ const season=$('native-season').value.trim();
+ const workers=nativeUnifiedRevision(selected)?Number($('native-workers').value):0;
+ config.textContent=(season||'Season pendiente')+' / '+$('native-regulation').value+' · '+label+' · '+(workers?workers+' workers':'secuencial')+' · Learning inactivo';
+}
 function initTrialShell(state){
  if(trialShell)return;
  const main=document.querySelector('main'),header=main.querySelector('header');
@@ -378,14 +388,25 @@ function initTrialShell(state){
  nativeStatsPanel.append(element('h3','Native · registros del motor independiente'),shellNode('div','trial-stats-filters',null,'fields'),shellNode('div','trial-stats-grid',null,'trial-stats-grid'),shellNode('div','trial-native-breakdown',null,'trial-native-breakdown'),shellNode('p','trial-stats-native-empty',null,'muted'));
  legacyStatsPanel.append(element('h3','Legacy · backup original (solo lectura)'),shellNode('div','trial-legacy-stats-filters',null,'fields'),shellNode('div','trial-legacy-stats-grid',null,'trial-stats-grid'),shellNode('div','trial-legacy-breakdown',null,'trial-native-breakdown'),shellNode('p','trial-stats-legacy-empty',null,'muted'));
  stats.append(element('h2','Stats · evidencia registrada'),sourceNav,categoryNav,shellNode('p','trial-stats-status'),nativeStatsPanel,legacyStatsPanel);views.stats.append(stats);
- const settings=shellNode('section','trial-settings');settings.append(element('h2','Settings · motor y datos'));
+ const settings=shellNode('section','trial-settings');settings.append(element('h2','Settings · motor y datos'),shellNode('p','trial-config-context',null,'trial-config-context'));
+ const configFields=shellNode('div','trial-config-fields',null,'fields');
  for(const id of ['native-season','native-regulation','native-engine-revision','native-workers']){
-  const control=$(id);settings.append(control.closest('label'));
+  const control=$(id);configFields.append(control.closest('label'));
  }
- settings.append($('native-engine-description'),$('native-provenance'),document.querySelector('.notice'),element('p','Learning permanece inactivo. Cambiar configuración invalida el análisis actual.'),element('h3','Sprites · estilo I5b'),element('p','Primero PNGs locales en private/sprites. Si faltan, se solicitan imágenes a Pokémon Showdown y las excepciones de I5b (GameWith y PokeAPI/GitHub). Esas fuentes reciben tu IP y el nombre/ID de la imagen, no el backup ni datos de builds; no se envía referrer.'),shellNode('p','trial-sprite-status','Consultando imágenes…','muted'));
+ const enginePanel=shellNode('article','trial-settings-engine',null,'trial-settings-card');
+ enginePanel.append(element('h3','Motor de decisión'),configFields,$('native-engine-description'),element('p','Learning permanece inactivo. Cambiar configuración invalida el análisis actual, sin reescribir sesiones guardadas.'));
+ const catalogPanel=shellNode('article','trial-settings-catalog',null,'trial-settings-card');
+ catalogPanel.append(element('h3','Catálogo y almacenamiento'),$('native-provenance'),element('p','Catálogo proyectado · legalidad oficial desconocida. Journal y revisiones nativas locales; no cifrado automático.'));
+ const backup=state.backup,backupInfo=shellNode('div','trial-backup-manifest',null,'trial-backup-manifest');
+ backupInfo.append(element('strong',backup?'Backup legacy · solo lectura':'Sin backup legacy configurado'));
+ if(backup)backupInfo.append(element('p','Engine '+backup.engine+' · Schema '+backup.schema+' · '+backup.teams+' equipos · '+backup.logs+' partidas'),element('small','SHA-256 '+backup.sha256));
+ catalogPanel.append(backupInfo,document.querySelector('.notice'));
+ const spritePanel=shellNode('article','trial-settings-sprites',null,'trial-settings-card');
+ spritePanel.append(element('h3','Sprites · estilo I5b'),element('p','Primero PNGs locales en private/sprites. Si faltan, se solicitan imágenes a Pokémon Showdown y las excepciones de I5b (GameWith y PokeAPI/GitHub). Esas fuentes reciben tu IP y el nombre/ID de la imagen, no el backup ni datos de builds; no se envía referrer.'),shellNode('p','trial-sprite-status','Consultando imágenes…','muted'));
  const spriteLabel=element('label','Cargar sprites desde internet'),spriteToggle=shellNode('input','trial-remote-sprites');
  spriteToggle.type='checkbox';spriteToggle.checked=trialRemoteSpritePreference();spriteToggle.onchange=()=>setTrialRemoteSprites(spriteToggle.checked);
- spriteLabel.prepend(spriteToggle);spriteLabel.classList.add('trial-sprite-toggle');settings.append(spriteLabel);
+ spriteLabel.prepend(spriteToggle);spriteLabel.classList.add('trial-sprite-toggle');spritePanel.append(spriteLabel);
+ settings.append(enginePanel,catalogPanel,spritePanel);
  views.settings.append(settings,$('data-export'));
  const toolsNav=shellNode('nav','trial-tool-nav',null,'trial-subnav');toolsNav.setAttribute('aria-label','Calculadoras');
  toolsNav.append(shellButton('trial-tool-damage','Damage',()=>setTrialTool('damage')),shellButton('trial-tool-speed','Speed tiers',()=>setTrialTool('speed')));
@@ -402,7 +423,7 @@ function initTrialShell(state){
  for(const [key,label] of [['team','Equipo del backup'],['season','Season']])nativeSelect(legacyStats,label,'trial-legacy-stats-'+key,[{value:'',label:'Todos'}]);
  nativeSelect(legacyStats,'Tipo de partida','trial-legacy-stats-matchType',[{value:'',label:'Todos'},{value:'ranked',label:'Ranked registrado'},{value:'calibration',label:'Calibration / Unranked'},{value:'unknown',label:'Sin clasificar'}]);
  legacyStats.addEventListener('change',()=>loadTrialStats());
- refreshTrialCards();refreshTrialRivalCards();refreshTrialLibrary();showTrialView('battle');
+ syncTrialConfiguration();refreshTrialCards();refreshTrialRivalCards();refreshTrialLibrary();showTrialView('battle');
  new MutationObserver(refreshTrialLibrary).observe($('native-saved-choice'),{childList:true});
  api('trial/teams').then(rows=>{trialShell.teamOverview=rows;refreshTrialLibrary();}).catch(e=>{$('trial-build-check').textContent+=' · historial de equipos no disponible';});
  api('trial/sprites').then(ids=>{trialShell.spriteIds=new Set(ids);}).catch(()=>{}).finally(()=>{
