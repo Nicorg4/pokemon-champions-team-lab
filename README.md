@@ -2,7 +2,7 @@
 
 Competitive doubles team analysis, battle simulation and explainable tactical recommendations.
 
-**Status: Competitive Trial 0.1.0-rc.1 (M31.21 candidate), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is the Trial default for normal play through Live T1; M31 is an opt-in integrated experimental policy with separate revisioned feedback and replay. M16 remains available as control. None is certified against legacy history or the official game. The original compatibility path remains separate.
+**Status: Competitive Trial 0.1.0-rc.1 (M32.3 candidate), on develop.** The native workspace supports building a team, analysis, live T1 adaptation, optional decision journaling and replay without the original HTML or a compatibility bundle. A locally generated, hash-verified secondary catalog is required. M23 is the Trial default for normal play through Live T1; M31 is an opt-in integrated experimental policy with separate revisioned feedback and replay. M16 remains available as control. None is certified against legacy history or the official game. The original compatibility path remains separate.
 
 ## Product goal
 
@@ -13,8 +13,8 @@ Enter six legal builds and six opponents, even with zero own match history. Obta
 The first source-only candidate passed clean extracted-package setup, real
 pinned catalog generation, Chromium play workflow, restart and semantic
 replay. See [installation guide](docs/m26-trial-01.md) and [measured validation](docs/m26-validation.md).
-The latest tested package is the artifact of [run 48903128137](https://github.com/Nicorg4/pokemon-champions-team-lab/actions/runs/48903128137)
-at commit `05491ca0183f9a4e5edd58a06fcf3a1844b1bfd9` (seven-day artifact retention). See [M31 Round 5](docs/m31-tactical-parity.md) for the integrated validation and limitations.
+The latest tested package is the artifact of [run 48905765800](https://github.com/Nicorg4/pokemon-champions-team-lab/actions/runs/48905765800)
+at commit `c4c1d36cfcd4f02d6d981df63fbb549d5893abce` (seven-day artifact retention). See [M32 performance checkpoint](docs/m31-tactical-parity.md) for the controlled A/B comparison, integrated validation and limitations.
 It is source-only, not an official installer or a stable release.
 
 ## Competitive trial setup

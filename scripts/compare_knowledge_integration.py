@@ -12,7 +12,7 @@ if len(sys.argv) < 3:
     raise SystemExit('Usage: python scripts/compare_knowledge_integration.py <local backup> <trusted HTML> [...]')
 paths = ['src/domain/stats.mjs','src/domain/stat-points.mjs','src/knowledge/identity.mjs','src/knowledge/move-lookup.mjs','src/knowledge/species-lookup.mjs','src/knowledge/mechanic-lookup.mjs','src/knowledge/build-stats.mjs','src/knowledge/build-audit.mjs','src/knowledge/knowledge.mjs']
 source = '\n'.join((ROOT / path).read_text() for path in paths)
-source = '\n'.join(line for line in source.splitlines() if not line.startswith('import ')).replace('export function ', 'function ')
+source = '\n'.join(line for line in source.splitlines() if not line.startswith('import ')).replace('export function ', 'function ').replace('export const ', 'const ')
 with sync_playwright() as w:
     browser = w.chromium.launch(executable_path='/usr/bin/chromium', headless=True, args=['--no-sandbox','--disable-dev-shm-usage'])
     try:
