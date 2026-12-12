@@ -189,3 +189,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M33.9: actual-catalog transfer study source controls, strict build mutation probes, scoped feature reuse and explicit no-promotion state; no active Learning. CI pending.
 
 - M33.10: isolate recency via paired combined-reference comparisons, score incremental coverage separately, diagnose changed selected build causes. Offline study only; active score adjustments deferred until real evaluation. CI pending.
+
+- M33.6–10 round 2: mechanical context projection, exact selected-build/bench-only offline transfer, fixed 30/90d recency controls, paired statistical diagnostics and source catalog validation. Public 254 JS / 148 Python + clean source package PASS through M33.9; M33.7–8 pinned 3-team/6-reveal PASS. M33.10 CI pending at checkpoint. See [round 2 and real-data procedure](m33-learning-confidence.md). No current private native export, no calibrated confidence or ranking update; M34 can proceed without activating learning.
