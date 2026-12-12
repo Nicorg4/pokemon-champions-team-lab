@@ -149,13 +149,34 @@ function updateTrialSpriteStatus(){
  const s=trialShell;if(!s)return;
  $('trial-sprite-status').textContent=s.spriteIds.size+' PNGs locales · '+(s.remoteSprites?'Showdown + excepciones I5b activados':'solo imágenes locales')+(s.spriteManifestReady?'':' · consultando archivos locales…');
 }
+function trialBuildAudit(draft){
+ try{return nativeKnowledge.auditTeam(draft);}catch{return null;}
+}
+function renderTrialEditorStats(){
+ const s=trialShell,root=$('trial-editor-build-summary');if(!s?.edited||!root)return;
+ const draft=nativeDraft(),slot=s.edited.index,row=trialBuildAudit(draft)?.rows[slot],member=draft.members[slot];
+ const values=Object.values(member.points),valid=values.every(v=>Number.isInteger(v)&&v>=0&&v<=32),total=valid?values.reduce((a,b)=>a+b,0):null;
+ root.replaceChildren();root.dataset.status=row&&!row.errors.length&&!row.unknown.length?'projected':'incomplete';
+ const caption=shellNode('div',null,null,'trial-editor-stat-heading');
+ caption.append(element('strong','Stat Points · '+(total===null?'—':total)+' / 66'),element('small',total===null?'Valores inválidos':total>66?'Excede presupuesto':66-total+' disponibles'));
+ root.append(caption);
+ const progress=element('progress');progress.max=66;progress.value=total===null?0:Math.min(66,total);progress.setAttribute('aria-label','Stat Points asignados');root.append(progress);
+ if(root.dataset.status!=='projected'||!row.build){root.append(element('p','Completá la build para ver las estadísticas proyectadas.'));return;}
+ const table=element('table'),head=element('thead'),tr=element('tr'),body=element('tbody');
+ for(const key of ['Forma',...nativeStats])tr.append(element('th',key));head.append(tr);table.append(head,body);
+ for(const [label,stats] of [['Base',row.build.stats],...(row.build.mega?[['Mega',row.build.mega.stats]]:[])]){
+  const line=element('tr');line.append(element('th',label),...nativeStats.map(k=>element('td',String(stats[k]))));body.append(line);
+ }
+ root.append(table,element('small','Stats proyectados de la build · sin campo, stages ni modificadores. No certifica legalidad.'));
+}
 function refreshTrialCards(){
  if(!trialShell||!nativeKnowledge||nativeSlots.length!==6)return;
  const root=$('trial-roster');root.replaceChildren();
- const draft=nativeDraft();
+ const draft=nativeDraft(),audit=trialBuildAudit(draft);
  for(const [i,m] of draft.members.entries()){
   const card=shellNode('article',null,null,'trial-mon'),head=shellNode('div',null,null,'trial-mon-head');
-  const info=nativeKnowledge.getOptions(m.name);
+  const info=nativeKnowledge.getOptions(m.name),check=audit?.rows[i];
+  card.dataset.buildState=check&&!check.errors.length&&!check.unknown.length?'projected':'incomplete';
   head.append(shellNode('h3',null,m.name||'Slot '+(i+1)));
   for(const t of info?.species.types??[]){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();head.append(badge);}
   if(m.megaForm)head.append(shellNode('span',null,'Mega candidate','trial-mega'));
@@ -168,7 +189,7 @@ function refreshTrialCards(){
   layout.append(rail,copy);card.append(layout);copy.append(head);
   const fields=shellNode('div',null,null,'trial-mon-meta');
   const value=(label,value)=>{const p=shellNode('div',null,null,'trial-field');p.append(element('small',label),element('strong',value||'—'));return p;};
-  fields.append(value(m.megaForm?'Mega Stone':'Item',m.item),value('Ability',[m.ability,m.megaAbility].filter(Boolean).join(' → ')),value('Nature',m.nature),value('Stat Points',Object.entries(m.points).filter(([k,v])=>v).map(([k,v])=>v+' '+k).join(' / ')));
+  fields.append(value(m.megaForm?'Mega Stone':'Item',m.item),value('Ability',[m.ability,m.megaAbility].filter(Boolean).join(' → ')),value('Nature',m.nature),value('SP '+(Object.values(m.points).every(Number.isFinite)?Object.values(m.points).reduce((a,b)=>a+b,0):'—')+'/66',Object.entries(m.points).filter(([k,v])=>v).map(([k,v])=>v+' '+k).join(' / ')));
   copy.append(fields);
   const moves=shellNode('div',null,null,'trial-moves');
   for(const move of m.moves){
@@ -177,8 +198,9 @@ function refreshTrialCards(){
   }
   copy.append(moves);root.append(card);
  }
- const valid=draft.members.filter(m=>m.name&&m.ability&&m.nature&&m.moves.every(Boolean)).length;
- $('trial-build-check').textContent=valid+'/6 builds con datos básicos · no certifica legalidad';
+ const valid=audit?.rows.filter(r=>!r.errors.length&&!r.unknown.length).length??0;
+ const status=$('trial-build-check');status.dataset.audit=audit?.projectionCheck??'unknown';
+ status.textContent=valid+'/6 builds proyectadas · '+(audit?.projectionCheck==='pass'?'equipo apto para Analyze':'revisá errores o datos faltantes')+' · no certifica legalidad';
  syncTrialDraftState();syncTrialDraftControls();
 }
 function openTrialEditor(i){
@@ -193,7 +215,7 @@ function openTrialEditor(i){
  $('trial-editor-error').textContent='';
  s.dialog.returnValue='cancel';
  $('trial-editor-title').textContent='Edit · '+(nativeSlots[i].name.value||'Slot '+(i+1));
- s.dialog.showModal();
+ renderTrialEditorStats();s.dialog.showModal();
 }
 function initTrialShell(state){
  if(trialShell)return;
@@ -273,13 +295,16 @@ function initTrialShell(state){
  const saved=$('native-saved-drafts'),save=$('native-save-draft'),savedStatus=$('native-saved-status');
  if(!saved.hidden)picker.append(save,savedStatus);
  picker.append($('native-export'));
- sources.append($('native-clone-panel'),$('native-import').closest('label'),saved);
+ const findLabel=element('label','Buscar en equipos guardados'),find=shellNode('input','trial-team-search');find.type='search';find.placeholder='Nombre de equipo o revisión';find.oninput=()=>filterTrialLibrary();findLabel.append(find);
+ sources.append(findLabel,$('native-clone-panel'),$('native-import').closest('label'),saved);
  own.insertBefore(sources,$('native-members'));
  own.insertBefore(heading,$('native-members'));own.insertBefore(roster,$('native-members'));
  $('native-members').hidden=true;
  const dialog=shellNode('dialog','trial-editor',null,'trial-dialog'),dialogBody=shellNode('div','trial-editor-body');
  const dialogHeader=shellNode('div',null,null,'trial-editor-header');dialogHeader.append(shellNode('h2','trial-editor-title'),shellButton('trial-editor-close','Save changes',()=>finishTrialEdit(true),'trial-primary'),shellButton('trial-editor-cancel','Cancel',()=>finishTrialEdit(false)));
- dialog.append(dialogHeader,shellNode('p','trial-editor-error',null,'invalid-budget'),dialogBody);dialog.setAttribute('aria-labelledby','trial-editor-title');main.append(dialog);
+ dialog.append(dialogHeader,shellNode('p','trial-editor-error',null,'invalid-budget'),shellNode('div','trial-editor-build-summary',null,'trial-editor-build-summary'),dialogBody);
+ dialog.addEventListener('input',e=>{if(e.target.matches('input:not([type=search])'))renderTrialEditorStats();});
+ dialog.addEventListener('change',e=>{if(e.target.matches('input:not([type=search]),select'))renderTrialEditorStats();});dialog.setAttribute('aria-labelledby','trial-editor-title');main.append(dialog);
  dialog.addEventListener('cancel',e=>{e.preventDefault();finishTrialEdit(false);});
  dialog.addEventListener('close',()=>{
   // Browser Escape and programmatic close both roll back unless committed.
@@ -532,6 +557,12 @@ function setTrialSource(kind,id,savedDraft=null){
  trialShell.source=trialDraftDirty()?null:trialShell.cleanSource;
  refreshTrialLibrary();syncTrialDraftState();
 }
+function filterTrialLibrary(){
+ const search=$('trial-team-search'),root=$('trial-team-library');if(!search||!root)return;
+ const q=search.value.trim().toLocaleLowerCase();let visible=0;
+ for(const b of root.querySelectorAll('button[data-source]')){b.hidden=!!q&&!b.dataset.name.toLocaleLowerCase().includes(q);visible+=Number(!b.hidden);}
+ const note=$('trial-team-search-status');if(note)note.textContent=q?visible+' equipos coinciden · Add team sigue disponible.':'';
+}
 function refreshTrialLibrary(){
  if(!trialShell)return;
  const root=$('trial-team-library');root.replaceChildren();
@@ -542,7 +573,7 @@ function refreshTrialLibrary(){
    if(kind==='legacy'){$('native-legacy-team').value=id;$('native-clone').click();}
    else{$('native-saved-choice').value=id;$('native-load-saved').click();}
   },'secondary trial-team-card');
-  b.dataset.source=kind;b.dataset.key=id;
+  b.dataset.source=kind;b.dataset.key=id;b.dataset.name=name;
   b.setAttribute('aria-pressed',String(source?.kind===kind&&source.id===id));
   const title=shellNode('div',null,null,'trial-team-card-head');
   title.append(element('strong',name));
@@ -568,6 +599,7 @@ function refreshTrialLibrary(){
   if(!confirmTrialDraftReplacement())return;
   nativeDraw({name:'Nuevo equipo',members:Array.from({length:6},nativeEmpty)});resetTrialDraftBaseline(true);
  },'secondary trial-team-card');root.append(add);
+ root.append(shellNode('p','trial-team-search-status',null,'muted'));filterTrialLibrary();
  syncTrialDraftControls();
 }
 function refreshTrialRivalCards(){

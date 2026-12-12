@@ -319,3 +319,15 @@
 .trial-shell #native-save-preview:not(:disabled),.trial-shell #native-save-reveal:not(:disabled){background:#235b67;border-color:#5dc9d8;color:#f2ffff}
 .trial-shell :is(#native-save-preview,#native-save-reveal,#native-adapt,#trial-reveal-panel,#trial-new-match){scroll-margin-top:110px}
 @media(max-width:620px){.trial-shell #trial-briefing-progress{align-items:stretch;flex-direction:column}.trial-shell #trial-briefing-jump{width:100%}.trial-shell #trial-live-workspace{padding:8px}}
+
+/* M34.3: truthful build readiness and live editor stat projection. */
+.trial-shell #trial-build-check[data-audit=pass]{color:#9ee5d7}
+.trial-shell #trial-build-check[data-audit=fail]{color:#f2cf8a}
+.trial-shell .trial-editor-build-summary{background:#0c1524;border:1px solid #455574;border-radius:10px;padding:9px 12px;margin:5px 0 10px;min-width:0}
+.trial-editor-stat-heading{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.trial-editor-build-summary progress{width:100%;height:7px;accent-color:#a78bfa}
+.trial-editor-build-summary table{margin:4px 0;font-variant-numeric:tabular-nums;table-layout:fixed}
+.trial-editor-build-summary :is(td,th){padding:4px 2px;text-align:center;overflow-wrap:anywhere;font-size:.76rem}
+.trial-editor-build-summary small,.trial-editor-build-summary p{font-size:.72rem;color:var(--muted);margin:3px 0}
+#trial-team-search-status:empty{display:none}
+#trial-team-search-status{align-self:center;min-width:100px;font-size:.76rem}
