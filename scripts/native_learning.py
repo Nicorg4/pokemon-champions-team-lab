@@ -73,12 +73,32 @@ def plan_identity(plan,live):
     actions=plan.get('actions')
     if not isinstance(actions,list) or len(actions)!=2 or any(not isinstance(a,dict) for a in actions):return None
     if {str(a.get('actor')) for a in actions}!={'o'+str(s) for s in live['lead']}:return None
+    targets={'o'+str(s) for s in live['lead']}|{'r'+str(s) for s in live.get('reveal',[])}
+    reserves={'o'+str(s) for s in live['bring'] if s not in live['lead']}
+    used=set()
     for a in actions:
-        if a.get('kind')=='unavailable':return None
-        if a.get('kind')=='switch':
-            if a.get('replacement') not in {'o'+str(s) for s in live['bring'] if s not in live['lead']}:return None
+        kind=a.get('kind');target=a.get('target');replacement=a.get('replacement')
+        if not isinstance(kind,str) or not kind or kind=='unavailable':return None
+        if target is not None and (not isinstance(target,str) or target not in targets):return None
+        if replacement is not None:
+            if not isinstance(replacement,str) or replacement not in reserves or replacement in used:return None
+            used.add(replacement)
+        if kind=='switch':
+            if replacement is None or target is not None:return None
         elif not isinstance(a.get('move'),str) or not a['move']:return None
     return {'key':plan['key'],'actions':actions}
+
+def evidence_quality(draft,live,feedback):
+    quality=feedback_observation_quality(draft,live,feedback)
+    # The recorded selection's planned initial Mega is not an observation.
+    # Explicit contrary T1 Mega flags invalidate Lead/Tactical attribution;
+    # missing flags remain unknown, never inferred from a stone or form name.
+    if draft and draft.get('turns'):
+        mega=live.get('mega')
+        for actor in draft['turns'][0]['our']:
+            if actor.get('mega') is True and actor['slot']!=mega or actor.get('mega') is False and actor['slot']==mega:
+                quality['lead']='contradicted';quality['turn']='contradicted';break
+    return quality
 
 def report(target,records,phase,*,available_count):
     """Records are verified journal events and cutoff-scoped register drafts.
@@ -110,7 +130,7 @@ def report(target,records,phase,*,available_count):
         prior=old['body']['preview']['top'];r=reveal['body'];f=feedback['body']
         if phase=='live' and (any(r.get(k)!=live.get(k) for k in ('bring','lead','mega','reveal')) or r['status']!='experimental-partial'):
             skip('live-context');continue
-        matched+=1;quality=feedback_observation_quality(draft,r,f)
+        matched+=1;quality=evidence_quality(draft,r,f)
         if phase=='preview':
             for row in rows:
                 for key,dimension,match in (('selection','selection',same_bring),('leadEvidence','lead',same_lead)):

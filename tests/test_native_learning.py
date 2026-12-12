@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from native_journal import NativeJournal,REVISION
-from native_learning import boundary,bucket,attribute,summarize,plan_identity
+from native_learning import boundary,bucket,attribute,summarize,plan_identity,evidence_quality
 from test_native_journal import fixture,revealed,feedback,SHA
 
 PLAN={'key':'o1:hit:r3|o2:protect:', 'actions':[
@@ -101,5 +101,26 @@ class NativeLearningTests(unittest.TestCase):
         self.assertGreater(r['confirmedWorkedInterval95'][1],.8)
         self.assertIsNone(r['scoreAdjustment'])
         self.assertIsNone(plan_identity({'key':'x','actions':[]},{'lead':[1,2],'bring':[1,2,3,4]}))
+
+    def test_invalid_action_target_and_duplicate_reserve_do_not_count(self):
+        live={'bring':[1,2,3,4],'lead':[1,2],'reveal':[3,4]}
+        self.assertIsNotNone(plan_identity(PLAN,live))
+        for field,value in [('target','r6'),('actor','o4'),('kind','unavailable'),('replacement','o2')]:
+            invalid=copy.deepcopy(PLAN);invalid['actions'][0][field]=value
+            self.assertIsNone(plan_identity(invalid,live),field)
+        switches={'key':'switches','actions':[{'actor':'o1','kind':'switch','replacement':'o3'},
+                                             {'actor':'o2','kind':'switch','replacement':'o3'}]}
+        self.assertIsNone(plan_identity(switches,live))
+        switches['actions'][1]['replacement']='o4'
+        self.assertIsNotNone(plan_identity(switches,live))
+    def test_explicit_mega_contradiction_excludes_lead_and_turn_not_selection(self):
+        sid,d=self.record(turn='yes')
+        d['turns'][0]['our'][0]['mega']=True
+        self.j.register_save({'id':sid,'expectedRevision':1,'draft':d,'reason':'Explicit observed Mega'})
+        target=self.preview();self.reveal(target)
+        p=self.shadow(target)['rows'][0]
+        self.assertEqual(p['selection']['confirmed']['yes'],1)
+        self.assertEqual(p['leadEvidence']['contradicted']['partial'],1)
+        self.assertEqual(self.shadow(target,'live')['plans']['primary']['evidence']['contradicted']['yes'],1)
 
 if __name__=='__main__':unittest.main()

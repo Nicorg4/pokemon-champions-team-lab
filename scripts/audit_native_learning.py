@@ -10,8 +10,7 @@ import tempfile
 from pathlib import Path
 from math import log
 from native_journal import NativeJournal
-from native_learning import same_bring,same_lead,plan_identity,MIN_BINARY
-from native_register import feedback_observation_quality
+from native_learning import same_bring,same_lead,plan_identity,evidence_quality,MIN_BINARY
 from trial_restore import (MAX_PACK,PACK_FIELDS,unique,fail_constant,timestamp,hexdigest,restore_session)
 
 MAX_TARGETS=1000
@@ -71,7 +70,7 @@ def audit(journal,as_of,limit=200):
             # Label can use the target's finalized observations as of evaluation.
             # Prediction can use only observations before the original preview.
             draft=journal._prior_register_draft(sid,events,as_of)
-            quality=feedback_observation_quality(draft,r,f)
+            quality=evidence_quality(draft,r,f)
             preview=journal.learning_shadow({'id':sid,'phase':'preview'})
             live=journal.learning_shadow({'id':sid,'phase':'live'})
             bump(cutoff_kinds,preview['cutoffKind'])

@@ -287,6 +287,8 @@ def main():
     integrated_path=ROOT/'private'/'integrated-control-session.json';integrated_path.write_text(json.dumps(integrated_record))
     integrated_replay=json.loads(run(['node','scripts/replay_native.mjs',str(catalog),str(integrated_path)],timeout=120))
     assert integrated_replay['status']=='PASS' and integrated_replay['previewMatch'] and integrated_replay['liveMatch']
+    from check_native_learning_source import verify_source_shadow
+    print(json.dumps(verify_source_shadow(integrated_record,record)))
     print(json.dumps({'status':'PASS','integratedSourceUI':True,'previewMs':integrated_preview_ms,'stageTiming':integrated_timing,'resumeMs':integrated_resume_ms,'liveMs':integrated_live_ms,'controlRank':integrated_saved['preview']['candidatePolicy']['selectedControlRank'],'previewPlanSource':integrated_saved['preview']['candidatePolicy']['previewPlanSource'],'livePlanSource':integrated_live['live']['candidatePolicy']['livePlanSource'],'sameSnapshotAfterRestart':True,'replay':integrated_replay,'learningActive':False}))
     assert data['draftRevisions'][0]['draft']==draft
     assert len(record['register']['revisions'])==2 and record['register']['revisions'][-1]['body']['kind']=='final'

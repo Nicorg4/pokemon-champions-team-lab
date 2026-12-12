@@ -177,3 +177,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M33.3: offline chronological native evidence audit with adopted/corroborated held-out labels, fixed smoothing diagnostic and coverage/Brier/log loss; no promotion. See M33 documentation. CI pending.
 
 - M33.4: model-coverage diagnostic independent of history, separate raw challenger and selected-policy held evidence; no scalar confidence or scoring. CI pending.
+
+- M33.5: strict target/replacement/Mega contradiction guards and positive authored learning control on actual source-catalog snapshots; no ranking change, CI pending.
