@@ -448,6 +448,32 @@ class NativeJournal:
             return {'scope':'exact-build-prior-feedback-only','cutoff':context['availableAt'],'sample':considered,
                     'revision':context['body']['preview']['revision'],'feedback':counts,'observationQuality':quality,'turnByPlan':turn_by_plan,'exactPreview':{'sample':exact_sample,'feedback':exact_preview},'resultSecondary':results,'rankingActive':False,'clientReported':True}
 
+    def learning_shadow(self,value):
+        """Strict evidence report at original preview boundary, no writes."""
+        from native_learning import boundary,report,MAX_SESSIONS as LEARNING_LIMIT
+        if not isinstance(value,dict) or set(value)!={'id','phase'} or value['phase'] not in ('preview','live'):
+            raise ValueError('Expected learning session id and phase')
+        with self.lock:
+            target=self._read(value['id'])
+            if 'preview' not in target or value['phase']=='live' and 'reveal' not in target:
+                raise ValueError('Recorded decision required')
+            pre=target['preview'];i=pre['body']['input'];cutoff,_=boundary(pre)
+            query="""FROM native_events f JOIN native_events p ON p.session=f.session AND p.phase='preview'
+                     WHERE f.phase='feedback' AND f.available_at<? AND f.session!=?
+                     AND json_extract(p.body,'$.input.catalogSha256')=?
+                     AND json_extract(p.body,'$.input.regulation')=?
+                     AND json_extract(p.body,'$.input.season')=?"""
+            args=(cutoff,value['id'],i['catalogSha256'],i['regulation'],i['season'])
+            total=self.db.execute('SELECT COUNT(*) '+query,args).fetchone()[0]
+            ids=self.db.execute('SELECT f.session '+query+' ORDER BY f.available_at DESC,f.session LIMIT ?',(*args,LEARNING_LIMIT)).fetchall()
+            def records():
+                for (sid,) in ids:
+                    events=self._read(sid)
+                    yield events,self._prior_register_draft(sid,events,cutoff)
+            scoped={'preview':pre}
+            if value['phase']=='live':scoped['reveal']=target['reveal']
+            return report(scoped,records(),value['phase'],available_count=total)
+
     def opponent_observations(self,value):
         if not isinstance(value,dict) or set(value)!={'id'}:raise ValueError('Expected preview id')
         with self.lock:
