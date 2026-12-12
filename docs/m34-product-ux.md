@@ -1,0 +1,7 @@
+# M34 — product UX, original I5b as acceptance reference
+
+## Baseline and limits
+M33.10 CI complete; 254 JS / 149 Python. M27–30 already recovered the shell, transactional editor, original Bring cards, six rival inputs, quick register and native/legacy analytics. Use docs/legacy-ui-reference.md and docs/m27-product-restoration.md, not speculative redesign. Exact original bytes not accessible in current chat; source inventory verified previously, visual equivalence not certified. No scoring, journal schema, catalog or learning change. M23 default and M31 opt-in unchanged.
+
+## M34.1–2 — action hierarchy and lifecycle
+Group the existing real reveal, adaptation, Live result and reveal save controls in one Live workspace, before technical ranking/audits. Original saved-preview controls precede conditional plans. No duplicated handlers, no automatic save or reveal. A read-only workflow cue links/focuses the next existing action and reflects authoritative preview/reveal/feedback states, including busy gates. Explicit original vs changed Live selection warning: conditional preview T1 never follows an override silently. Original Bring art and typing now use the actual initially selected Mega form. Scoped focus and layout styling, no desktop zoom or forced clipped height. Source/public Chromium controls exercise focus jump without recording, save before reveal, reveal pair, adapted result and override/restore. CI pending.

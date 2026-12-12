@@ -179,9 +179,12 @@ def main():
                             page.click('#trial-option-1')
                             assert page.locator('#native-bring-row').input_value()=='1'
                             expect(page.locator('#trial-option-1')).to_have_attribute('aria-pressed','true')
+                            expect(page.locator('#trial-live-selection')).to_have_attribute('data-override','true')
+                            expect(page.locator('#trial-live-selection')).to_contain_text('T1 de preview corresponde')
                             expect(page.locator('#trial-bring-cards [data-position=lead]')).to_have_count(2)
                             page.click('#trial-option-0')
                             assert page.locator('#native-bring-row').input_value()=='0'
+                            expect(page.locator('#trial-live-selection')).to_have_attribute('data-override','false')
                             shot(page,'07-recommendation')
                             expect(page.locator('#trial-stage-0')).to_be_hidden()
                             expect(page.locator('#trial-stage-1')).to_be_hidden()

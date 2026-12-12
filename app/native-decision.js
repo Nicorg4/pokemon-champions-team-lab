@@ -357,6 +357,7 @@ function syncNativeControls(){
  nativeDecisionEl('export-refined').disabled=nativeSaving||nativeDecisionBusy||!nativeRefined;
  if(typeof syncTrialReveal==='function')syncTrialReveal();
  if(typeof syncTrialBattleSubview==='function')syncTrialBattleSubview();
+ if(typeof syncTrialBriefingStatus==='function')syncTrialBriefingStatus();
 }
 function initNativeJournalUI(){
  nativeDecisionEl('journal-history').hidden=false;

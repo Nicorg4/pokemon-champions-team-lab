@@ -28,7 +28,7 @@ function syncTrialSteps(){
   s.steps[i].hidden=i!==s.step;s.stepButtons[i].setAttribute('aria-current',i===s.step?'step':'false');
   s.stepButtons[i].disabled=nativeDraftBusy||(i===2&&!nativeAnalysis);
  }
- syncTrialBattleSubview();
+ syncTrialBattleSubview();syncTrialBriefingStatus();
 }
 function showTrialStep(step){
  if(!trialShell||nativeDraftBusy||!Number.isInteger(step)||step<0||step>2)return;
@@ -43,6 +43,33 @@ function syncTrialBattleSubview(){
  $('trial-subview-register').disabled=!nativeRevealRecorded;
  $('trial-subview-briefing').setAttribute('aria-current',register?'false':'page');
  $('trial-subview-register').setAttribute('aria-current',register?'page':'false');
+}
+// A read-only workflow cue. The original controls remain the only action
+// handlers; a jump never records a preview/reveal or starts a worker.
+function syncTrialBriefingStatus(){
+ const root=$('trial-briefing-progress');if(!root||!trialShell)return;
+ const status=$('trial-briefing-progress-label'),jump=$('trial-briefing-jump');
+ const slots=['native-reveal-1','native-reveal-2'].map(id=>Number($(id).value)).filter(Boolean);
+ let label,target,phase;
+ if(nativeFeedbackRecorded){phase='feedback';label='Feedback registrado';target='trial-new-match';}
+ else if(nativeRevealRecorded){phase='register';label='Reveal registrado · completá las acciones observadas';target='trial-subview-register';}
+ else if(nativeLive){phase='live';label='T1 adaptado · falta registrar reveal';target='native-save-reveal';}
+ else if(nativeRecordedId){phase='reveal';label='Preview guardado · '+slots.length+'/2 rivales revelados';target=slots.length===2?'native-adapt':'trial-reveal-panel';}
+ else {phase='preview';label='Preview calculado · guardalo antes del reveal';target='native-save-preview';}
+ if(!nativeAnalysis?.top){root.hidden=true;return;}
+ root.hidden=false;root.dataset.phase=phase;
+ const pending=nativeDecisionBusy||nativeSaving;
+ status.textContent=pending?'Operación en curso · '+label:label;
+ jump.dataset.target=target;jump.textContent=phase==='register'?'Ir a Register':phase==='feedback'?'Ir a nueva partida':phase==='reveal'&&slots.length<2?'Ir al reveal':phase==='reveal'?'Ir a adaptar T1':phase==='live'?'Ir a registrar reveal':'Ir a guardar preview';
+ jump.disabled=pending||!!$(target)?.disabled;
+}
+function trialJumpToControl(){
+ const target=$($('trial-briefing-jump').dataset.target);
+ if(!target||target.disabled)return;
+ if(target.id==='trial-subview-register'){trialSetBattleSubview('register');return;}
+ target.scrollIntoView({block:'center',behavior:'instant'});
+ if(target.id==='trial-reveal-panel')target.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+ else target.focus({preventScroll:true});
 }
 function trialSetBattleSubview(mode){
  if(!trialShell||mode==='register'&&!nativeRevealRecorded)return;
@@ -210,11 +237,24 @@ function initTrialShell(state){
  }
  // Show the existing conditional plan before technical ranking, without
  // changing its picker, hypotheses, score or journal requirements.
- $('native-analysis-result').prepend(previewReads);
+ const analysisRoot=$('native-analysis-result');
+ analysisRoot.prepend($('native-record-preview'),previewReads);
+ const progress=shellNode('div','trial-briefing-progress',null,'trial-briefing-progress');progress.hidden=true;
+ const progressLabel=shellNode('span','trial-briefing-progress-label');progressLabel.setAttribute('role','status');
+ progress.append(progressLabel,shellButton('trial-briefing-jump','Ir al siguiente paso',trialJumpToControl));
+ bringHeading.before(progress);
  const liveInputs=$('native-live-inputs');
  const revealPanel=shellNode('div','trial-reveal-panel',null,'trial-reveal-panel');
  revealPanel.hidden=true;revealPanel.append(element('h3','Select the revealed rival lead'),shellNode('p','trial-reveal-count',null,'muted'),shellNode('div','trial-reveal-cards',null,'trial-reveal-cards'));
  liveInputs.before(revealPanel);
+ // Keep the actual reveal and adapted T1 together, before the technical
+ // ranking and diagnostic tools. Reparent, never duplicate a control.
+ const liveTitle=Array.from(analysisRoot.children).find(n=>n.tagName==='H3'&&n.textContent.startsWith('Live T1'));
+ const liveIntro=liveTitle?.nextElementSibling;
+ if(!liveTitle||liveIntro?.tagName!=='P')throw Error('Falta el bloque Live T1');
+ const liveSection=shellNode('div','trial-live-workspace',null,'trial-live-workspace');
+ liveSection.append(liveTitle,liveIntro,revealPanel,liveInputs,$('native-adapt'),$('native-export-analysis'),$('native-live-result'),$('native-record-live'));
+ previewReads.after(liveSection);
  const manual=shellNode('details','trial-manual-reveal');manual.append(element('summary','Manual rival lead selection'),$('native-reveal-1').closest('label'),$('native-reveal-2').closest('label'));liveInputs.append(manual);
 
  own.querySelector('h2').textContent='1. Choose your team';
@@ -578,19 +618,20 @@ function renderTrialRivalRead(){
 }
 function renderTrialRecommendation(p){
  const root=$('trial-bring-cards');if(!root)return;root.replaceChildren();
- if(!p.top){$('trial-alternatives').replaceChildren();$('trial-live-selection').textContent='';return;}
+ if(!p.top){$('trial-alternatives').replaceChildren();$('trial-live-selection').textContent='';syncTrialBriefingStatus();return;}
  // Always label the original recommended lineup, not an edited live selection.
  for(const slot of [...p.top.lead,...p.top.bring.filter(s=>!p.top.lead.includes(s))]){
   const m=p.roster.find(x=>x.slot===slot),card=shellNode('article',null,null,'trial-mon');
-  card.dataset.position=p.top.lead.includes(slot)?'lead':'back';
+  card.dataset.position=p.top.lead.includes(slot)?'lead':'back';card.dataset.slot=String(slot);
   card.append(element('small',card.dataset.position==='lead'?'LEAD':'BACK'),trialSprite((p.top.mega===slot&&m?.mega)||m?.name||'','trial-bring-art'),element('h3',m?.name??String(slot)));
   const types=shellNode('div',null,null,'trial-rival-type');
-  for(const t of nativeKnowledge.getOptions(m?.name||'')?.species.types??[]){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();types.append(badge);}
+  const activeName=p.top.mega===slot&&m?.mega?m.mega:m?.name;
+  for(const t of nativeKnowledge.getOptions(activeName||'')?.species.types??[]){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();types.append(badge);}
   card.append(types);
   if(p.top.mega===slot)card.append(shellNode('span',null,'Mega inicial','trial-mega'));
   root.append(card);
  }
- renderTrialAlternatives(p);renderTrialReveal(p);
+ renderTrialAlternatives(p);renderTrialReveal(p);syncTrialBriefingStatus();
 }
 function renderTrialAlternatives(p){
  const root=$('trial-alternatives');root.replaceChildren();
@@ -622,7 +663,13 @@ function syncTrialSelection(){
  }
  const lead=['native-own-lead-1','native-own-lead-2'].map(id=>Number($(id).value)).filter(Boolean);
  const mega=Number($('native-live-mega').value);
- root.textContent='Selección para Live · '+namesFor(row.bring)+' · Lead: '+namesFor(lead)+' · Mega inicial: '+(mega?slotName(mega):'ninguna');
+ const original=nativeAnalysis.top;
+ const equal=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+ const changed=!equal(row.bring,original.bring)||!equal(lead,original.lead)||mega!==(original.mega??0);
+ root.replaceChildren();root.dataset.override=String(changed);
+ root.append(element('strong',changed?'Selección para Live · modificada':'Selección para Live · original'),element('span',namesFor(row.bring)+' · Lead: '+namesFor(lead)+' · Mega inicial: '+(mega?slotName(mega):'ninguna')));
+ if(changed)root.append(element('small','El T1 de preview corresponde a la recomendación original, no a esta selección. Adaptá después del reveal.'));
+ syncTrialBriefingStatus();
 }
 
 function restoreTrialEditor(commit){
@@ -704,6 +751,7 @@ function syncTrialReveal(){
  const count=$('trial-reveal-count');
  if(nativeTrialEnabled&&nativeUnified()&&!nativeRecordedId)count.textContent='Guardá el preview original para habilitar el reveal.';
  else count.textContent=picked.length+'/2 elegidos'+(nativeRevealRecorded?' · selección registrada':' · seleccioná los dos rivales reales');
+ syncTrialBriefingStatus();
  for(let i=1;i<=6;i++){
   const button=$('trial-reveal-'+i);if(!button)continue;
   button.disabled=a.disabled||b.disabled;button.setAttribute('aria-pressed',String(picked.includes(i)));
