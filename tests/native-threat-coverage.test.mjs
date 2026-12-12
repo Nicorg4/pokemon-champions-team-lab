@@ -186,3 +186,12 @@ test('preview proposal requires complete fit coverage and aggregate nonregressio
  assert.equal(trainingPreviewGate(a,null).selectedRank,1);
  const before=JSON.stringify([a,b]),r=trainingPreviewGate(a,b);assert.equal(r.selectionUsedHoldout,false);assert.equal(JSON.stringify([a,b]),before);
 });
+
+test('common search response reuse and threat memoization preserve all results',()=>{
+ const {k,draft}=setup(),r=k.decisionRoster(draft),own=r.slice(0,2),options={ownReserve:r.slice(2,4),rivalReserve:r.slice(4,6)};
+ const boards=[{id:'one',board:initializeBoard(own,r.slice(2,4),null,null,options)},{id:'two',board:initializeBoard(own,r.slice(2,4).map(x=>({...x,ability:'intimidate'})),null,null,options)}];
+ assert.deepEqual(searchCommonOpenings(boards,{ownCap:8,responseCap:6}),searchCommonOpenings(boards,{ownCap:8,responseCap:6,reference:true}));
+ const names=draft.members.map(m=>m.name),a={rank:1,bring:[1,2,3,4],lead:[1,2],mega:null},b={rank:2,bring:[1,2,3,5],lead:[1,2],mega:null},preview={revision:'native-decision-m23-v1',top:a,ranking:[a,b]};
+ const opts={maxFinalists:2,maxFamilies:2,responseCap:2};
+ assert.deepEqual(auditPreviewFinalists(k,draft,names,preview,opts),auditPreviewFinalists(k,draft,names,preview,{...opts,reference:true}));
+});

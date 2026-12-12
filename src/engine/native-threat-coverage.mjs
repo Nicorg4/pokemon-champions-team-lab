@@ -268,10 +268,12 @@ export function mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDra
   limits:['Single-factor substitutions on non-Mega bulk baseline; no joint ability/item/move or late Mega coverage.','Offensive type/category classes are not all moves; rough pressure against locked Bring 4 prioritizes representative attacks, not a calibrated damage or usage probability.','Item shortlist limited to modeled, source-available and mechanically applicable items; no item prediction.','Supplied builds never augmented; all six reserve siblings retained per family. Entry-blocked immediate Mega variants explicitly replaced with feasible ability or no-Mega mode under modeled entry mechanics.']};
 }
 const actionKey=a=>[a.actor,a.kind,a.move??'',a.target??'',a.replacement??''].join('|');
-function responses(b,oracle,cap){
+function responses(b,oracle,cap,{memoize=true}={}){
  const lists=b.actors.filter(a=>a.side==='rival').map(a=>actionCandidates(b,a));
  if(lists.length!==2)return {plans:[],total:0,actionsAvailable:0,actionsCovered:0};
- const rows=lists[0].flatMap(a=>lists[1].filter(d=>!a.replacement||a.replacement!==d.replacement).map(d=>({plan:[a,d],threat:actionThreat(b,a,oracle)+actionThreat(b,d,oracle)}))).sort((a,b)=>b.threat-a.threat||a.plan.map(actionKey).join().localeCompare(b.plan.map(actionKey).join(),'en'));
+ // Joint threat is additive on this unchanged board. Cache exact actions.
+ const cache=new Map(),threat=a=>{if(!memoize)return actionThreat(b,a,oracle);const k=actionKey(a);if(!cache.has(k))cache.set(k,actionThreat(b,a,oracle));return cache.get(k);};
+ const rows=lists[0].flatMap(a=>lists[1].filter(d=>!a.replacement||a.replacement!==d.replacement).map(d=>({plan:[a,d],threat:threat(a)+threat(d),key:[a,d].map(actionKey).join()}))).sort((a,b)=>b.threat-a.threat||a.key.localeCompare(b.key,'en'));
  const selected=[],used=new Set(),seen=new Set();
  while(selected.length<cap){
   let best=null,novel=-1;
@@ -317,20 +319,21 @@ function accumulateModes(target,rows){
   entry.selected++;for(const k of ['acted','cancelled','endActive','actorSurvives'])entry[k]+=Number(r[k]);
  }
 }
-function legalPlan(b,p){
+function legalPlan(b,p,available=null){
  if(!b||!Array.isArray(p)||p.length!==2||new Set(p.map(a=>a.actor)).size!==2||p[0].replacement&&p[0].replacement===p[1].replacement)return false;
- return p.every(a=>{const actor=b.actors.find(x=>x.id===a.actor&&x.side==='ours');return !!actor&&actionCandidates(b,actor).some(x=>actionKey(x)===actionKey(a));});
+ return p.every(a=>{if(available)return available.get(a.actor)?.has(actionKey(a))??false;const actor=b.actors.find(x=>x.id===a.actor&&x.side==='ours');return !!actor&&actionCandidates(b,actor).some(x=>actionKey(x)===actionKey(a));});
 }
-function evaluateBoards(boards,plans,oracle,responseCap,{details=false}={}){
+function evaluateBoards(boards,plans,oracle,responseCap,{details=false,prepared=null,reference=false}={}){
   const rows=plans.map((_,i)=>({index:i,worst:null,mean:null,branches:0,unsupported:0,unsupportedExamples:[],witness:null,sum:0,modes:{}}));
   let covered=0;const excluded=[];const responseCoverage={sampled:0,available:0,actionsCovered:0,actionsAvailable:0};
   for(const {id,board:b} of boards){
    if(!b){excluded.push({id,reason:'unresolved-board'});continue;}
-   const sample=responses(b,oracle,responseCap),q=sample.plans;if(!q.length){excluded.push({id,reason:'no-rival-response'});continue;}covered++;
+   const cached=prepared?.get(b),sample=cached?.sample??responses(b,oracle,responseCap,{memoize:!reference}),q=sample.plans;if(!q.length){excluded.push({id,reason:'no-rival-response'});continue;}covered++;
+   const available=reference?null:cached?.available??new Map(b.actors.filter(a=>a.side==='ours').map(a=>[a.id,new Set(actionCandidates(b,a).map(actionKey))]));
    responseCoverage.sampled+=q.length;responseCoverage.available+=sample.total;responseCoverage.actionsCovered+=sample.actionsCovered;responseCoverage.actionsAvailable+=sample.actionsAvailable;
    for(const [i,p] of plans.entries()){
     const row=rows[i];
-    if(!legalPlan(b,p)){row.unsupported++;if(row.unsupportedExamples.length<8)row.unsupportedExamples.push(id);continue;}
+    if(!legalPlan(b,p,available)){row.unsupported++;if(row.unsupportedExamples.length<8)row.unsupportedExamples.push(id);continue;}
     for(const r of q){
      const x=simulateTurn(b,[...p,...r],oracle,{rollMode:'stress',tie:'rival-first'}),value=boardValue(x,oracle,{dedupeThreats:true}),v=value.score;
      row.branches++;row.sum+=v;accumulateModes(row.modes,resolvedModeOutcomes(b,[...p,...r],x));
@@ -345,7 +348,7 @@ function evaluateBoards(boards,plans,oracle,responseCap,{details=false}={}){
 // M31.16: strict common-action search, deliberately separate from M23.
 // First intersect selectable actions, then bound the joint plan pool.
 // No outcome from hidden/withheld boards participates in this search.
-export function searchCommonOpenings(boards,{ownCap=8,responseCap=6,seedPlan=null}={}){
+export function searchCommonOpenings(boards,{ownCap=8,responseCap=6,seedPlan=null,reference=false}={}){
  if(!Array.isArray(boards)||!boards.length||boards.length>96||!Number.isInteger(ownCap)||ownCap<2||ownCap>24||!Number.isInteger(responseCap)||responseCap<2||responseCap>32)throw Error('Invalid common search bounds');
  const oracle=createDamageOracle({keyMode:'compact',pressureMode:'direct'}),excluded=[],contexts=[];
  const actorIds=boards.find(x=>x.board)?.board.actors.filter(x=>x.side==='ours').map(x=>x.id).sort()??[];
@@ -354,10 +357,10 @@ export function searchCommonOpenings(boards,{ownCap=8,responseCap=6,seedPlan=nul
   const ids=b.actors.filter(x=>x.side==='ours').map(x=>x.id).sort();
   if(ids.length!==2||ids.join()!==actorIds.join()){excluded.push({id,reason:'inconsistent-own-lead'});continue;}
   const lists=actorIds.map(id=>actionCandidates(b,b.actors.find(x=>x.id===id)));
-  const sample=responses(b,oracle,responseCap);
+  const sample=responses(b,oracle,responseCap,{memoize:!reference});
   if(!sample.plans.length){excluded.push({id,reason:'no-rival-response'});continue;}
   if(lists.some(l=>!l.length)){excluded.push({id,reason:'no-own-action'});continue;}
-  contexts.push({id,board:b,lists,sample});
+  contexts.push({id,board:b,lists,sample,available:new Map(actorIds.map((id,i)=>[id,new Set(lists[i].map(actionKey))]))});
  }
  const common=actorIds.map((id,i)=>{
   const maps=contexts.map(c=>new Map(c.lists[i].map(a=>[actionKey(a),a])));
@@ -389,10 +392,11 @@ export function searchCommonOpenings(boards,{ownCap=8,responseCap=6,seedPlan=nul
  }
  const pool=[...selected.values()];scope.jointEvaluated=pool.length;
  // Score the exact same response sample used by the fixed-plan audit.
- const result=evaluateBoards(boards,pool.map(x=>x.plan),oracle,responseCap,{details:true});
+ const prepared=reference?null:new Map(contexts.map(c=>[c.board,c]));
+ const result=evaluateBoards(boards,pool.map(x=>x.plan),oracle,responseCap,{details:true,prepared,reference});
  const ranked=result.plans.filter(x=>x.unsupported===0&&x.branches>0).map(x=>({...x,key:pool[x.index].key,plan:pool[x.index].plan,actions:planLabel(pool[x.index].plan,contexts[0].board)})).sort((a,b)=>b.worst-a.worst||b.mean-a.mean||a.key.localeCompare(b.key,'en'));
  const candidate=ranked[0]??null;
- return {status:candidate&&result.covered===boards.length?'conditional-comparison':'incomplete-plan-coverage',scope,candidate,alternative:ranked[1]??null,metrics:{branches:result.plans.reduce((n,x)=>n+x.branches,0)}};
+ return {status:candidate&&result.covered===boards.length?'conditional-comparison':'incomplete-plan-coverage',scope,candidate,alternative:ranked[1]??null,evaluation:{hypotheses:result.hypotheses,covered:result.covered,excluded:result.excluded,responseCoverage:result.responseCoverage},metrics:{branches:result.plans.reduce((n,x)=>n+x.branches,0)}};
 }
 
 // Existing UI/Register/journal contract; labels taken from a resolved board.
@@ -496,7 +500,7 @@ export function trainingPreviewGate(original,candidate){
  if(delta.worst<=0)return {...base,reason:'no-worst-improvement',delta};
  return {...base,selectedRank:candidate.rank,reason:'training-nonregression-worst-improved',delta};
 }
-export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=null,prior=null,priorContext=null,maxFinalists=3,maxFamilies=6,responseCap=6,onProgress=()=>{}}={}){
+export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=null,prior=null,priorContext=null,maxFinalists=3,maxFamilies=6,responseCap=6,onProgress=()=>{},reference=false}={}){
  if(preview?.revision!=='native-decision-m23-v1'||!preview.top||!Array.isArray(preview.ranking))throw Error('Expected completed M23 preview');
  if(!Number.isInteger(maxFinalists)||maxFinalists<2||maxFinalists>3||!Number.isInteger(maxFamilies)||maxFamilies<2||maxFamilies>6||!Number.isInteger(responseCap)||responseCap<2||responseCap>8)throw Error('Invalid preview audit bounds');
  const roster=knowledge.decisionRoster(draft),admitted=admissiblePriorObservations(prior,priorContext,names);
@@ -519,16 +523,18 @@ export function auditPreviewFinalists(knowledge,draft,names,preview,{rivalDraft=
  const oracle=createDamageOracle({keyMode:'compact',pressureMode:'direct'});
  function sample(c,scenarios,plan){
   if(!scenarios.length)return {hypotheses:0,covered:0,worst:null,mean:null,branches:0,unsupported:0,complete:false};
-  const g=evaluateBoards(make(c,scenarios),[plan],oracle,responseCap),p=g.plans[0];
+  const g=evaluateBoards(make(c,scenarios),[plan],oracle,responseCap,{reference}),p=g.plans[0];
   return {hypotheses:g.hypotheses,covered:g.covered,excluded:g.excluded,unsupportedExamples:p.unsupportedExamples,worst:p.worst,mean:p.mean,branches:p.branches,unsupported:p.unsupported,complete:g.covered===g.hypotheses&&p.unsupported===0&&p.branches>0,responseCoverage:g.responseCoverage};
  }
  const rows=[];let completed=0,searchBranches=0;
  for(const c of candidates){
   const reads=[];
   for(const u of universes){
-   const train=[...u.baseline,...u.fit],s=searchCommonOpenings(make(c,train),{ownCap:8,responseCap});
+   const train=[...u.baseline,...u.fit],s=searchCommonOpenings(make(c,train),{ownCap:8,responseCap,reference});
    searchBranches+=s.metrics.branches;
-   const plan=s.candidate?.plan??null,fit=plan?sample(c,train,plan):null;
+   const plan=s.candidate?.plan??null,p=s.candidate,g=s.evaluation;
+   // Reuse the already evaluated winning training plan on identical boards.
+   const fit=!plan?null:reference?sample(c,train,plan):{...g,unsupportedExamples:p.unsupportedExamples,worst:p.worst,mean:p.mean,branches:p.branches,unsupported:p.unsupported,complete:g.covered===g.hypotheses&&p.unsupported===0&&p.branches>0};
    reads.push({pair:u.pair,plan,best:commonPlanView(s.candidate),alternative:commonPlanView(s.alternative),fit,searchStatus:s.status,searchScope:s.scope,complete:!!fit?.complete&&s.scope.covered===train.length});
    onProgress({completed:++completed,total:candidates.length*universes.length,branches:searchBranches});
   }
