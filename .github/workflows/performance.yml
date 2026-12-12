@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: bea4c1b0720c1b757d09184cab6a50466ac83526
+          ref: 05491ca0183f9a4e5edd58a06fcf3a1844b1bfd9
           path: private/perf-baseline
           persist-credentials: false
       - uses: actions/setup-node@v4

@@ -20,19 +20,46 @@ async function load(root){
 const engines={reference:await load(referenceRoot),candidate:await load(currentRoot)};
 let expected=null,expectedLive=null;
 const runs=[];
-for(const label of ['reference','candidate','candidate','reference']){
- const m=engines[label],start=performance.now(),knowledge=m.knowledge(catalog),options={rivalDraft:null,keyMode:'compact',pressureMode:'direct'};
- const decision=m.engine(knowledge,fixture.draft,fixture.rivals,options),pool=m.pool({catalog,draft:fixture.draft,rivals:fixture.rivals,options},2);
- let preview;
- try{preview=await decision.analyzeParallel(pool.execute);}finally{await pool.close();}
- const previewMs=Math.round(performance.now()-start),liveStart=performance.now(),live=decision.adapt([1,2]),liveMs=Math.round(performance.now()-liveStart);
+// Nested ABBA: baseline-2/candidate-2/candidate-4/candidate-4/candidate-2/baseline-2.
+// Compare worker counts within the candidate, and cumulative performance
+// against the original policy-equivalent M31.21 with the same worker count.
+const configurations=[
+ {label:'reference',workers:2},{label:'candidate',workers:2},
+ {label:'candidate',workers:4},{label:'candidate',workers:4},
+ {label:'candidate',workers:2},{label:'reference',workers:2}
+];
+for(const {label,workers} of configurations){
+ const m=engines[label],start=performance.now(),cpuStart=process.cpuUsage(),rssStart=process.memoryUsage.rss();
+ let rssPeak=rssStart;const sample=()=>{rssPeak=Math.max(rssPeak,process.memoryUsage.rss());};
+ const timer=setInterval(sample,100),batches=[];let pool=null,preview,decision;
+ try{
+  const knowledge=m.knowledge(catalog),options={rivalDraft:null,keyMode:'compact',pressureMode:'direct'};
+  decision=m.engine(knowledge,fixture.draft,fixture.rivals,options);
+  pool=m.pool({catalog,draft:fixture.draft,rivals:fixture.rivals,options},workers);
+  preview=await decision.analyzeParallel(async(tasks,done)=>{
+   const phase=tasks[0]?.kind==='mixed-fit-v1'?'mixed':['base','quartets','refine'][batches.length]??'other';
+   const t=performance.now(),result=await pool.execute(tasks,done);
+   batches.push({phase,tasks:tasks.length,wallMs:Math.round(performance.now()-t)});
+   sample();return result;
+  });
+ }finally{
+  try{sample();if(pool)await pool.close();}finally{clearInterval(timer);}
+ }
+ const cpu=process.cpuUsage(cpuStart),previewMs=Math.round(performance.now()-start);
+ const liveStart=performance.now(),live=decision.adapt([1,2]),liveMs=Math.round(performance.now()-liveStart);
  if(expected){assert.deepEqual(preview,expected);assert.deepEqual(live,expectedLive);}else{expected=preview;expectedLive=live;}
- runs.push({label,previewMs,liveMs,branches:preview.metrics.branches,selectedRank:preview.candidatePolicy.selectedControlRank});
+ runs.push({label,workers,previewMs,liveMs,branches:preview.metrics.branches,selectedRank:preview.candidatePolicy.selectedControlRank,
+  processCpuMs:Math.round((cpu.user+cpu.system)/1000),rssStartMiB:Math.round(rssStart/1048576),sampledRssPeakMiB:Math.round(rssPeak/1048576),batches});
  console.log(JSON.stringify({benchmarkRun:true,...runs.at(-1)}));
 }
-const aggregate=label=>{const rows=runs.filter(x=>x.label===label);return {previewMs:rows.reduce((s,x)=>s+x.previewMs,0)/rows.length,liveMs:rows.reduce((s,x)=>s+x.liveMs,0)/rows.length}};
-const reference=aggregate('reference'),candidate=aggregate('candidate');
-console.log(JSON.stringify({status:'PASS',scope:'integrated-preview-ab-v1',workers:2,availableParallelism:availableParallelism(),runs,reference,candidate,previewReductionPct:100*(1-candidate.previewMs/reference.previewMs),fullSnapshotParity:true,allCandidateBelow8s:runs.filter(x=>x.label==='candidate').every(x=>x.previewMs<8000),performanceSla:false}));
+const aggregate=(label,workers)=>{
+ const rows=runs.filter(x=>x.label===label&&x.workers===workers);assert.equal(rows.length,2);
+ const mean=k=>rows.reduce((s,x)=>s+x[k],0)/rows.length;
+ return {previewMs:mean('previewMs'),liveMs:mean('liveMs'),processCpuMs:mean('processCpuMs'),sampledRssPeakMiB:mean('sampledRssPeakMiB')};
+};
+const reference=aggregate('reference',2),candidate=aggregate('candidate',2),candidate4=aggregate('candidate',4);
+console.log(JSON.stringify({status:'PASS',scope:'integrated-preview-ab-v2',workers:2,availableParallelism:availableParallelism(),runs,reference,candidate,previewReductionPct:100*(1-candidate.previewMs/reference.previewMs),fullSnapshotParity:true,allCandidateBelow8s:runs.filter(x=>x.label==='candidate'&&x.workers===2).every(x=>x.previewMs<8000),performanceSla:false}));
+console.log(JSON.stringify({status:'PASS',scope:'integrated-worker-scaling-v1',availableParallelism:availableParallelism(),two:candidate,four:candidate4,fourWorkerReductionPct:100*(1-candidate4.previewMs/candidate.previewMs),fullSnapshotParity:true,allFourBelow8s:runs.filter(x=>x.label==='candidate'&&x.workers===4).every(x=>x.previewMs<8000),rssSampling:'process-wide approximate peak; GC and prior runs may affect values',defaultChanged:false,performanceSla:false}));
 
 // Run the diagnostic only after the independent ABBA measurements.
 const {profileControl}=await import('./benchmark_control_profile.mjs');
