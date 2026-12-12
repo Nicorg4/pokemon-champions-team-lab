@@ -195,3 +195,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M34.1–2: source-inventory audit and action-first recommendation lifecycle, explicit override warning, actual Mega typing and scoped focus/UI hierarchy. No engine changes. See [M34 UX](m34-product-ux.md). CI pending.
 
 - M34.3: catalog-backed build readiness, modal stat projection and SP budget, non-mutating team/revision search. CI pending.
+
+- M34.4: Stats category/source navigation, known W/L denominators and separate historical panels. CI pending.

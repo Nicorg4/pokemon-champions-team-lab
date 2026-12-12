@@ -223,6 +223,15 @@ def main():
                         expect(page.locator('#trial-legacy-stats-grid')).to_contain_text('4 / 6')
                         expect(page.locator('#trial-legacy-breakdown')).to_contain_text('4 Bring completos')
                         expect(page.locator('#trial-stats-grid')).to_contain_text('Native · resultados registrados')
+                        page.click('#trial-stats-category-leads')
+                        expect(page.locator('#trial-legacy-breakdown [data-stats-category=leads]')).to_be_visible()
+                        page.click('#trial-stats-source-legacy')
+                        expect(page.locator('#trial-stats-native-panel')).to_be_hidden()
+                        assert page.locator('#trial-legacy-stats-season').input_value()=='M-9'
+                        page.set_viewport_size({'width':390,'height':844})
+                        assert page.evaluate('()=>document.documentElement.scrollWidth<=innerWidth+1')
+                        page.set_viewport_size({'width':1600,'height':900})
+                        page.click('#trial-stats-source-both');page.click('#trial-stats-category-overview')
                         page.click('#trial-nav-damage');shot(page,'08-real-catalog-damage')
                         page.click('#trial-nav-settings');shot(page,'09-real-catalog-settings')
                     elif phase==3:

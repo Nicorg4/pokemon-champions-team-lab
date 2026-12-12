@@ -331,3 +331,15 @@
 .trial-editor-build-summary small,.trial-editor-build-summary p{font-size:.72rem;color:var(--muted);margin:3px 0}
 #trial-team-search-status:empty{display:none}
 #trial-team-search-status{align-self:center;min-width:100px;font-size:.76rem}
+
+/* M34.4: independent source/category navigation for descriptive Stats. */
+#trial-stats-sources,#trial-stats-categories{gap:5px;margin:4px 0}
+#trial-stats-sources button,#trial-stats-categories button{margin:2px 0;padding:7px 12px;font-size:.8rem}
+#trial-stats-categories{border-bottom:1px solid var(--edge);padding-bottom:7px}
+.trial-stats-source-panel{border:1px solid var(--edge);padding:12px;border-radius:12px;margin:10px 0;min-width:0;background:#0c1524}
+.trial-stats-source-panel>h3{color:#a5f3fc;margin:0 0 8px!important}
+#trial-stats-legacy-panel>h3{color:#c4b5fd}
+.trial-stat-recent{min-width:0}
+.trial-stat-card[data-stats-category]{min-width:0}
+.trial-stat-card[data-stats-category] table th{white-space:normal}
+@media(max-width:620px){.trial-stats-source-panel{padding:8px}#trial-stats-categories button{flex:1 1 auto}}

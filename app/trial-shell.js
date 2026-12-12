@@ -17,7 +17,7 @@ function showTrialView(view){
  }
  if(view==='battle')syncTrialSteps();
  if(typeof registerRenderAll==='function')for(const s of new Set(registerMounts.values()))registerRenderAll(s);
- if(view==='stats')loadTrialStats();
+ if(view==='stats'){syncTrialStatsView();loadTrialStats();}
  if(view==='log')showTrialLogSource(trialShell.logSource);
  window.scrollTo(0,0);
 }
@@ -355,7 +355,19 @@ function initTrialShell(state){
  const recent=shellNode('details','trial-recent-sessions');recent.append(element('summary','Acceso rápido a sesiones recientes'));
  recent.append($('native-history').closest('.fields'),$('native-refresh-history'),$('native-review-session'),$('native-history-status'));
  $('native-journal-history').prepend(recent);
- const stats=shellNode('section','trial-stats');stats.append(element('h2','Stats · evidencia registrada'),shellNode('p','trial-stats-status'),element('h3','Native · registros del motor independiente'),shellNode('div','trial-stats-filters',null,'fields'),shellNode('div','trial-stats-grid',null,'trial-stats-grid'),shellNode('div','trial-native-breakdown',null,'trial-native-breakdown'),element('h3','Legacy · backup original (solo lectura)'),shellNode('div','trial-legacy-stats-filters',null,'fields'),shellNode('div','trial-legacy-stats-grid',null,'trial-stats-grid'),shellNode('div','trial-legacy-breakdown',null,'trial-native-breakdown'));views.stats.append(stats);
+ const stats=shellNode('section','trial-stats');
+ const sourceNav=shellNode('nav','trial-stats-sources',null,'trial-subnav');sourceNav.setAttribute('aria-label','Fuentes de estadísticas');
+ for(const [key,label] of [['both','Ambas fuentes (separadas)'],['native','Native'],['legacy','Legacy']]){
+  const b=shellButton('trial-stats-source-'+key,label,()=>setTrialStatsView('source',key));b.disabled=key==='legacy'&&!state.backup;sourceNav.append(b);
+ }
+ const categoryNav=shellNode('nav','trial-stats-categories',null,'trial-subnav');categoryNav.setAttribute('aria-label','Categorías de estadísticas');
+ for(const [key,label] of [['overview','Summary'],['teams','Teams'],['pokemon','Pokémon'],['leads','Leads'],['matchups','Rivals / Matchups'],['feedback','Feedback']]){
+  categoryNav.append(shellButton('trial-stats-category-'+key,label,()=>setTrialStatsView('category',key)));
+ }
+ const nativeStatsPanel=shellNode('div','trial-stats-native-panel',null,'trial-stats-source-panel'),legacyStatsPanel=shellNode('div','trial-stats-legacy-panel',null,'trial-stats-source-panel');
+ nativeStatsPanel.append(element('h3','Native · registros del motor independiente'),shellNode('div','trial-stats-filters',null,'fields'),shellNode('div','trial-stats-grid',null,'trial-stats-grid'),shellNode('div','trial-native-breakdown',null,'trial-native-breakdown'),shellNode('p','trial-stats-native-empty',null,'muted'));
+ legacyStatsPanel.append(element('h3','Legacy · backup original (solo lectura)'),shellNode('div','trial-legacy-stats-filters',null,'fields'),shellNode('div','trial-legacy-stats-grid',null,'trial-stats-grid'),shellNode('div','trial-legacy-breakdown',null,'trial-native-breakdown'),shellNode('p','trial-stats-legacy-empty',null,'muted'));
+ stats.append(element('h2','Stats · evidencia registrada'),sourceNav,categoryNav,shellNode('p','trial-stats-status'),nativeStatsPanel,legacyStatsPanel);views.stats.append(stats);
  const settings=shellNode('section','trial-settings');settings.append(element('h2','Settings · motor y datos'));
  for(const id of ['native-season','native-regulation','native-engine-revision','native-workers']){
   const control=$(id);settings.append(control.closest('label'));
@@ -367,7 +379,7 @@ function initTrialShell(state){
  views.settings.append(settings,$('data-export'));
  views.damage.append($('damage-tool'),$('speed-tool'));
  main.append(main.querySelector('footer'));
- trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',battleMode:'briefing',dialog,dialogBody,edited:null,state,statsSerial:0,logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),cleanSource:null,spriteIds:new Set(),spriteManifestReady:false,remoteSprites:spriteToggle.checked};
+ trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',battleMode:'briefing',dialog,dialogBody,edited:null,state,statsSerial:0,statsSource:'both',statsCategory:'overview',logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),cleanSource:null,spriteIds:new Set(),spriteManifestReady:false,remoteSprites:spriteToggle.checked};
  $('native-members').addEventListener('change',refreshTrialCards);
  $('native-name').addEventListener('input',()=>setTrialSource(null,null));
  // The modal owns a temporary edit until Save changes. No battle input
@@ -441,8 +453,28 @@ async function loadTrialLog(offset){
   back.disabled=offset===0;next.disabled=r.nextOffset===null;pages.append(back,next);
  }catch(e){if(serial===s.logSerial)status.textContent=e.message;}
 }
-function trialStatCard(root,title,rows,bars=null){
- const card=shellNode('article',null,null,'trial-stat-card');card.append(element('h3',title));
+function setTrialStatsView(kind,value){
+ const s=trialShell;if(!s)return;
+ if(kind==='source'&&['both','native','legacy'].includes(value)&&(value!=='legacy'||s.state.backup))s.statsSource=value;
+ else if(kind==='category'&&['overview','teams','pokemon','leads','matchups','feedback'].includes(value))s.statsCategory=value;
+ else return;
+ syncTrialStatsView();
+}
+function syncTrialStatsView(){
+ const s=trialShell;if(!s)return;
+ for(const [kind,current] of [['source',s.statsSource],['category',s.statsCategory]])for(const b of $('trial-stats-'+(kind==='source'?'sources':'categories')).querySelectorAll('button'))b.setAttribute('aria-current',b.id==='trial-stats-'+kind+'-'+current?'page':'false');
+ for(const source of ['native','legacy']){
+  const panel=$('trial-stats-'+source+'-panel'),empty=$('trial-stats-'+source+'-empty');
+  panel.hidden=s.statsSource!=='both'&&s.statsSource!==source;
+  const cards=[...panel.querySelectorAll('[data-stats-category]')];
+  for(const card of cards)card.hidden=card.dataset.statsCategory!==s.statsCategory;
+  const any=cards.some(c=>!c.hidden);
+  empty.textContent=any||!cards.length?'':'No hay una vista de esta categoría en esta fuente.';
+  empty.hidden=!empty.textContent;
+ }
+}
+function trialStatCard(root,title,rows,bars=null,category='overview'){
+ const card=shellNode('article',null,null,'trial-stat-card');card.dataset.statsCategory=category;card.append(element('h3',title));
  if(bars){
   const total=bars.reduce((n,[,v])=>n+v,0),track=shellNode('div',null,null,'trial-stat-track');
   track.setAttribute('role','img');track.setAttribute('aria-label',bars.map(([k,v])=>(trialLabels[k]??k)+': '+v).join(', '));
@@ -464,13 +496,13 @@ async function loadTrialStats(){
   if(serial!==s.statsSerial)return;
   trialFilterChoices('stats',native);
   const n=native.results,results=trialCounts(n,['win','loss','unknown','pending']);
-  trialStatCard(root,'Native · resultados registrados',[['Sesiones',native.matched],['Win rate',trialWinRate(n.win??0,n.loss??0)],...results],results);
+  trialStatCard(root,'Native · resultados registrados',[['Sesiones',native.matched],['Win rate',trialWinRate(n.win??0,n.loss??0)],['W/L conocidos',(n.win??0)+(n.loss??0)],...results],results);
   trialStatCard(root,'Estado de sesiones',trialCounts(native.phases,['preview','reveal','feedback']));
   for(const [k,v] of Object.entries(native.feedback)){
    const labels=k==='plan'?['primary','alternative','own','unknown']:['yes','partial','no','unknown'],rows=trialCounts(v,labels);
-   trialStatCard(root,{selection:'SelectionWorked',lead:'LeadWorked',turn:'TurnWorked',adherence:'Adherencia',plan:'Plan usado'}[k],rows,rows);
+   trialStatCard(root,{selection:'SelectionWorked',lead:'LeadWorked',turn:'TurnWorked',adherence:'Adherencia',plan:'Plan usado'}[k],rows,rows,'feedback');
   }
-  if(native.analytics?.registerQuality){const q=native.analytics.registerQuality;trialStatCard(root,'Register · calidad de evidencia',[['Con timeline',q.withTimeline],['Bring/Lead confirmados',q.confirmedSelection],['Observación manual rival',q.withManualObservations],...Object.entries(q.states).map(([k,v])=>[registerLabels[k]??k,v])]);}
+  if(native.analytics?.registerQuality){const q=native.analytics.registerQuality;trialStatCard(root,'Register · calidad de evidencia',[['Con timeline',q.withTimeline],['Bring/Lead confirmados',q.confirmedSelection],['Observación manual rival',q.withManualObservations],...Object.entries(q.states).map(([k,v])=>[registerLabels[k]??k,v])],null,'feedback');}
   renderTrialAnalytics(native.analytics);
   if(legacy){
    for(const k of ['team','season']){
@@ -479,10 +511,11 @@ async function loadTrialStats(){
    }
    const r=legacy.results,other=Object.entries(r).filter(([k])=>!['Victoria','Derrota'].includes(k)).reduce((n,[,v])=>n+v,0);
    const rows=[['win',r.Victoria??0],['loss',r.Derrota??0],['unknown',other]];
-   trialStatCard(oldRoot,'Legacy · resultados',[['Partidas',legacy.matched+' / '+legacy.total],['Win rate',trialWinRate(r.Victoria??0,r.Derrota??0)],...rows],rows);
-   for(const [k,v] of Object.entries(legacy.feedback))trialStatCard(oldRoot,k,Object.entries(v));
+   trialStatCard(oldRoot,'Legacy · resultados',[['Partidas',legacy.matched+' / '+legacy.total],['Win rate',trialWinRate(r.Victoria??0,r.Derrota??0)],['W/L conocidos',(r.Victoria??0)+(r.Derrota??0)],...rows],rows);
+   for(const [k,v] of Object.entries(legacy.feedback))trialStatCard(oldRoot,k,Object.entries(v),null,'feedback');
    renderLegacyAnalytics(legacy.analytics);
   }else trialStatCard(oldRoot,'Historial legacy',[['Backup','No configurado']]);
+  syncTrialStatsView();
   status.textContent='Fuentes separadas. Filtros independientes; mismo nombre no implica misma build. Win rate sobre W/L conocidos. Feedback descriptivo, sin atribución ni Learning.';
  }catch(e){if(serial===s.statsSerial)status.textContent=e.message;}
 }
@@ -490,19 +523,19 @@ async function loadTrialStats(){
 function renderTrialAnalytics(data){
  const root=$('trial-native-breakdown');root.replaceChildren();if(!data)return;
  root.append(element('h3','Native · rendimiento y uso'),element('p',data.sessions+' previews · '+data.reveals+' selecciones registradas en reveal. No prueban ejecución. W/L de feedback conocido; sin atribución y sin mezclar legacy.'));
- const recent=shellNode('div',null,null,'trial-recent-chart');
+ const recent=shellNode('div',null,null,'trial-recent-chart');recent.setAttribute('role','img');recent.setAttribute('aria-label','Resultados recientes: '+data.recent.map(v=>trialLabels[v]??v).join(', '));
  for(const value of data.recent){const bar=shellNode('span',null,({win:'W',loss:'L',pending:'—',unknown:'?'})[value]??'?', 'trial-recent-bar');bar.dataset.outcome=value;bar.title=trialLabels[value]??value;recent.append(bar);}
- root.append(element('h3','Últimos '+data.recent.length+' registros (antiguo → reciente)'),recent);
+ const recentPanel=shellNode('div',null,null,'trial-stat-recent');recentPanel.dataset.statsCategory='overview';recentPanel.append(element('h3','Últimos '+data.recent.length+' registros (antiguo → reciente)'),recent);root.append(recentPanel);
  const panels=shellNode('div',null,null,'trial-analytics-grid');root.append(panels);
- const table=(title,data,columns,values)=>trialAnalyticsTable(panels,title,data,columns,values);
+ const table=(title,data,columns,values,category)=>trialAnalyticsTable(panels,title,data,columns,values,category);
  const wl=r=>r.win+'–'+r.loss;
- table('Equipos · nombre registrado',data.teams,['Equipo','Previews','W–L','WR'],r=>[r.name,r.count,wl(r),trialWinRate(r.win,r.loss)]);
- table('Pokémon propios',data.own,['Pokémon','Disponible','Bring','Lead','W–L Bring'],r=>[r.name,r.available,r.count,r.lead,wl(r)]);
- table('Leads propios · reveal registrado',data.leads,['Lead','Registros','W–L','WR'],r=>[r.name.join(' + '),r.count,wl(r),trialWinRate(r.win,r.loss)]);
- table('Rivales · encuentros de preview',data.rivals,['Rival','Preview','Lead revelado','W–L preview'],r=>[r.name,r.count,r.revealed,wl(r)]);
+ table('Equipos · nombre registrado',data.teams,['Equipo','Previews','W–L','WR'],r=>[r.name,r.count,wl(r),trialWinRate(r.win,r.loss)],'teams');
+ table('Pokémon propios',data.own,['Pokémon','Disponible','Bring','Lead','W–L Bring'],r=>[r.name,r.available,r.count,r.lead,wl(r)],'pokemon');
+ table('Leads propios · reveal registrado',data.leads,['Lead','Registros','W–L','WR'],r=>[r.name.join(' + '),r.count,wl(r),trialWinRate(r.win,r.loss)],'leads');
+ table('Rivales · encuentros de preview',data.rivals,['Rival','Preview','Lead revelado','W–L preview'],r=>[r.name,r.count,r.revealed,wl(r)],'matchups');
 }
-function trialAnalyticsTable(panels,title,data,columns,values){
-  const panel=shellNode('article',null,null,'trial-stat-card');panel.append(element('h3',title),element('small',data.distinct+' entradas · hasta 50 por frecuencia'));
+function trialAnalyticsTable(panels,title,data,columns,values,category){
+  const panel=shellNode('article',null,null,'trial-stat-card');panel.dataset.statsCategory=category;panel.append(element('h3',title),element('small',data.distinct+' entradas · hasta 50 por frecuencia'));
   if(!data.rows.length){panel.append(element('p','Sin registros'));panels.append(panel);return;}
   const wrap=shellNode('div',null,null,'table-scroll'),table=element('table'),head=element('thead'),row=element('tr'),body=element('tbody');
   for(const name of columns)row.append(element('th',name));head.append(row);table.append(head,body);
@@ -513,18 +546,18 @@ function renderLegacyAnalytics(data){
  const root=$('trial-legacy-breakdown');root.replaceChildren();if(!data)return;
  root.append(element('h3','Legacy · rendimiento histórico'),element('p',data.valid+'/'+data.matched+' registros estructurados · '+data.fullBring+' Bring completos · '+data.fullLead+' leads propios completos · '+data.fullPreview+' previews completos. Solo campos guardados en el backup; sin reconstrucción ni atribución a builds actuales.'));
  root.append(element('p','Tipos de partida: '+['ranked','calibration','unknown'].map(k=>k+' '+(data.matchKinds[k]??0)).join(' · ')));
- const recent=shellNode('div',null,null,'trial-recent-chart');
+ const recent=shellNode('div',null,null,'trial-recent-chart');recent.setAttribute('role','img');recent.setAttribute('aria-label','Resultados recientes en orden de almacenamiento: '+data.recentStorageOrder.map(v=>trialLabels[v]??v).join(', '));
  for(const value of data.recentStorageOrder){const bar=shellNode('span',null,({win:'W',loss:'L',unknown:'?'})[value]??'?','trial-recent-bar');bar.dataset.outcome=value;bar.title=trialLabels[value]??value;recent.append(bar);}
- root.append(element('h3','Últimos '+data.recentStorageOrder.length+' registros · orden de almacenamiento (no cronología verificada)'),recent);
+ const recentPanel=shellNode('div',null,null,'trial-stat-recent');recentPanel.dataset.statsCategory='overview';recentPanel.append(element('h3','Últimos '+data.recentStorageOrder.length+' registros · orden de almacenamiento (no cronología verificada)'),recent);root.append(recentPanel);
  const panels=shellNode('div',null,null,'trial-analytics-grid');root.append(panels);
- const table=(title,data,cols,values)=>trialAnalyticsTable(panels,title,data,cols,values);
+ const table=(title,data,cols,values,category)=>trialAnalyticsTable(panels,title,data,cols,values,category);
  const wl=r=>r.win+'–'+r.loss;
- table('Equipos · clave histórica',data.teams,['Equipo','Registros','W–L','WR'],r=>[r.label?r.label+' ('+r.name+')':r.name,r.count,wl(r),trialWinRate(r.win,r.loss)]);
- table('Pokémon propios · Bring registrado',data.own,['Pokémon','Bring','Lead','Back','MVP','W–L'],r=>[r.name,r.count,r.lead,r.back,r.mvp,wl(r)]);
- table('Leads propios · p1/p2',data.leads,['Lead','Registros','W–L','WR'],r=>[r.name.join(' + '),r.count,wl(r),trialWinRate(r.win,r.loss)]);
- table('Rivales · observaciones guardadas',data.rivals,['Rival','Registros','rivalLead','W–L'],r=>[r.name,r.count,r.revealed,wl(r)]);
- table('Ranks registrados',data.rank,['Rank','Registros','W–L','WR'],r=>[r.name,r.count,wl(r),trialWinRate(r.win,r.loss)]);
- table('Arquetipos · etiquetas originales',data.archetypes,['Etiqueta','Registros','W–L','WR'],r=>[r.name,r.count,wl(r),trialWinRate(r.win,r.loss)]);
+ table('Equipos · clave histórica',data.teams,['Equipo','Registros','W–L','WR'],r=>[r.label?r.label+' ('+r.name+')':r.name,r.count,wl(r),trialWinRate(r.win,r.loss)],'teams');
+ table('Pokémon propios · Bring registrado',data.own,['Pokémon','Bring','Lead','Back','MVP','W–L'],r=>[r.name,r.count,r.lead,r.back,r.mvp,wl(r)],'pokemon');
+ table('Leads propios · p1/p2',data.leads,['Lead','Registros','W–L','WR'],r=>[r.name.join(' + '),r.count,wl(r),trialWinRate(r.win,r.loss)],'leads');
+ table('Rivales · observaciones guardadas',data.rivals,['Rival','Registros','rivalLead','W–L'],r=>[r.name,r.count,r.revealed,wl(r)],'matchups');
+ table('Ranks registrados',data.rank,['Rank','Registros','W–L','WR'],r=>[r.name,r.count,wl(r),trialWinRate(r.win,r.loss)],'overview');
+ table('Arquetipos · etiquetas originales',data.archetypes,['Etiqueta','Registros','W–L','WR'],r=>[r.name,r.count,wl(r),trialWinRate(r.win,r.loss)],'matchups');
 }
 function trialDraftDirty(){
  return !!trialShell&&JSON.stringify(nativeDraft())!==trialShell.cleanDraft;

@@ -9,3 +9,7 @@ Group the existing real reveal, adaptation, Live result and reveal save controls
 ## M34.3 — builder clarity and revision search
 
 Roster readiness now derives from the actual catalog audit, not simply the presence of names/moves. Card SP label includes allocated total. Modal previews exact resolved base/Mega stat lines and live 66-point budget; invalid/incomplete slot does not display a plausible stat line. No edit is committed by the projection; Cancel/Escape still restores the original. Team search in existing import/revision disclosure filters visible source cards without deleting, switching or persisting a draft. Source-specific selection and Add team preserved. Tests cover search, invalid SP and restoration, no extra roster row. CI pending.
+
+## M34.4 — Stats workspace navigation
+
+Native and legacy remain separate source panels; choose either or both without combining denominators. Summary, Teams, Pokémon, Leads, Rivals/Matchups and Feedback filter already computed descriptive cards, preserving independent source filters. Explicit known W/L count; recent results accessible labels and original storage-order warning. No fake matchup prediction, no new data inferred. Responsive source/category controls. Browser tests switch categories/sources and preserve filters, mobile overflow. CI pending.
