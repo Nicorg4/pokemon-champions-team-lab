@@ -40,6 +40,18 @@ def relation(target,prior,tf,pf,selection):
     if any(t[s-1]!=p[s-1] or tm.get(s)!=pm.get(s) for s in selected):return 'changed-selected'
     return 'exact' if t==p else 'benchOnly'
 
+def selected_changes(tf,pf,selection):
+    """Per-comparison causes, not additive independent observations."""
+    tm,pm=member_map(tf),member_map(pf);changes=set()
+    for s in selection['bring']:
+        a,b=tm[s],pm[s]
+        for field,label in (('id','species'),('types','typing'),('stats','stats'),('ability','ability')):
+            if a['base'].get(field)!=b['base'].get(field):changes.add(label)
+        for field,label in (('item','item'),('mega','mega'),('moves','moves')):
+            if a.get(field)!=b.get(field):changes.add(label)
+        if a!=b and not changes:changes.add('other-projected')
+    return changes or {'raw-build-only'}
+
 def roles(features,selection,dimension):
     """Unweighted multiset of slot-local modeled roles and conditional links.
     The statistic is diagnostic only; not a weight or a neighbor selector.
@@ -94,7 +106,7 @@ def register_at(history,cutoff):
 def collect(target,selection,dimension,records,features):
     pre=target['preview'];cutoff,_=boundary(pre);body=pre['body'];sid=pre['session'];tf=features.get(sid)
     counts={m:Counter() for m in METHODS}
-    report={'scanned':0,'truncated':False,'changedSelected':0,'sameRoleSignature':0,'roleSimilaritySum':0.,'roleSimilarityCount':0}
+    report={'scanned':0,'truncated':False,'changedSelected':0,'sameRoleSignature':0,'roleSimilaritySum':0.,'roleSimilarityCount':0,'selectedChangeKinds':Counter()}
     # Bound before inspecting labels; future feedback cannot enter the cohort.
     pool=[(e,h) for e,h in records if e['preview']['session']!=sid and e['feedback']['availableAt']<cutoff
           and e['preview']['availableAt']<cutoff and e['reveal']['availableAt']<cutoff
@@ -110,6 +122,7 @@ def collect(target,selection,dimension,records,features):
         if kind is None:continue
         if kind=='changed-selected':
             report['changedSelected']+=1
+            report['selectedChangeKinds'].update(selected_changes(tf,pf,selection))
             x=similarity(roles(tf,selection,dimension),roles(pf,prior,dimension))
             if x is not None:
                 report['roleSimilaritySum']+=x;report['roleSimilarityCount']+=1
@@ -135,11 +148,37 @@ def scores(p,y):
     return (p-y)**2,-log(p if y else 1-p)
 
 def method_bucket():return {'scored':0,'brierSum':0.,'logLossSum':0.,'priorLabels':0,'predictedSum':0.,'observedYes':0}
+def pair_bucket():
+    return {'count':0,'brierDeltaSum':0.,'logLossDeltaSum':0.,'additionalCoverage':0,'lostCoverage':0,
+            'additionalBrierSum':0.,'additionalLogLossSum':0.}
+
 def dimension_bucket():
     return {'eligible':0,'excluded':Counter(),'priorTruncatedTargets':0,
             'methods':{m:method_bucket() for m in METHODS},
-            'paired':{m:{'count':0,'brierDeltaSum':0.,'logLossDeltaSum':0.,'additionalCoverage':0,'lostCoverage':0} for m in METHODS if m!='exact'},
+            'paired':{m:pair_bucket() for m in METHODS if m!='exact'},
+            'pairedRecency':{m:pair_bucket() for m in ('combined30d','combined90d')},'selectedChangeKinds':Counter(),
             'changedSelectedComparisons':0,'sameRoleSignatureComparisons':0,'roleSimilaritySum':0.,'roleSimilarityCount':0}
+
+def compare_pair(b,baseline,candidate,y):
+    if baseline is None and candidate is not None:
+        b['additionalCoverage']+=1;br,ll=scores(candidate,y)
+        b['additionalBrierSum']+=br;b['additionalLogLossSum']+=ll
+    elif baseline is not None and candidate is None:b['lostCoverage']+=1
+    elif baseline is not None and candidate is not None:
+        old=scores(baseline,y);new=scores(candidate,y);b['count']+=1
+        b['brierDeltaSum']+=new[0]-old[0];b['logLossDeltaSum']+=new[1]-old[1]
+
+def finalize_pairs(rows):
+    result={}
+    for name,b in rows.items():
+        n=b['count'];extra=b['additionalCoverage']
+        result[name]={'count':n,'meanBrierDelta':b['brierDeltaSum']/n if n else None,
+          'meanLogLossDelta':b['logLossDeltaSum']/n if n else None,
+          'additionalCoverage':extra,'lostCoverage':b['lostCoverage'],
+          'additionalCoverageBrier':b['additionalBrierSum']/extra if extra else None,
+          'additionalCoverageLogLoss':b['additionalLogLossSum']/extra if extra else None,
+          'additionalCoverageConstantHalfBrier':.25 if extra else None}
+    return result
 
 def finalize(out):
     eligible=out['eligible'];methods={}
@@ -149,17 +188,15 @@ def finalize(out):
           'brier':b['brierSum']/n if n else None,'logLoss':b['logLossSum']/n if n else None,
           'meanPrediction':b['predictedSum']/n if n else None,'observedYesRate':b['observedYes']/n if n else None,
           'constantHalfBrier':.25 if n else None,'constantHalfLogLoss':log(2) if n else None}
-    paired={}
-    for name,b in out['paired'].items():
-        n=b['count'];paired[name]={'count':n,'meanBrierDelta':b['brierDeltaSum']/n if n else None,
-          'meanLogLossDelta':b['logLossDeltaSum']/n if n else None,
-          'additionalCoverage':b['additionalCoverage'],'lostCoverage':b['lostCoverage']}
+    paired=finalize_pairs(out['paired'])
+    recency=finalize_pairs(out['pairedRecency'])
     # Explicitly describe evidence availability rather than promoting on
     # a small favorable sample or choosing a recency window post hoc.
     readiness={m:('no-paired-evidence' if b['count']==0 else 'paired-evidence-descriptive-only') for m,b in paired.items()}
     return {'eligible':eligible,'excluded':dict(out['excluded']),'priorTruncatedTargets':out['priorTruncatedTargets'],
       'comparisonReadiness':readiness,'promotionEligible':False,
-      'methods':methods,'pairedVsExact':paired,'changedSelectedComparisons':out['changedSelectedComparisons'],
+      'methods':methods,'pairedVsExact':paired,'pairedRecencyVsCombined':recency,
+      'selectedChangeKinds':dict(out['selectedChangeKinds']),'changedSelectedComparisons':out['changedSelectedComparisons'],
       'sameRoleSignatureComparisons':out['sameRoleSignatureComparisons'],
       'meanRoleSimilarity':out['roleSimilaritySum']/out['roleSimilarityCount'] if out['roleSimilarityCount'] else None,
       'changedSelectedCredit':0}
@@ -188,20 +225,15 @@ def evaluate(records,features,as_of,limit=200):
             for a,b in (('changedSelectedComparisons','changedSelected'),('sameRoleSignatureComparisons','sameRoleSignature'),
                         ('roleSimilaritySum','roleSimilaritySum'),('roleSimilarityCount','roleSimilarityCount')):
                 out[a]+=diag[b]
+            out['selectedChangeKinds'].update(diag['selectedChangeKinds'])
             y=int(f[field]=='yes');ps={m:predict(c,diag['truncated']) for m,c in counts.items()}
             for name,p in ps.items():
                 if p is None:continue
                 b=out['methods'][name];br,ll=scores(p,y)
                 b['scored']+=1;b['brierSum']+=br;b['logLossSum']+=ll
                 b['priorLabels']+=sum(counts[name].values());b['predictedSum']+=p;b['observedYes']+=y
-            exact=ps['exact']
-            for name,b in out['paired'].items():
-                p=ps[name]
-                if exact is None and p is not None:b['additionalCoverage']+=1
-                elif exact is not None and p is None:b['lostCoverage']+=1
-                elif exact is not None and p is not None:
-                    old=scores(exact,y);new=scores(p,y);b['count']+=1
-                    b['brierDeltaSum']+=new[0]-old[0];b['logLossDeltaSum']+=new[1]-old[1]
+            for name,b in out['paired'].items():compare_pair(b,ps['exact'],ps[name],y)
+            for name,b in out['pairedRecency'].items():compare_pair(b,ps['combined'],ps[name],y)
     return {'scope':'native-learning-transfer-study-v1','evaluationCutoff':as_of,'finalizedTargets':len(finalized),
             'evaluatedTargets':len(targets),'targetsTruncated':len(targets)<len(finalized),
             'projectedFinalizedSessions':sum(e['preview']['session'] in features for e,_ in finalized),
@@ -211,4 +243,5 @@ def evaluate(records,features,as_of,limit=200):
                       'Bench-only transfer requires exact selected slots and selected raw/projected builds; excluded slots may change selection alternatives, so this is a hypothesis, not equivalence.',
                       'Tactical additionally requires same ordered Live selection/reveal/actions and full adherence. Changed selected builds receive zero credit.',
                       'Role similarity is descriptive and never selects neighbors. Recency windows are fixed 30/90 days from feedback availability.',
-                      'Paired deltas compare identical scored targets; coverage changes are separate. No confidence or win-probability claim.']}
+                      'Paired deltas compare identical scored targets; added coverage scored separately against constant 0.5. Recency also compared directly against combined.',
+                      'Selected build difference categories overlap; role-matched differences never transfer credit. No confidence or win-probability claim.']}

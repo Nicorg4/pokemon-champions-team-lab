@@ -109,6 +109,8 @@ def verify_transfer_study(j,pre,live,cutoff,catalog,root):
             assert d['methods'][method]['scored']==1
             assert abs(d['methods'][method]['meanPrediction']-6/7)<1e-12
             assert d['pairedVsExact'][method]['meanBrierDelta']==0
+        for method in ('combined30d','combined90d'):
+            assert d['pairedRecencyVsCombined'][method]['meanBrierDelta']==0
     def mutation(slot):
         q=copy.deepcopy(pre);points=q['input']['draft']['members'][slot-1]['points']
         # Preserve total points and per-stat cap; deterministic generic edit.

@@ -54,6 +54,8 @@ class TransferTests(unittest.TestCase):
             self.assertEqual(d['pairedVsExact']['combined']['additionalCoverage'],1)
             self.assertEqual(d['pairedVsExact']['combined']['count'],0)
             self.assertIsNone(d['pairedVsExact']['combined']['meanBrierDelta'])
+            self.assertAlmostEqual(d['pairedVsExact']['combined']['additionalCoverageBrier'],(6/7)**2)
+            self.assertEqual(d['pairedVsExact']['combined']['additionalCoverageConstantHalfBrier'],.25)
             self.assertEqual(d['comparisonReadiness']['combined'],'no-paired-evidence')
             self.assertFalse(d['promotionEligible'])
     def test_same_roles_changed_selected_build_never_transfers_credit(self):
@@ -62,6 +64,7 @@ class TransferTests(unittest.TestCase):
         r=self.study(limit=1)
         for d in r['dimensions'].values():
             self.assertEqual(d['changedSelectedComparisons'],5);self.assertEqual(d['sameRoleSignatureComparisons'],5)
+            self.assertEqual(d['selectedChangeKinds']['stats'],5)
             self.assertEqual(d['changedSelectedCredit'],0);self.assertEqual(d['methods']['combined']['scored'],0)
     def test_cutoff_season_opponent_and_correction(self):
         sid,d=self.record(bench='early')
@@ -90,6 +93,21 @@ class TransferTests(unittest.TestCase):
             for m in ('combined30d','combined90d'):
                 self.assertEqual(d['methods'][m]['scored'],0)
                 self.assertEqual(d['pairedVsExact'][m]['lostCoverage'],1)
+                self.assertEqual(d['pairedRecencyVsCombined'][m]['lostCoverage'],1)
+    def test_recency_effect_is_paired_against_combined_not_exact(self):
+        for n in range(5):self.record(bench='old'+str(n),yes=False)
+        self.time+=timedelta(days=100)
+        for n in range(5):self.record(bench='recent'+str(n),yes=True)
+        self.record(bench='target',yes=True)
+        r=self.study(limit=1)
+        for d in r['dimensions'].values():
+            self.assertEqual(d['methods']['exact']['scored'],0)
+            self.assertAlmostEqual(d['methods']['combined']['meanPrediction'],.5)
+            self.assertAlmostEqual(d['methods']['combined30d']['meanPrediction'],6/7)
+            paired=d['pairedRecencyVsCombined']['combined30d']
+            self.assertEqual(paired['count'],1);self.assertAlmostEqual(paired['meanBrierDelta'],(1/7)**2-.25)
+            self.assertEqual(d['pairedVsExact']['combined30d']['count'],0)
+            self.assertFalse(d['promotionEligible'])
     def test_own_and_partial_plan_excluded_only_from_tactical(self):
         for n in range(3):self.record(bench=str(n),plan='own',adherence='no')
         for n in range(2):self.record(bench='p'+str(n),adherence='partial')

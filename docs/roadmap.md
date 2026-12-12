@@ -187,3 +187,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M33.7–8: independent offline exact/bench-only transfer and fixed recency-window study, paired chronological evaluation. Changed selected builds role diagnostics only, no transferred score or promotion. CI pending.
 
 - M33.9: actual-catalog transfer study source controls, strict build mutation probes, scoped feature reuse and explicit no-promotion state; no active Learning. CI pending.
+
+- M33.10: isolate recency via paired combined-reference comparisons, score incremental coverage separately, diagnose changed selected build causes. Offline study only; active score adjustments deferred until real evaluation. CI pending.
