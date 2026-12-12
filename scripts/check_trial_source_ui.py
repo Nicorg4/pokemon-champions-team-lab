@@ -73,7 +73,7 @@ def main():
             for selector in selectors:expect(page.locator(selector)).to_be_visible()
             page.evaluate('()=>window.scrollTo(0,0)')
             if width>=1101:
-                for selector in ({'01-real-catalog-team':['#trial-roster','#trial-continue'],'03-real-catalog-preview':['#native-rivals','#native-analyze'],'04-real-catalog-recommendation':['#trial-bring-cards','#native-save-preview','#native-preview-reads .native-plan-action:first-child']}.get(name,[])):
+                for selector in ({'01-real-catalog-team':['#trial-roster','#trial-continue'],'03-real-catalog-preview':['#native-rivals','#native-analyze'],'04-real-catalog-recommendation':['#trial-bring-cards','#native-save-preview','#native-preview-reads .native-plan-card:first-child','#native-preview-reads .native-plan-card:nth-child(2)']}.get(name,[])):
                     bounds=page.locator(selector).bounding_box()
                     assert bounds and bounds['y']>=0 and bounds['y']+bounds['height']<=height+1,(name,width,selector,bounds)
                 if capture:page.screenshot(path=str(capture/(name+'-viewport-'+str(width)+'.png')))
