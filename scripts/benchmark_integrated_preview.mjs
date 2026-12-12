@@ -37,3 +37,7 @@ console.log(JSON.stringify({status:'PASS',scope:'integrated-preview-ab-v1',worke
 // Run the diagnostic only after the independent ABBA measurements.
 const {profileControl}=await import('./benchmark_control_profile.mjs');
 await profileControl(catalog,fixture);
+
+// Isolate the opponent profile construction cost from the full engine A/B.
+const {benchmarkProfileReuse}=await import('./benchmark_profile_reuse.mjs');
+benchmarkProfileReuse(catalog,fixture);

@@ -45,7 +45,8 @@ function stressProfile(facts,variant,mega=null,reserveMode=false){
  return row;
 }
 function pairId(pair){return pair.map(x=>x.slot).sort((a,b)=>a-b).join(':');}
-export function opponentScenarios(knowledge,names,{rivalDraft=null,reserveMode=false}={}){
+export function opponentScenarios(knowledge,names,{rivalDraft=null,reserveMode=false,reuseProfiles=true}={}){
+ if(typeof reuseProfiles!=='boolean')throw Error('Expected explicit profile reuse flag');
  const facts=knowledge.previewFacts(names);
  if(rivalDraft){
   const roster=knowledge.decisionRoster(rivalDraft);
@@ -57,19 +58,31 @@ export function opponentScenarios(knowledge,names,{rivalDraft=null,reserveMode=f
   })));
   return {names:facts.map(f=>f.species.name),scenarios,coverage:{kind:'provided-build-stress',pairCount:15,scenarioCount:scenarios.length,probabilities:null}};
  }
+ // Every input to stressProfile is fixed for this one preview universe.
+ // Cache by fact identity, exact variant and exact Mega object, not name.
+ // Each occurrence receives a detached copy, including nested move effects;
+ // no sharing of mutable hypotheses across scenarios or between calls.
+ const profiles=new Map();
+ const profileFor=(fact,variant,mega=null)=>{
+  if(!reuseProfiles)return stressProfile(fact,variant,mega,reserveMode);
+  let byVariant=profiles.get(fact);if(!byVariant)profiles.set(fact,byVariant=new Map());
+  let byMega=byVariant.get(variant);if(!byMega)byVariant.set(variant,byMega=new Map());
+  if(!byMega.has(mega))byMega.set(mega,stressProfile(fact,variant,mega,reserveMode));
+  return structuredClone(byMega.get(mega));
+ };
  const scenarios=[];
  for(const pair of combinations(facts,2)){
   for(const variant of [0,1]){
-   const members=pair.map(f=>stressProfile(f,variant,null,reserveMode));
+   const members=pair.map(f=>profileFor(f,variant));
    scenarios.push({id:pairId(members)+'|'+variant+'|base',leadSlots:members.map(m=>m.slot),pair:members,mega:null,
-    evidence:'source-possibility',assumptions:members.map(m=>m.assumption),...(reserveMode?{reservePool:facts.filter(f=>!pair.includes(f)).map(f=>stressProfile(f,variant,null,true))}:{})});
+    evidence:'source-possibility',assumptions:members.map(m=>m.assumption),...(reserveMode?{reservePool:facts.filter(f=>!pair.includes(f)).map(f=>profileFor(f,variant))}:{})});
   }
   // All recognized Mega forms for each possible lead slot, one active at a
   // time. A single offense stress profile per form bounds the scenario set.
   for(const f of pair)for(const mega of f.megas){
-   const members=pair.map(x=>stressProfile(x,0,x.slot===f.slot?mega:null,reserveMode));
+   const members=pair.map(x=>profileFor(x,0,x.slot===f.slot?mega:null));
    scenarios.push({id:pairId(members)+'|mega|'+mega.form.id,leadSlots:members.map(m=>m.slot),pair:members,mega:f.slot,
-    evidence:'source-possibility',assumptions:members.map(m=>m.assumption),...(reserveMode?{reservePool:facts.filter(x=>!pair.includes(x)).map(x=>stressProfile(x,0,null,true))}:{})});
+    evidence:'source-possibility',assumptions:members.map(m=>m.assumption),...(reserveMode?{reservePool:facts.filter(x=>!pair.includes(x)).map(x=>profileFor(x,0))}:{})});
   }
  }
  return {names:facts.map(f=>f.species.name),scenarios,coverage:{kind:'unweighted-legal-possibility-stress',pairCount:15,scenarioCount:scenarios.length,probabilities:null,

@@ -26,3 +26,24 @@ test('reveal narrows lead only, preserving prior hypotheses and preview object',
  assert.deepEqual(r.scenarios,p.scenarios.filter(s=>s.leadSlots[0]===1&&s.leadSlots[1]===2));
  assert.equal(JSON.stringify(p),before);assert.throws(()=>revealScenarios(p,[1,1]));
 });
+
+test('scoped rival profile reuse preserves every hypothesis, reserve pool and supplied build',()=>{
+ const {k,draft,names}=fixture();
+ for(const order of [names,[...names].reverse()])for(const reserveMode of [false,true]){
+  const ref=opponentScenarios(k,order,{reserveMode,reuseProfiles:false});
+  const fast=opponentScenarios(k,order,{reserveMode,reuseProfiles:true});
+  assert.deepEqual(fast,ref);
+  assert.ok(fast.scenarios.some(s=>s.mega!==null));
+  const rows=fast.scenarios.filter(s=>s.mega===null&&s.id.includes('|0|'));
+  const copies=rows.flatMap(s=>[...s.pair,...(s.reservePool??[])]).filter(m=>m.slot===1);
+  assert.ok(copies.length>2);
+  const original=structuredClone(copies[1]);
+  copies[0].stats.Atk+=1;copies[0].assumption.points.HP+=1;
+  copies[0].moves[0].flags.push('test-only');
+  assert.deepEqual(copies[1],original);
+  assert.deepEqual(opponentScenarios(k,order,{reserveMode}),ref);
+ }
+ for(const reserveMode of [false,true])assert.deepEqual(
+  opponentScenarios(k,names,{rivalDraft:draft,reserveMode}),
+  opponentScenarios(k,names,{rivalDraft:draft,reserveMode,reuseProfiles:false}));
+});
