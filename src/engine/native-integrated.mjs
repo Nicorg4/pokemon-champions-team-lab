@@ -43,12 +43,12 @@ function finishIntegratedPreview(baseline,audit){
  out.metrics={...out.metrics,controlBranches:out.metrics.branches,mixedPreviewBranches:audit.searchBranches,branches:out.metrics.branches+audit.searchBranches};
  return out;
 }
-export function integratePreview(knowledge,draft,names,baseline,options={}){
- const audit=baseline?.top&&baseline.ranking.length>=2?auditPreviewFinalists(knowledge,draft,names,baseline,options):null;
+export function integratePreview(knowledge,draft,names,baseline,{rivalDraft=null,onProgress=()=>{}}={}){
+ const audit=baseline?.top&&baseline.ranking.length>=2?auditPreviewFinalists(knowledge,draft,names,baseline,{rivalDraft,onProgress}):null;
  return finishIntegratedPreview(baseline,audit);
 }
-export async function integratePreviewParallel(knowledge,draft,names,baseline,execute,options={}){
- const audit=baseline?.top&&baseline.ranking.length>=2?await auditPreviewFinalistsParallel(knowledge,draft,names,baseline,execute,options):null;
+export async function integratePreviewParallel(knowledge,draft,names,baseline,execute,{rivalDraft=null,onProgress=()=>{}}={}){
+ const audit=baseline?.top&&baseline.ranking.length>=2?await auditPreviewFinalistsParallel(knowledge,draft,names,baseline,execute,{rivalDraft,onProgress}):null;
  return finishIntegratedPreview(baseline,audit);
 }
 export function adaptIntegrated(knowledge,draft,names,session,preview,reveal,override={}, {rivalDraft=null}={}){

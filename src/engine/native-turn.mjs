@@ -216,7 +216,9 @@ function powerModifiers(b,a,d,m){
  if(a.help)mods.push(BOOST);
  return mods;
 }
-export function createDamageOracle({maxEntries=24000,keyMode='object',pressureMode='actions'}={}){
+// Compact key order is the exact public damageInput field order.
+const DAMAGE_FIELDS=Object.freeze(Object.keys(damageInput()));
+export function createDamageOracle({maxEntries=24000,keyMode='object',pressureMode='actions',compactReference=false}={}){
  if(!['actions','direct'].includes(pressureMode))throw Error('Unknown pressure mode');
  if(!['object','compact'].includes(keyMode))throw Error('Unknown damage key mode');
  const cache=new Map();let calls=0,hits=0;
@@ -239,16 +241,28 @@ export function createDamageOracle({maxEntries=24000,keyMode='object',pressureMo
   if(d.ability==='multiscale'&&d.hp===d.stats.HP||d.ability==='icescales'&&!physical)finalModifiers.push(HALF);
   if(active(b,d.side).some(x=>x.id!==d.id&&x.ability==='friendguard'))finalModifiers.push(3072);
   if(b.field[d.side][physical?'physical':'special']&&!m.critical&&a.ability!=='infiltrator')finalModifiers.push(SCREEN);
-  const input=damageInput({power:m.power,attack:a.stats[atk],defense:d.stats[def],maxHP:d.stats.HP,currentHP:d.stats.HP,
+  let input,key;
+  if(keyMode==='compact'&&!compactReference){
+   // Cache hit path skips allocating the resolved object and defaults.
+   // Arrays, flags, ordering and numeric precision are unchanged.
+   const values=[m.power,a.stats[atk],d.stats[def],d.stats.HP,d.stats.HP,
+    physical?'physical':'special',m.type,a.types,d.types,a.stages[atk],d.stages[def],count,
+    ['sun','rain'].includes(b.field.weather)?b.field.weather:'neutral',
+    attackModifiers,defenseModifiers,powerModifiers(b,a,d,m),finalModifiers,
+    !!m.critical,d.ability==='unaware',a.ability==='unaware',physical&&a.status==='brn'&&a.ability!=='guts',immune(a,d,m),a.ability==='adaptability'];
+   key=JSON.stringify(values);
+   if(cache.has(key)){hits++;return cache.get(key);}
+   input=Object.fromEntries(DAMAGE_FIELDS.map((k,i)=>[k,values[i]]));
+  }else{
+   input=damageInput({power:m.power,attack:a.stats[atk],defense:d.stats[def],maxHP:d.stats.HP,currentHP:d.stats.HP,
    category:physical?'physical':'special',moveType:m.type,attackerTypes:a.types,defenderTypes:d.types,attackStage:a.stages[atk],defenseStage:d.stages[def],
    spreadTargets:count,weather:['sun','rain'].includes(b.field.weather)?b.field.weather:'neutral',
    attackModifiers,defenseModifiers,powerModifiers:powerModifiers(b,a,d,m),finalModifiers,
    critical:!!m.critical,ignoreAttackStage:d.ability==='unaware',ignoreDefenseStage:a.ability==='unaware',
    burnPenalty:physical&&a.status==='brn'&&a.ability!=='guts',abilityImmune:immune(a,d,m),adaptability:a.ability==='adaptability'});
-  // damageInput creates the same explicit field order every time. Values
-  // retain all arrays, modifiers and flags; no quantization or dropped state.
-  const key=JSON.stringify(keyMode==='compact'?Object.values(input):input);
-  if(cache.has(key)){hits++;return cache.get(key);}
+   key=JSON.stringify(keyMode==='compact'?Object.values(input):input);
+   if(cache.has(key)){hits++;return cache.get(key);}
+  }
   const r=resolvedDamageRolls(input);const v=Object.freeze({min:r.min,max:r.max,mid:r.rolls[7],all:Object.freeze([...r.rolls]),immune:r.immune});
   if(cache.size>=maxEntries)cache.clear();cache.set(key,v);return v;
  }

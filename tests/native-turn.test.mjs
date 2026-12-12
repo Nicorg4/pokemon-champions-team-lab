@@ -81,3 +81,30 @@ test('Feint breaks side guards before partner damage but cannot bypass Psychic T
  const x=simulateTurn(b,[a('o1','feint','r3')],oracle());
  assert.equal(mon(x,'r3').hp,mon(b,'r3').hp);assert.ok(!x.trace.some(t=>t.type==='break-protection'));
 });
+
+test('compact fast damage keys match reference across resolved modifier changes and eviction',()=>{
+ const fast=createDamageOracle({keyMode:'compact',maxEntries:7}),ref=createDamageOracle({keyMode:'compact',compactReference:true,maxEntries:7});
+ const initial=board(),b=structuredClone(initial),x=mon(b,'o1'),y=mon(b,'r3'),m={...x.moves.find(m=>m.kind==='damage')};
+ let count=0;
+ const compare=()=>{for(const targets of [1,2,3]){const a=fast.rolls(b,x,y,m,targets),r=ref.rolls(b,x,y,m,targets);assert.deepEqual(a,r);assert.deepEqual(fast.rolls(b,x,y,m,targets),ref.rolls(b,x,y,m,targets));count+=2;}};
+ for(const category of ['Physical','Special']){
+  m.category=category;
+  for(const type of ['Fire','Water','Electric','Grass','Ground','Dragon','Normal']){
+   m.type=type;
+   for(const [ability,item,defAbility,defItem,weather,terrain] of [
+    ['adaptability','lifeorb','filter','assaultvest','sun','grassy'],
+    ['guts','choiceband','multiscale','airballoon','rain','misty'],
+    ['unaware','choicespecs','friendguard','sitrusberry','sand','electric'],
+    ['technician','expertbelt','furcoat','leftovers','snow','psychic'],
+    ['flashfire','charcoal','levitate','clearamulet','neutral',null]
+   ]){
+    Object.assign(x,{ability,item,status:'brn',flashFire:true,help:true,consumed:false,hp:Math.floor(x.stats.HP/3)});
+    Object.assign(y,{ability:defAbility,item:defItem,consumed:false,hp:y.stats.HP});
+    Object.assign(b.field,{weather,terrain});b.field.rival.physical=3;b.field.rival.special=3;
+    x.stages.Atk=-2;x.stages.SpA=2;y.stages.Def=2;y.stages.SpD=-2;compare();
+    x.consumed=true;y.consumed=true;y.hp-=1;m.critical=true;compare();m.critical=false;
+   }
+  }
+ }
+ assert.ok(count>800);assert.deepEqual(fast.metrics(),ref.metrics());
+});
