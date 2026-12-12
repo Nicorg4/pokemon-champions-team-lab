@@ -84,7 +84,7 @@ def main():
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=exe,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
         try:
-            for phase in (1,2):
+            for phase in (1,2,3,4):
                 proc=start()
                 try:
                     url=ready(proc);page=browser.new_page(accept_downloads=True,viewport={'width':1600,'height':900})
@@ -175,7 +175,7 @@ def main():
                         if capture:page.screenshot(path=str(capture/'05b-real-catalog-register-viewport-1366.png'))
                         page.set_viewport_size({'width':1600,'height':900})
                         shot(page,'05b-real-catalog-register')
-                    else:
+                    elif phase==2:
                         page.locator('#trial-team-library [data-source=saved]').first.click()
                         expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
                         assert page.locator('#native-name').input_value()==draft['name']
@@ -214,13 +214,65 @@ def main():
                         expect(page.locator('#trial-stats-grid')).to_contain_text('Native · resultados registrados')
                         page.click('#trial-nav-damage');shot(page,'08-real-catalog-damage')
                         page.click('#trial-nav-settings');shot(page,'09-real-catalog-settings')
+                    elif phase==3:
+                        page.locator('#trial-team-library [data-source=saved]').first.click()
+                        expect(page.locator('#native-saved-status')).to_contain_text('Revisión recuperada')
+                        page.click('#trial-nav-settings')
+                        page.select_option('#native-engine-revision','native-decision-m31-v1')
+                        page.select_option('#native-workers','2')
+                        page.click('#trial-nav-battle');page.click('#trial-step-1')
+                        page.get_by_text('Pegar preview rival',exact=True).click()
+                        page.fill('#native-rival-paste',', '.join(rivals));page.click('#native-apply-preview')
+                        started=time.perf_counter();page.click('#native-analyze')
+                        expect(page.locator('#native-selection')).to_contain_text('M31 integrado',timeout=90000)
+                        integrated_preview_ms=round((time.perf_counter()-started)*1000)
+                        expect(page.locator('#trial-bring-cards > article')).to_have_count(4)
+                        page.click('#native-save-preview')
+                        expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
+                        with page.expect_download() as ev:page.click('#native-export-analysis')
+                        integrated_saved=json.loads(Path(ev.value.path()).read_text())
+                        assert integrated_saved['preview']['candidatePolicy']['selectedControlRank']==report_challenge['proposal']['selectedRank']
+                        assert integrated_saved['preview']['top']['reads'][0]['best']['actions']
+                        shot(page,'10-integrated-preview')
+                    else:
+                        page.click('#trial-nav-log')
+                        page.select_option('#trial-log-revision','native-decision-m31-v1')
+                        expect(page.locator('#trial-log-table')).to_contain_text('native-decision-m31-v1')
+                        page.locator('#trial-log-table').get_by_role('button',name='Ver').click()
+                        started=time.perf_counter();page.click('#native-resume-preview')
+                        expect(page.locator('#native-journal-status')).to_contain_text('recuperado sin reescritura',timeout=90000)
+                        integrated_resume_ms=round((time.perf_counter()-started)*1000)
+                        with page.expect_download() as ev:page.click('#native-export-analysis')
+                        assert json.loads(Path(ev.value.path()).read_text())==integrated_saved
+                        page.click('#trial-reveal-1')
+                        expect(page.locator('#native-bring-row')).to_be_disabled()
+                        page.click('#trial-reveal-2')
+                        started=time.perf_counter();page.click('#native-adapt')
+                        expect(page.locator('#native-live-result')).to_contain_text('M31 · gate táctico',timeout=60000)
+                        integrated_live_ms=round((time.perf_counter()-started)*1000)
+                        shot(page,'11-integrated-live')
+                        page.click('#native-save-reveal')
+                        expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                        with page.expect_download() as ev:page.click('#native-export-analysis')
+                        integrated_live=json.loads(Path(ev.value.path()).read_text())
+                        assert integrated_live['preview']==integrated_saved['preview']
+                        assert integrated_live['live']['bring']==integrated_saved['preview']['top']['bring']
+                        assert integrated_live['live']['candidatePolicy']['selectionUsedHoldout'] is False
                     page.close()
                 finally:stop(proc)
         finally:browser.close()
     pack=ROOT/'private'/'source-control-evidence.json'
     exported=json.loads(run([*prefix,'export',str(pack.relative_to(ROOT))]))
-    assert exported['sessions']==1 and exported['draftRevisions']==1
-    data=json.loads(pack.read_bytes());assert data['sessions'][0]==record
+    assert exported['sessions']==2 and exported['draftRevisions']==1
+    data=json.loads(pack.read_bytes());by_revision={r['events']['preview']['body']['preview']['revision']:r for r in data['sessions']}
+    assert by_revision['native-decision-m23-v1']==record
+    integrated_record=by_revision['native-decision-m31-v1']
+    assert integrated_record['events']['preview']['body']['preview']==integrated_saved['preview']
+    assert integrated_record['events']['reveal']['body']==integrated_live['live']
+    integrated_path=ROOT/'private'/'integrated-control-session.json';integrated_path.write_text(json.dumps(integrated_record))
+    integrated_replay=json.loads(run(['node','scripts/replay_native.mjs',str(catalog),str(integrated_path)],timeout=120))
+    assert integrated_replay['status']=='PASS' and integrated_replay['previewMatch'] and integrated_replay['liveMatch']
+    print(json.dumps({'status':'PASS','integratedSourceUI':True,'previewMs':integrated_preview_ms,'resumeMs':integrated_resume_ms,'liveMs':integrated_live_ms,'controlRank':integrated_saved['preview']['candidatePolicy']['selectedControlRank'],'previewPlanSource':integrated_saved['preview']['candidatePolicy']['previewPlanSource'],'livePlanSource':integrated_live['live']['candidatePolicy']['livePlanSource'],'sameSnapshotAfterRestart':True,'replay':integrated_replay,'learningActive':False}))
     assert data['draftRevisions'][0]['draft']==draft
     assert len(record['register']['revisions'])==2 and record['register']['revisions'][-1]['body']['kind']=='final'
     events=record['events'];pre=events['preview'];live=events['reveal'];fb=events['feedback']

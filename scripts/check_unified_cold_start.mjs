@@ -8,6 +8,7 @@ import {createNativeCatalog} from '../src/knowledge/native-catalog.mjs';
 import {moveCapability} from '../src/engine/native-capabilities.mjs';
 import {createNativeDecision} from '../src/engine/native-decision.mjs';
 import {searchThreatCandidate,auditPreviewFinalists} from '../src/engine/native-threat-coverage.mjs';
+import {integratePreview,adaptIntegrated,INTEGRATED_DECISION_REVISION} from '../src/engine/native-integrated.mjs';
 const source=openSource(process.argv[2]),catalog=projectCatalog(source),knowledge=createNativeCatalog(catalog);
 const items=['Sitrus Berry','Leftovers','Choice Scarf','Life Orb','Focus Sash','Rocky Helmet'];
 const rosters=[
@@ -85,6 +86,16 @@ for(const c of cases){
   completeReads:previewAudit.rows.reduce((n,x)=>n+x.reads.filter(y=>y.complete).length,0),totalReads:previewAudit.rows.reduce((n,x)=>n+x.reads.length,0),searchBranches:previewAudit.searchBranches,
   rows:previewAudit.rows.map(x=>({rank:x.rank,complete:x.complete,worst:x.worst,meanPairWorst:x.meanPairWorst,unavailablePairs:x.reads.filter(y=>!y.complete).map(y=>({pair:y.pair,status:y.searchStatus}))})),
   held:previewAudit.held?{complete:previewAudit.held.complete,coveredPairs:previewAudit.held.coveredPairs,deltaWorst:previewAudit.held.deltaWorst,deltaMeanPairWorst:previewAudit.held.deltaMeanPairWorst}:null};
+ const integrationStart=performance.now(),integrated=integratePreview(knowledge,draft,rivals,p,{rivalDraft}),integrationMs=Math.round(performance.now()-integrationStart),integratedSaved=JSON.stringify(integrated);
+ assert.equal(integrated.revision,INTEGRATED_DECISION_REVISION);
+ assert.equal(integrated.candidatePolicy.selectedControlRank,previewAudit.proposal.selectedRank);
+ assert.deepEqual(integrated.candidatePolicy.controlTop,{bring:p.top.bring,lead:p.top.lead,mega:p.top.mega});
+ assert.equal(integrated.candidatePolicy.learningActive,false);
+ assert.equal(integrated.candidatePolicy.selectionUsedHoldout,false);
+ const chosen=p.ranking.find(x=>x.rank===integrated.candidatePolicy.selectedControlRank);
+ assert.deepEqual(integrated.top.bring,chosen.bring);assert.deepEqual(integrated.top.lead,chosen.lead);assert.equal(integrated.top.mega,chosen.mega);
+ const integration={previewExtraMs:integrationMs,controlRank:integrated.candidatePolicy.selectedControlRank,bring:integrated.top.bring,lead:integrated.top.lead,mega:integrated.top.mega,
+  source:integrated.candidatePolicy.previewPlanSource,trainingReason:integrated.candidatePolicy.reason,validation:integrated.candidatePolicy.validation??null,lives:[]};
  const supported=p.top.reads.filter(x=>x.best).sort((a,b)=>a.best.worst-b.best.worst);
  const reads=[supported[0],supported.at(-1)].filter((x,i,a)=>a.indexOf(x)===i);
  const lives=[];
@@ -104,6 +115,15 @@ for(const c of cases){
   if(shadow.proposal){assert.equal(shadow.proposal.selectionUsedHoldout,false);if(shadow.proposal.selected==='original'&&shadow.proposal.heldDelta)assert.deepEqual(shadow.proposal.heldDelta,{worst:0,mean:0});}
   if(shadow.partition){assert.ok(shadow.partition.heldFamilies.every(f=>!shadow.partition.fitFamilies.includes(f)));assert.equal(shadow.partition.held.length,6*shadow.partition.heldFamilies.length);}
   assert.equal(JSON.stringify(p),snapshot);
+  const intStart=performance.now(),il=adaptIntegrated(knowledge,draft,rivals,d,integrated,r.leadSlots,{}, {rivalDraft}),intMs=Math.round(performance.now()-intStart);
+  assert.equal(il.revision,INTEGRATED_DECISION_REVISION);assert.deepEqual(il.bring,integrated.top.bring);assert.deepEqual(il.lead,integrated.top.lead);assert.equal(il.mega,integrated.top.mega);
+  assert.equal(il.candidatePolicy.selectionOverride,false);assert.equal(il.candidatePolicy.selectionUsedHoldout,false);
+  const controlSame=d.adaptUnified(r.leadSlots,{bring:il.bring,lead:il.lead,mega:il.mega});
+  if(il.candidatePolicy.livePlanSource==='mixed-training'){
+   assert.deepEqual(il.read.alternative,controlSame.read.best);assert.equal(il.candidatePolicy.proposal.selected,'candidate');
+  }else assert.deepEqual(il.read,controlSame.read);
+  assert.equal(JSON.stringify(integrated),integratedSaved);assert.equal(JSON.stringify(p),snapshot);
+  integration.lives.push({reveal:r.leadSlots,ms:intMs,source:il.candidatePolicy.livePlanSource,reason:il.candidatePolicy.reason,coverage:il.read.coverage,validation:il.candidatePolicy.validation?.verdict??null,proposal:il.candidatePolicy.proposal});
   lives.push({reveal:r.leadSlots,ms:Math.round(ms),coverage:x.read.coverage,branches:x.metrics.branches,shadow:{status:shadow.status,verdict:shadow.verdict??null,samePlan:shadow.samePlan??null,proposal:shadow.proposal??null,deltas:shadow.deltas??null,fitFamilies:shadow.partition?.fitFamilies.length??0,heldFamilies:shadow.partition?.heldFamilies.length??0},
    accuracyBranches:x.metrics.accuracyBranches,continuationBranches:x.metrics.continuationBranches,
    changedPlan:x.read.best.key!==x.comparison.baseline.key,holdoutDelta:x.comparison.holdout.delta});
@@ -111,7 +131,7 @@ for(const c of cases){
  assert.ok(elapsed<90000,'Full unified preview diagnostic bound exceeded: '+elapsed);
  const row={team:c.team+1,opponent:c.opponent+1,ownMegaCandidates:c.megas,knownRivalDraft:c.known,
   previewMs:Math.round(elapsed),directMs:Math.round(directMs),parallel:parallelRows.map(({workers,ms})=>({workers,ms})),branches:p.metrics.branches,coverage:p.top.coverage,modes:p.scope.leadModes,
-  baselineBring:b.top.bring,unifiedBring:p.top.bring,baselineLead:b.top.lead,unifiedLead:p.top.lead,previewComparison,lives};
+  baselineBring:b.top.bring,unifiedBring:p.top.bring,baselineLead:b.top.lead,unifiedLead:p.top.lead,previewComparison,integration,lives};
  rows.push(row);console.log(JSON.stringify({status:'PASS',unifiedColdStartCase:true,...row}));
 }
 console.log(JSON.stringify({status:'PASS',unifiedColdStart:true,teams:rows.length,reveals:rows.reduce((s,x)=>s+x.lives.length,0),
@@ -129,3 +149,5 @@ assert.ok(shadows.some(s=>s.status==='conditional-comparison'),'Expected at leas
 console.log(JSON.stringify({status:'PASS',threatShadowColdStart:true,variantMode:'mixed',cases:shadows.length,comparable:shadows.filter(s=>s.status==='conditional-comparison').length,results:shadows,automaticPromotion:false,independentGameEvidence:false}));
 
 console.log(JSON.stringify({status:'PASS',mixedPreviewColdStart:true,teams:rows.length,comparisons:rows.map(r=>({team:r.team,knownRivalDraft:r.knownRivalDraft,...r.previewComparison})),automaticPromotion:false,independentGameEvidence:false}));
+
+console.log(JSON.stringify({status:'PASS',integratedColdStart:true,teams:rows.length,reveals:rows.reduce((s,x)=>s+x.integration.lives.length,0),rows:rows.map(x=>({team:x.team,knownRivalDraft:x.knownRivalDraft,...x.integration})),learningActive:false,independentGameEvidence:false}));
