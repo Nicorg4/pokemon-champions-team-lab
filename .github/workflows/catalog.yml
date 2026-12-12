@@ -16,6 +16,8 @@ on:
       - 'scripts/check_native_mechanics_source.mjs'
       - 'scripts/check_native_cold_start.mjs'
       - 'scripts/check_unified_cold_start.mjs'
+      - 'scripts/check_candidate_reveal_matrix.mjs'
+      - 'scripts/compare_native_candidates.mjs'
       - '.github/workflows/catalog.yml'
   pull_request:
     paths:
@@ -31,6 +33,8 @@ on:
       - 'scripts/check_native_mechanics_source.mjs'
       - 'scripts/check_native_cold_start.mjs'
       - 'scripts/check_unified_cold_start.mjs'
+      - 'scripts/check_candidate_reveal_matrix.mjs'
+      - 'scripts/compare_native_candidates.mjs'
       - '.github/workflows/catalog.yml'
   workflow_dispatch:
 
@@ -69,3 +73,5 @@ jobs:
           sha=$(python3 -c 'import json; print(json.load(open("private/catalog-compiler-report.json"))["sha256"])')
           python3 scripts/prepare_trial.py --catalog private/catalog/showdown-md.json --sha256 "$sha"
           python3 scripts/trial.py check
+      - run: node scripts/check_candidate_reveal_matrix.mjs private/catalog/showdown-md.json
+        timeout-minutes: 5

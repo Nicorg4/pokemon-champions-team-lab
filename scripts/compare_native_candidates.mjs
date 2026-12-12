@@ -18,10 +18,10 @@ const sameSelection=(a,b)=>!!a&&!!b&&sameSet(a.bring,b.bring)&&sameSet(a.lead,b.
 const plan=x=>x?{key:x.key,actions:structuredClone(x.actions)}:null;
 // Joint actions are a simultaneous choice, not an execution order.
 export function actionIdentity(plan){
- if(!Array.isArray(plan)||plan.length!==2||new Set(plan.map(a=>a.actor)).size!==2)return null;
+ if(!Array.isArray(plan)||plan.length!==2||plan.some(a=>!a||typeof a.actor!=='string'||typeof a.kind!=='string')||new Set(plan.map(a=>a.actor)).size!==2)return null;
  return plan.map(a=>[a.actor,a.kind,a.move??null,a.target??null,a.replacement??null]).sort((a,b)=>a[0].localeCompare(b[0],'en'));
 }
-const samePlan=(a,b)=>isDeepStrictEqual(actionIdentity(a),actionIdentity(b));
+const samePlan=(a,b)=>{const x=actionIdentity(a),y=actionIdentity(b);if(!x||!y)throw Error('Invalid joint plan identity');return isDeepStrictEqual(x,y);};
 const fingerprint=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const lockedLive=(live,locked,reveal)=>isDeepStrictEqual(selection(live),locked)&&isDeepStrictEqual(live.reveal,reveal);
 const previewView=x=>({revision:x.revision,status:x.status,selection:selection(x.top),coverage:x.top?.coverage??null,
@@ -34,7 +34,7 @@ const liveView=x=>({revision:x.revision,status:x.status,selection:selection(x),c
 function require(condition,message){if(!condition)throw Error(message);}
 export async function prepareCandidateContext(catalog,c,{workers=2}={}){
  require([0,2,4].includes(workers),'Invalid worker count');
- const {draft,rivals}=structuredClone(c),rivalDraft=structuredClone(c.rivalDraft??null);
+ const draft=structuredClone(c.draft),rivals=structuredClone(c.rivals),rivalDraft=structuredClone(c.rivalDraft??null);
  const originalInput=fingerprint({draft,rivals,rivalDraft});
  const knowledge=createNativeCatalog(catalog);
  // Match the worker's production search path and preserve the same control

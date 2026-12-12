@@ -215,3 +215,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M34.8a–c checkpoint: exact backup download, local full bounded input verification and M23/M31 same-control comparison. M34.8b 254 JS / 153 Python, real-catalog source package and exact raw backup download PASS. Older private backup structural/byte checks passed locally; no actual current Aegis, I5b, historical replay or local Chromium gate. M34.8c public PASS, full source and pinned validation pending at checkpoint. See [M34.8 checkpoint](m34-product-ux.md#m348-checkpoint-2026-12-12). M23 default/M31 experimental unchanged.
 
 - M35.1: exact pre-reveal context reuse for local candidate comparison, simultaneous plan identity, separate selected/raw held deltas and compatible optional review-preparation case limit. No engine changes. CI pending.
+
+- M35.2: 30-reveal full public matrix (hidden and supplied rival builds), locked common selection, exact-board modeled action availability and repeated-reveal/independent batch parity. See [competitive qualification](m35-competitive-qualification.md). CI pending.
