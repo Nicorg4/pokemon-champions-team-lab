@@ -226,6 +226,9 @@ def main():
                         started=time.perf_counter();page.click('#native-analyze')
                         expect(page.locator('#native-selection')).to_contain_text('M31 integrado',timeout=90000)
                         integrated_preview_ms=round((time.perf_counter()-started)*1000)
+                        integrated_timing=json.loads(page.locator('#native-analysis-status').get_attribute('data-performance'))
+                        assert integrated_timing['workers']==2 and all(integrated_timing[k]>=0 for k in ('setupMs','controlMs','mixedMs','coverageMs'))
+                        assert integrated_timing['controlMs']>0 and integrated_timing['mixedMs']>0
                         expect(page.locator('#trial-bring-cards > article')).to_have_count(4)
                         page.click('#native-save-preview')
                         expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')
@@ -275,7 +278,7 @@ def main():
     integrated_path=ROOT/'private'/'integrated-control-session.json';integrated_path.write_text(json.dumps(integrated_record))
     integrated_replay=json.loads(run(['node','scripts/replay_native.mjs',str(catalog),str(integrated_path)],timeout=120))
     assert integrated_replay['status']=='PASS' and integrated_replay['previewMatch'] and integrated_replay['liveMatch']
-    print(json.dumps({'status':'PASS','integratedSourceUI':True,'previewMs':integrated_preview_ms,'resumeMs':integrated_resume_ms,'liveMs':integrated_live_ms,'controlRank':integrated_saved['preview']['candidatePolicy']['selectedControlRank'],'previewPlanSource':integrated_saved['preview']['candidatePolicy']['previewPlanSource'],'livePlanSource':integrated_live['live']['candidatePolicy']['livePlanSource'],'sameSnapshotAfterRestart':True,'replay':integrated_replay,'learningActive':False}))
+    print(json.dumps({'status':'PASS','integratedSourceUI':True,'previewMs':integrated_preview_ms,'stageTiming':integrated_timing,'resumeMs':integrated_resume_ms,'liveMs':integrated_live_ms,'controlRank':integrated_saved['preview']['candidatePolicy']['selectedControlRank'],'previewPlanSource':integrated_saved['preview']['candidatePolicy']['previewPlanSource'],'livePlanSource':integrated_live['live']['candidatePolicy']['livePlanSource'],'sameSnapshotAfterRestart':True,'replay':integrated_replay,'learningActive':False}))
     assert data['draftRevisions'][0]['draft']==draft
     assert len(record['register']['revisions'])==2 and record['register']['revisions'][-1]['body']['kind']=='final'
     events=record['events'];pre=events['preview'];live=events['reveal'];fb=events['feedback']

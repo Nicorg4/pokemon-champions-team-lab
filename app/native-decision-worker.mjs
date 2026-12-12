@@ -15,22 +15,26 @@ self.onmessage=async event=>{
    const knowledge=createNativeCatalog(payload.catalog);
    session=createNativeDecision(knowledge,payload.draft,payload.rivals,{rivalDraft:payload.rivalDraft,settings:payload.settings,keyMode:unified?'compact':'object',pressureMode:unified?'direct':'actions'});
    const progress=p=>self.postMessage({kind:'progress',requestId,progress:p});
-   let result,controlPreview;
+   let result,controlPreview,setupEnd,controlEnd;
+   const workers=unified&&[2,4].includes(payload.workers)?payload.workers:0;
    const mixedOptions={rivalDraft:payload.rivalDraft,onProgress:p=>progress({...p,phase:'mixed'})};
-   if(unified&&[2,4].includes(payload.workers)){
-    const pool=await createLeadPool({...payload,pressureMode:'direct'},payload.workers);
+   if(workers){
+    const pool=await createLeadPool({...payload,pressureMode:'direct'},workers);
     try{
-     controlPreview=await session.analyzeUnifiedParallel(pool.execute,progress);
+     setupEnd=performance.now();
+     controlPreview=await session.analyzeUnifiedParallel(pool.execute,progress);controlEnd=performance.now();
      result=revision===INTEGRATED_DECISION_REVISION?await integratePreviewParallel(knowledge,payload.draft,payload.rivals,controlPreview,pool.execute,mixedOptions):controlPreview;
     }finally{pool.close();}
    }else{
-    controlPreview=(unified?session.analyzeUnified:session.analyze)(progress);
+    setupEnd=performance.now();
+    controlPreview=(unified?session.analyzeUnified:session.analyze)(progress);controlEnd=performance.now();
     result=revision===INTEGRATED_DECISION_REVISION?integratePreview(knowledge,payload.draft,payload.rivals,controlPreview,mixedOptions):controlPreview;
    }
-   const elapsedMs=performance.now()-started;
+   const decisionEnd=performance.now(),elapsedMs=decisionEnd-started;
    threatContext={knowledge,draft:payload.draft,rivals:payload.rivals,rivalDraft:payload.rivalDraft??null,context:payload.priorContext,preview:controlPreview,integratedPreview:revision===INTEGRATED_DECISION_REVISION?result:null,revealStarted:false,lockedSelection:null};
    let threatCoverage=null;try{threatCoverage=opponentThreatCoverage(knowledge,payload.rivals,{rivalDraft:threatContext.rivalDraft});}catch(e){threatCoverage={error:e.message};}
-   self.postMessage({kind:'analysis',requestId,result,elapsedMs,threatCoverage});
+   const timing={workers,setupMs:setupEnd-started,controlMs:controlEnd-setupEnd,mixedMs:decisionEnd-controlEnd,coverageMs:performance.now()-decisionEnd};
+   self.postMessage({kind:'analysis',requestId,result,elapsedMs,threatCoverage,timing});
   }else if(kind==='preview-challenge'){
    if(!threatContext||threatContext.revealStarted||revision!==UNIFIED_DECISION_REVISION)throw Error('Requiere preview M23 anterior al reveal');
    const {knowledge,draft,rivals,rivalDraft,preview,context}=threatContext;

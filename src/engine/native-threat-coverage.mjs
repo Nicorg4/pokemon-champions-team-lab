@@ -162,14 +162,21 @@ export function resolveRivalEntryModes(initial,facts,defenders,{supplied=false}=
  }
  return {...initial,scenarios,entryFeasibility:{adjustments,originalFamilies:initial.scenarios.length,resolvedFamilies:scenarios.length,modeledEntryOnly:true},coverage:{...initial.coverage,scenarioCount:scenarios.length}};
 }
+// Scoped to one preview input, never cached across matches or catalog changes.
+function prepareMixedUniverse(knowledge,names,{rivalDraft=null,prior=null,priorContext=null,all=null}={}){
+ const admitted=admissiblePriorObservations(prior,priorContext,names),facts=knowledge.previewFacts(names),items=knowledge.lists().items;
+ const sourceItems=new Set(items.filter(i=>!Object.keys(i.megaStone??{}).length&&itemCoverage(i.id)==='partial').map(i=>i.id));
+ return {admitted,facts,items,sourceItems,all:all??opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}),rivalDraft};
+}
 export function mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDraft=null,maxBoards=96,prior=null,priorContext=null}={}){
+ return mixedFromUniverse(prepareMixedUniverse(knowledge,names,{rivalDraft,prior,priorContext}),reveal,defenders,maxBoards);
+}
+function mixedFromUniverse({admitted,facts,items,sourceItems,all,rivalDraft},reveal,defenders,maxBoards){
  if(!Number.isInteger(maxBoards)||maxBoards<6||maxBoards>96)throw Error('Invalid threat board bound');
  if(!Array.isArray(defenders)||![4,6].includes(defenders.length)||defenders.some(d=>!d.stats||!d.types||!d.moves))throw Error('Expected four locked defenders or six preview defenders');
- const admitted=admissiblePriorObservations(prior,priorContext,names);
- const facts=knowledge.previewFacts(names),raw=revealScenarios(opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true}),reveal),initial=resolveRivalEntryModes(raw,facts,defenders,{supplied:!!rivalDraft}),base=expandReserveScenarios(initial);
+ const raw=revealScenarios(all,reveal),initial=resolveRivalEntryModes(raw,facts,defenders,{supplied:!!rivalDraft}),base=expandReserveScenarios(initial);
  if(base.scenarios.length>maxBoards)throw Error('Baseline exceeds board bound; no silent pruning');
  const seed=initial.scenarios.find(s=>s.mega===null&&s.id.endsWith('|1|base'))??initial.scenarios.find(s=>s.mega===null);
- const sourceItems=new Set(knowledge.lists().items.filter(i=>!Object.keys(i.megaStone??{}).length&&itemCoverage(i.id)==='partial').map(i=>i.id));
  const rows=[],pools=[],added=[];
  for(const f of facts.filter(f=>reveal.includes(f.slot))){
   const represented=initial.scenarios.flatMap(s=>s.pair.filter(m=>m.slot===f.slot)),source=seed?.pair.find(m=>m.slot===f.slot);
@@ -221,7 +228,7 @@ export function mixedThreatHypotheses(knowledge,names,reveal,defenders,{rivalDra
     if(!missingAbilities.includes(a.id)){row.observed.ignored.push({kind:'ability',label:a.id,reason:'not-modeled'});continue;}
     choices.push({axis:'observed',factor:'ability',key:a.id,mechanisms:['ability:'+a.id],ability:a.id,score:sessions,sessions});
    }
-   for(const {record:i,sessions} of repeated('items',knowledge.lists().items.filter(i=>possibleItems.includes(i.id)),'item'))
+   for(const {record:i,sessions} of repeated('items',items.filter(i=>possibleItems.includes(i.id)),'item'))
     choices.push({axis:'observed',factor:'item',key:i.id,mechanisms:['item:'+i.id],item:i.id,score:sessions,sessions});
    row.observed.eligible=choices.filter(c=>c.axis==='observed').map(c=>({factor:c.factor,key:c.key,sessions:c.sessions}));
   }
@@ -508,10 +515,12 @@ function preparePreviewAudit(knowledge,draft,names,preview,{rivalDraft=null,prio
  if(candidates.length<2)throw Error('Need two evaluable M23 finalists');
  for(const c of candidates)if(c.bring.length!==4||new Set(c.bring).size!==4||c.bring.some(x=>!roster.some(m=>m.slot===x))||c.lead.length!==2||new Set(c.lead).size!==2||c.lead.some(x=>!c.bring.includes(x))||c.mega!==null&&(!c.lead.includes(c.mega)||!roster.find(m=>m.slot===c.mega)?.mega))throw Error('Invalid finalist');
  const all=opponentScenarios(knowledge,names,{rivalDraft,reserveMode:true});
+ const shared=reference?null:prepareMixedUniverse(knowledge,names,{rivalDraft,prior,priorContext,all});
  const family=s=>s.id.split('|reserve|')[0];
  const universes=combinations([1,2,3,4,5,6],2).map(pair=>{
   const baselineCount=expandReserveScenarios(revealScenarios(all,pair)).scenarios.length;
-  const x=mixedThreatHypotheses(knowledge,names,pair,roster,{rivalDraft,maxBoards:Math.min(96,baselineCount+6*maxFamilies),prior,priorContext});
+  const maxBoards=Math.min(96,baselineCount+6*maxFamilies);
+  const x=shared?mixedFromUniverse(shared,pair,roster,maxBoards):mixedThreatHypotheses(knowledge,names,pair,roster,{rivalDraft,maxBoards,prior,priorContext});
   const families=[...new Set(x.added.map(family))],heldIds=new Set(families.filter((_,i)=>i%3===2));
   if(families.length>=2&&!heldIds.size)heldIds.add(families.at(-1));
   return {pair,entryFeasibility:x.entryFeasibility,baseline:x.baseline,fit:x.added.filter(s=>!heldIds.has(family(s))),held:x.added.filter(s=>heldIds.has(family(s))),fitFamilies:families.filter(id=>!heldIds.has(id)),heldFamilies:[...heldIds]};

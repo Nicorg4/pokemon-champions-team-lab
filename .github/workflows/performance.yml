@@ -1,0 +1,39 @@
+name: Integrated performance A-B
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'src/engine/native-*.mjs'
+      - 'app/native-*-worker.mjs'
+      - 'app/native-lead-pool.mjs'
+      - 'scripts/native-lead-*.mjs'
+      - 'scripts/benchmark_*.mjs'
+      - '.github/workflows/performance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integrated-ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 05491ca0183f9a4e5edd58a06fcf3a1844b1bfd9
+          path: private/perf-baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/prepare_trial.py --build-catalog --accept-upstream-risk --catalog-only
+      - run: node scripts/benchmark_integrated_preview.mjs private/catalog/showdown-md.json private/perf-baseline
+      - run: node scripts/benchmark_native_damage_cache.mjs 30000

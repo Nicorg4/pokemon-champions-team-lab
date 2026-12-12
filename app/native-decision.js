@@ -46,6 +46,7 @@ function invalidateNativeDecision(){
  if(nativeJournalEnabled){for(const id of ['selection','lead','turn','plan','adherence','result'])nativeDecisionEl('feedback-'+id).value='unknown';nativeDecisionEl('feedback-notes').value='';}
  for(const id of ['journal-status','prior-evidence','feedback-status','live-evidence'])nativeDecisionEl(id).replaceChildren();
  nativeDecisionEl('analysis-result').hidden=true;nativeDecisionEl('live-result').replaceChildren();nativeBusy(false);
+ delete nativeDecisionEl('analysis-status').dataset.performance;nativeDecisionEl('analysis-status').removeAttribute('title');
  if(had)nativeDecisionEl('analysis-status').textContent='Entradas modificadas. Ejecutá un nuevo Analyze.';
  if(typeof trialAnalysisInvalidated==='function')trialAnalysisInvalidated();
 }
@@ -116,7 +117,7 @@ function renderPlan(root,title,plan){
  }
  card.append(details);
 }
-function renderNativeAnalysis(p,ms){
+function renderNativeAnalysis(p,ms,timing){
  const root=nativeDecisionEl('analysis-result');root.hidden=false;
  nativeDecisionEl('selection').replaceChildren();
  nativeDecisionEl('ranking').replaceChildren();
@@ -144,7 +145,8 @@ function renderNativeAnalysis(p,ms){
  }
  const warnings=nativeDecisionEl('analysis-warnings');for(const w of p.warnings)warnings.append(element('p',w));
  for(const c of p.coverage)warnings.append(element('p',c.name+' · movimientos soportados '+c.supported.join(' / ')+' · excluidos '+c.unsupported.map(x=>x.id+' ('+x.reason+')').join(' / ')+' · habilidad '+c.ability+' · item '+c.item));
- nativeDecisionEl('analysis-status').textContent='Analyze nativo: '+p.ranking.length+'/15 cuartetos · '+p.metrics.branches+' ramas · '+(ms/1000).toFixed(2)+' s · experimental.';
+ const status=nativeDecisionEl('analysis-status');status.textContent='Analyze nativo: '+p.ranking.length+'/15 cuartetos · '+p.metrics.branches+' ramas · '+(ms/1000).toFixed(2)+' s · experimental.';
+ if(timing){status.dataset.performance=JSON.stringify(timing);status.title='Preparación '+(timing.setupMs/1000).toFixed(2)+' s · Control '+(timing.controlMs/1000).toFixed(2)+' s · Mixto/cierre '+(timing.mixedMs/1000).toFixed(2)+' s · '+timing.workers+' workers';}else{delete status.dataset.performance;status.removeAttribute('title');}
  nativeBusy(false);
  if(typeof trialAnalysisComplete==='function')trialAnalysisComplete(p);
 }
@@ -196,12 +198,12 @@ function startNativeDecisionWorker(input,resume=null){
       const latest=await api('native/journal/detail',{id:resume.id});
       if(worker!==nativeDecisionWorker||m.requestId!==nativeDecisionSerial)return;
       if(latest.events.preview.sha256!==resume.sha256||latest.events.reveal||latest.events.feedback)throw Error('La sesión cambió. Revisá el historial actualizado.');
-      nativeRecordedId=resume.id;nativePriorReceipt={previewId:resume.id,previewSha256:latest.events.preview.sha256,cutoff:latest.events.preview.availableAt};nativeAnalysis=resume.preview;renderNativeAnalysis(nativeAnalysis,m.elapsedMs);renderThreatCoverage(m.threatCoverage);
+      nativeRecordedId=resume.id;nativePriorReceipt={previewId:resume.id,previewSha256:latest.events.preview.sha256,cutoff:latest.events.preview.availableAt};nativeAnalysis=resume.preview;renderNativeAnalysis(nativeAnalysis,m.elapsedMs,m.timing);renderThreatCoverage(m.threatCoverage);
       nativeDecisionEl('journal-status').textContent='Preview registrado · recuperado sin reescritura · '+latest.events.preview.availableAt;
       const recoveredSerial=nativeDecisionSerial;
       try{const evidence=await api('native/journal/evidence',{id:resume.id});if(recoveredSerial===nativeDecisionSerial&&nativeRecordedId===resume.id){renderPriorEvidence(evidence);await renderPriorOpponentObservations(resume.id,recoveredSerial);}}catch(e){if(recoveredSerial===nativeDecisionSerial)nativeDecisionEl('prior-evidence').textContent='Evidencia previa no disponible: '+e.message;}
      }catch(e){if(worker!==nativeDecisionWorker)return;invalidateNativeDecision();nativeDecisionEl('analysis-status').textContent=e.message;}
-    }else{nativeAnalysis=m.result;renderNativeAnalysis(m.result,m.elapsedMs);renderThreatCoverage(m.threatCoverage);}
+    }else{nativeAnalysis=m.result;renderNativeAnalysis(m.result,m.elapsedMs,m.timing);renderThreatCoverage(m.threatCoverage);}
    }
    if(m.kind==='quartet-progress')nativeDecisionEl('quartet-result').textContent='Cuartetos '+m.progress.completed+'/'+m.progress.total+' · '+m.progress.branches+' ramas…';
    if(m.kind==='quartet-comparison'){nativeQuartetComparison=m.result;renderNativeQuartets(m.result,m.elapsedMs);nativeBusy(false);}

@@ -211,3 +211,14 @@ test('mixed fit parallel assembly preserves full audit and keeps held boards out
  await assert.rejects(auditPreviewFinalistsParallel(k,draft,names,preview,async()=>[],options),/Incomplete mixed/);
  await assert.rejects(auditPreviewFinalistsParallel(k,draft,names,preview,async(tasks,done)=>(await execute(tasks,done)).reverse(),options),/Invalid mixed task result/);
 });
+
+test('preview shared universe matches regeneration and does not retain input across calls',()=>{
+ const {k,draft}=setup(),names=draft.members.map(m=>m.name),a={rank:1,bring:[1,2,3,4],lead:[1,2],mega:null},b={rank:2,bring:[1,2,3,5],lead:[1,2],mega:null},preview={revision:'native-decision-m23-v1',top:a,ranking:[a,b]};
+ const options={maxFinalists:2,maxFamilies:2,responseCap:2},before=JSON.stringify(draft);
+ const unknown=auditPreviewFinalists(k,draft,names,preview,options);
+ const supplied=auditPreviewFinalists(k,draft,names,preview,{...options,rivalDraft:draft});
+ assert.deepEqual(supplied,auditPreviewFinalists(k,draft,names,preview,{...options,rivalDraft:draft,reference:true}));
+ assert.ok(supplied.partition.every(p=>!p.fit.length&&!p.held.length));
+ assert.deepEqual(unknown,auditPreviewFinalists(k,draft,names,preview,options));
+ assert.equal(JSON.stringify(draft),before);
+});
