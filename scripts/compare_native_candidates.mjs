@@ -16,6 +16,12 @@ const selection=x=>x?{bring:[...x.bring],lead:[...x.lead],mega:x.mega}:null;
 const sameSet=(a,b)=>a.length===b.length&&a.every(v=>b.includes(v));
 const sameSelection=(a,b)=>!!a&&!!b&&sameSet(a.bring,b.bring)&&sameSet(a.lead,b.lead)&&a.mega===b.mega;
 const plan=x=>x?{key:x.key,actions:structuredClone(x.actions)}:null;
+// Joint actions are a simultaneous choice, not an execution order.
+export function actionIdentity(plan){
+ if(!Array.isArray(plan)||plan.length!==2||new Set(plan.map(a=>a.actor)).size!==2)return null;
+ return plan.map(a=>[a.actor,a.kind,a.move??null,a.target??null,a.replacement??null]).sort((a,b)=>a[0].localeCompare(b[0],'en'));
+}
+const samePlan=(a,b)=>isDeepStrictEqual(actionIdentity(a),actionIdentity(b));
 const fingerprint=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const lockedLive=(live,locked,reveal)=>isDeepStrictEqual(selection(live),locked)&&isDeepStrictEqual(live.reveal,reveal);
 const previewView=x=>({revision:x.revision,status:x.status,selection:selection(x.top),coverage:x.top?.coverage??null,
@@ -26,7 +32,7 @@ const liveView=x=>({revision:x.revision,status:x.status,selection:selection(x),c
  primary:plan(x.read.best),alternative:plan(x.read.alternative),policy:x.candidatePolicy?{
   planSource:x.candidatePolicy.livePlanSource,reason:x.candidatePolicy.reason,validation:x.candidatePolicy.validation??null}:null});
 function require(condition,message){if(!condition)throw Error(message);}
-export async function compareCase(catalog,c,{workers=2}={}){
+export async function prepareCandidateContext(catalog,c,{workers=2}={}){
  require([0,2,4].includes(workers),'Invalid worker count');
  const {draft,rivals}=structuredClone(c),rivalDraft=structuredClone(c.rivalDraft??null);
  const originalInput=fingerprint({draft,rivals,rivalDraft});
@@ -47,11 +53,16 @@ export async function compareCase(catalog,c,{workers=2}={}){
   require(fingerprint(m23)===frozen,'M31 mutated the M23 preview');
  }finally{if(pool)await pool.close();}
  const previews=[fingerprint(m23),fingerprint(m31)],a=selection(m23.top),b=selection(m31.top);
- const base={id:c.id,scope:'explicit-current-build-diagnostic',m23:previewView(m23),m31:previewView(m31),setupMs,controlMs,mixedMs,
+ const base={scope:'explicit-current-build-diagnostic',m23:previewView(m23),m31:previewView(m31),setupMs,controlMs,mixedMs,
   bringChanged:a&&b?!sameSet(a.bring,b.bring):null,leadChanged:a&&b?!sameSet(a.lead,b.lead):null,megaChanged:a&&b?a.mega!==b.mega:null};
  require(m31.candidatePolicy.learningActive===false&&m31.candidatePolicy.selectionUsedHoldout===false,'Unexpected M31 preview policy');
  require(fingerprint({draft,rivals,rivalDraft})===originalInput,'Preview mutated inputs');
- if(!a||!b)return {...base,supported:false,reason:'no-supported-preview'};
+ return {knowledge,draft,rivals,rivalDraft,session,m23,m31,a,b,base,originalInput,previews};
+}
+export function compareReveal(context,c){
+ const {knowledge,draft,rivals,rivalDraft,session,m23,m31,a,b,base,originalInput,previews}=context;
+ const row={id:c.id,...structuredClone(base)};
+ if(!a||!b)return {...row,supported:false,reason:'no-supported-preview'};
  // This happens only AFTER both previews were generated. Actual selection
  // is optional, not inferred from a prior result or old team.
  const reveal=[...c.reveal],locked=structuredClone(c.actualSelection??a);
@@ -68,23 +79,35 @@ export async function compareCase(catalog,c,{workers=2}={}){
  }
  require(fingerprint(m23)===previews[0]&&fingerprint(m31)===previews[1],'Reveal mutated preview');
  require(fingerprint({draft,rivals,rivalDraft})===originalInput,'Live mutated inputs');
- return {...base,reveal,lockedSelection:locked,selectionSource:c.actualSelection?'explicit-actual-selection':'M23-preview-control',
+ return {...row,reveal,lockedSelection:locked,selectionSource:c.actualSelection?'explicit-actual-selection':'M23-preview-control',
   supported:!!(control.read.best&&candidate.read.best&&(!own||own.read.best)),previewSnapshotsUnchanged:true,
   common:{m23:liveView(control),m31:liveView(candidate),controlLiveMs,candidateLiveMs,
-   primaryChanged:control.read.best&&candidate.read.best?!isDeepStrictEqual(control.read.best.plan,candidate.read.best.plan):null},
+   primaryChanged:control.read.best&&candidate.read.best?!samePlan(control.read.best.plan,candidate.read.best.plan):null,
+   selectedHeldDelta:candidate.candidatePolicy.proposal?.heldDelta??null,
+   rawChallengerHeldDelta:candidate.candidatePolicy.validation?.deltas?.held??null},
   ownM31:own?{live:liveView(own),ms:ownMs,pairedComparison:false}:null};
+}
+export async function compareCase(catalog,c,options={}){
+ return compareReveal(await prepareCandidateContext(catalog,c,options),c);
 }
 export async function compareCandidates(catalog,pack,{workers=2}={}){
  const cases=readCases(pack);require(cases.length<=10,'Use at most 10 explicit cases per review');
- const before=fingerprint(pack),rows=[];
+ const before=fingerprint(pack),rows=[],contexts=new Map();
  for(const c of cases){
+  // A context is exactly the information available before reveal. Do not
+  // pool similar builds, use post-reveal labels, or retain across calls.
+  const key=JSON.stringify([c.draft,c.rivals,c.rivalDraft??null]);
   // A per-case failure is not a PASS or a skipped denominator.
-  try{rows.push(await compareCase(catalog,c,{workers}));}
+  try{
+   const reused=contexts.has(key);
+   if(!reused)contexts.set(key,await prepareCandidateContext(catalog,c,{workers}));
+   rows.push({...compareReveal(contexts.get(key),c),previewReused:reused});
+  }
   catch(e){rows.push({id:c.id,supported:false,reason:/deadline|timeout/i.test(String(e?.message))?'timeout':'case-failed'});}
  }
  require(fingerprint(pack)===before,'Input case pack mutated');
  const count=f=>rows.filter(f).length;
- const summary={cases:rows.length,supported:count(r=>r.supported),failed:count(r=>!r.supported),timeouts:count(r=>r.reason==='timeout'),
+ const summary={cases:rows.length,previewContexts:contexts.size,reusedPreviews:count(r=>r.previewReused===true),supported:count(r=>r.supported),failed:count(r=>!r.supported),timeouts:count(r=>r.reason==='timeout'),
   bringChanged:count(r=>r.bringChanged===true),leadChanged:count(r=>r.leadChanged===true),megaChanged:count(r=>r.megaChanged===true),
   sameSelectionPrimaryChanged:count(r=>r.common?.primaryChanged===true),previewSnapshotsUnchanged:count(r=>r.previewSnapshotsUnchanged),
   historicalReplayVerified:false,officialLegality:'unknown',competitiveSuperiorityVerified:false,learningActive:false,automaticPromotion:false};

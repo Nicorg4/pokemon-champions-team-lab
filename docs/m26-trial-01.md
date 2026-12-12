@@ -118,3 +118,5 @@ Use an explicitly prepared `team-lab-private-review-v1` case pack (see `prepare_
     node scripts/compare_native_candidates.mjs private/catalog/showdown-md.json YOUR_CATALOG_SHA256 private/cases.json private/new-candidate-review.json 2
 
 The aggregate stdout contains counts; the detailed report is private, contains selection/actions, and must not be committed. A successful comparison means supported decisions with locked same-selection Live and unchanged preview snapshots, not real tactical superiority. No historical replay, learning or promotion.
+
+M35.1: prepare a case pack with the optional final argument `10` for the M23/M31 comparator (the legacy comparator still supports 30). The comparator reuses a preview only within the exact same ordered draft, rival identities and supplied rival build context in one run. Reuse is counted separately; per-row Analyze times describe the shared computation, not additional elapsed time. Joint plan comparison ignores action display/order while retaining move, actor, target and replacement. Raw challenger held delta and actually selected held delta are distinct diagnostics.

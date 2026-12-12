@@ -58,11 +58,12 @@ function bounded(path,max){
  return readFileSync(path);
 }
 export function main(args=process.argv.slice(2)){
- if(args.length!==6)throw Error('Usage: prepare_native_review.mjs CATALOG SHA256 BACKUP DRAFT TEAM_KEY NEW_PRIVATE_CASES_JSON');
- const [catalog,sha,backup,draft,team,out]=args,raw=bounded(catalog,16*1024*1024);
+ if(args.length!==6&&args.length!==7)throw Error('Usage: prepare_native_review.mjs CATALOG SHA256 BACKUP DRAFT TEAM_KEY NEW_PRIVATE_CASES_JSON [LIMIT]');
+ const [catalog,sha,backup,draft,team,out,limitArg='30']=args,raw=bounded(catalog,16*1024*1024);
+ const limit=Number(limitArg);if(!Number.isInteger(limit)||limit<1||limit>30||String(limit)!==limitArg)throw Error('Invalid case limit');
  if(!/^[0-9a-f]{64}$/.test(sha)||createHash('sha256').update(raw).digest('hex')!==sha)throw Error('Catalog fingerprint mismatch');
  const source=bounded(backup,128*1024*1024),result=prepareCases(createNativeCatalog(JSON.parse(raw)),JSON.parse(source),JSON.parse(bounded(draft,65536)),team,
-  {sourceSha256:createHash('sha256').update(source).digest('hex')});
+  {sourceSha256:createHash('sha256').update(source).digest('hex'),limit});
  const dest=resolve(out);
  if(!dest.split(sep).includes('private')||!dest.endsWith('.json'))throw Error('Use a new private JSON path');
  mkdirSync(dirname(dest),{recursive:true,mode:0o700});
