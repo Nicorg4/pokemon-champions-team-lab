@@ -199,3 +199,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M34.4: Stats category/source navigation, known W/L denominators and separate historical panels. CI pending.
 
 - M34.5: native log queue shortcuts, separate Damage/Speed subviews and builder-to-Speed routing, computed damage range visualization. CI pending.
+
+- M34.6: actual Chromium screenshot-driven briefing/editor density correction and first-viewport acceptance; original HTML equivalence still not verified. CI pending.

@@ -222,7 +222,7 @@ function registerQuickActor(s,side,slot,root){
  else row.append(element('span',''));
  const identity=registerNode('div','register-quick-identity');identity.append(element('strong',name));row.append(identity);
  const controls=registerNode('div','register-quick-controls');row.append(controls);
- const kind=registerSelect(controls,'Acción observada',[{value:'unknown',label:'Sin registrar'},{value:'move',label:'Move'},{value:'switch',label:'Switch'},{value:'none',label:'No actuó'}],a.actionType,v=>{registerQuickAction(s,side,slot,v);registerChange(s,true);});
+ const kind=registerSelect(controls,'Acción observada',[{value:'unknown',label:'Sin dato'},{value:'move',label:'Move'},{value:'switch',label:'Switch'},{value:'none',label:'No actuó'}],a.actionType,v=>{registerQuickAction(s,side,slot,v);registerChange(s,true);});
  kind.setAttribute('aria-label','Acción observada');
  const snapshot=s.record.events.preview.body.input;
  const ownMoves=snapshot.draft.members[slot-1]?.moves??[];

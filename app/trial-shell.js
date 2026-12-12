@@ -49,7 +49,7 @@ function syncTrialBattleSubview(){
 // handlers; a jump never records a preview/reveal or starts a worker.
 function syncTrialBriefingStatus(){
  const root=$('trial-briefing-progress');if(!root||!trialShell)return;
- const status=$('trial-briefing-progress-label'),jump=$('trial-briefing-jump');
+ const status=$('trial-briefing-progress-label'),jump=$('trial-briefing-jump'),save=$('native-save-preview');
  const slots=['native-reveal-1','native-reveal-2'].map(id=>Number($(id).value)).filter(Boolean);
  let label,target,phase;
  if(nativeFeedbackRecorded){phase='feedback';label='Feedback registrado';target='trial-new-match';}
@@ -59,10 +59,13 @@ function syncTrialBriefingStatus(){
  else {phase='preview';label='Preview calculado · guardalo antes del reveal';target='native-save-preview';}
  if(!nativeAnalysis?.top){root.hidden=true;return;}
  root.hidden=false;root.dataset.phase=phase;
+ const wasFocused=document.activeElement===save;
+ save.hidden=phase!=='preview';jump.hidden=phase==='preview';
  const pending=nativeDecisionBusy||nativeSaving;
  status.textContent=pending?'Operación en curso · '+label:label;
  jump.dataset.target=target;jump.textContent=phase==='register'?'Ir a Register':phase==='feedback'?'Ir a nueva partida':phase==='reveal'&&slots.length<2?'Ir al reveal':phase==='reveal'?'Ir a adaptar T1':phase==='live'?'Ir a registrar reveal':'Ir a guardar preview';
  jump.disabled=pending||!!$(target)?.disabled;
+ if(wasFocused&&save.hidden&&!jump.disabled)jump.focus({preventScroll:true});
 }
 function trialJumpToControl(){
  const target=$($('trial-briefing-jump').dataset.target);
@@ -261,11 +264,15 @@ function initTrialShell(state){
  // Show the existing conditional plan before technical ranking, without
  // changing its picker, hypotheses, score or journal requirements.
  const analysisRoot=$('native-analysis-result');
- analysisRoot.prepend($('native-record-preview'),previewReads);
+ const original=shellNode('div','trial-original-lineup',null,'trial-original-lineup');
+ original.append(bringHeading,$('trial-bring-cards'));
+ const overview=shellNode('div','trial-briefing-overview',null,'trial-briefing-overview');
+ overview.append(original,previewReads);
+ analysisRoot.prepend(overview,alternatives,selected,$('native-record-preview'));
  const progress=shellNode('div','trial-briefing-progress',null,'trial-briefing-progress');progress.hidden=true;
  const progressLabel=shellNode('span','trial-briefing-progress-label');progressLabel.setAttribute('role','status');
- progress.append(progressLabel,shellButton('trial-briefing-jump','Ir al siguiente paso',trialJumpToControl));
- bringHeading.before(progress);
+ progress.append(progressLabel,$('native-save-preview'),shellButton('trial-briefing-jump','Ir al siguiente paso',trialJumpToControl));
+ analysisRoot.before(progress);
  const liveInputs=$('native-live-inputs');
  const revealPanel=shellNode('div','trial-reveal-panel',null,'trial-reveal-panel');
  revealPanel.hidden=true;revealPanel.append(element('h3','Select the revealed rival lead'),shellNode('p','trial-reveal-count',null,'muted'),shellNode('div','trial-reveal-cards',null,'trial-reveal-cards'));
@@ -277,7 +284,7 @@ function initTrialShell(state){
  if(!liveTitle||liveIntro?.tagName!=='P')throw Error('Falta el bloque Live T1');
  const liveSection=shellNode('div','trial-live-workspace',null,'trial-live-workspace');
  liveSection.append(liveTitle,liveIntro,revealPanel,liveInputs,$('native-adapt'),$('native-export-analysis'),$('native-live-result'),$('native-record-live'));
- previewReads.after(liveSection);
+ $('native-record-preview').after(liveSection);
  const manual=shellNode('details','trial-manual-reveal');manual.append(element('summary','Manual rival lead selection'),$('native-reveal-1').closest('label'),$('native-reveal-2').closest('label'));liveInputs.append(manual);
 
  own.querySelector('h2').textContent='1. Choose your team';
@@ -702,12 +709,14 @@ function renderTrialRivalRead(){
 }
 function renderTrialRecommendation(p){
  const root=$('trial-bring-cards');if(!root)return;root.replaceChildren();
+ $('trial-original-lineup').hidden=!p.top;
  if(!p.top){$('trial-alternatives').replaceChildren();$('trial-live-selection').textContent='';syncTrialBriefingStatus();return;}
  // Always label the original recommended lineup, not an edited live selection.
  for(const slot of [...p.top.lead,...p.top.bring.filter(s=>!p.top.lead.includes(s))]){
   const m=p.roster.find(x=>x.slot===slot),card=shellNode('article',null,null,'trial-mon');
   card.dataset.position=p.top.lead.includes(slot)?'lead':'back';card.dataset.slot=String(slot);
-  card.append(element('small',card.dataset.position==='lead'?'LEAD':'BACK'),trialSprite((p.top.mega===slot&&m?.mega)||m?.name||'','trial-bring-art'),element('h3',m?.name??String(slot)));
+  const artName=(p.top.mega===slot&&m?.mega)||m?.name||'';
+  card.append(element('small',card.dataset.position==='lead'?'LEAD':'BACK'),trialSprite(artName,'trial-bring-art'),element('h3',m?.name??String(slot)));
   const types=shellNode('div',null,null,'trial-rival-type');
   const activeName=p.top.mega===slot&&m?.mega?m.mega:m?.name;
   for(const t of nativeKnowledge.getOptions(activeName||'')?.species.types??[]){const badge=shellNode('span',null,t,'trial-type');badge.dataset.type=t.toLowerCase();types.append(badge);}

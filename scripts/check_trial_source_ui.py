@@ -73,7 +73,7 @@ def main():
             for selector in selectors:expect(page.locator(selector)).to_be_visible()
             page.evaluate('()=>window.scrollTo(0,0)')
             if width>=1101:
-                for selector in ({'01-real-catalog-team':['#trial-roster','#trial-continue'],'03-real-catalog-preview':['#native-rivals','#native-analyze']}.get(name,[])):
+                for selector in ({'01-real-catalog-team':['#trial-roster','#trial-continue'],'03-real-catalog-preview':['#native-rivals','#native-analyze'],'04-real-catalog-recommendation':['#trial-bring-cards','#native-save-preview','#native-preview-reads .native-plan-action:first-child']}.get(name,[])):
                     bounds=page.locator(selector).bounding_box()
                     assert bounds and bounds['y']>=0 and bounds['y']+bounds['height']<=height+1,(name,width,selector,bounds)
                 if capture:page.screenshot(path=str(capture/(name+'-viewport-'+str(width)+'.png')))
@@ -106,6 +106,16 @@ def main():
                         page.click('#trial-edit-0')
                         expect(page.locator('#trial-editor')).to_be_visible()
                         shot(page,'02-real-catalog-editor')
+                        page.set_viewport_size({'width':1366,'height':768})
+                        for selector in ['#trial-editor-close','#native-0-HP','#native-0-Spe']:
+                            bounds=page.locator(selector).bounding_box()
+                            assert bounds and bounds['y']>=0 and bounds['y']+bounds['height']<=768,(selector,bounds)
+                        if capture:page.screenshot(path=str(capture/'02-real-catalog-editor-viewport-1366.png'))
+                        page.set_viewport_size({'width':390,'height':844})
+                        assert page.locator('#trial-editor').evaluate('n=>n.scrollWidth<=n.clientWidth+1')
+                        page.locator('#native-0-Spe').scroll_into_view_if_needed()
+                        expect(page.locator('#trial-editor-close')).to_be_visible()
+                        page.set_viewport_size({'width':1600,'height':900})
                         page.click('#trial-editor-cancel')
                         with page.expect_download() as dl:page.click('#native-export')
                         assert json.loads(Path(dl.value.path()).read_text())==draft
@@ -132,8 +142,8 @@ def main():
                         shot(page,'04-real-catalog-recommendation')
                         layout(page,'04-real-catalog-recommendation',['#trial-bring-cards','#trial-option-0','#native-read-picker'])
                         expect(page.locator('#trial-briefing-progress')).to_have_attribute('data-phase','preview')
-                        page.click('#trial-briefing-jump')
-                        expect(page.locator('#native-save-preview')).to_be_focused()
+                        expect(page.locator('#trial-briefing-jump')).to_be_hidden()
+                        expect(page.locator('#native-save-preview')).to_be_visible()
                         expect(page.locator('#native-adapt')).to_be_disabled()
                         page.click('#native-save-preview')
                         expect(page.locator('#native-journal-status')).to_contain_text('Preview registrado')

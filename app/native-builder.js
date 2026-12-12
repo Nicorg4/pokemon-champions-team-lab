@@ -30,14 +30,14 @@ function nativeDraw(draft){
  draft.members.forEach((m,i)=>{
   const panel=element('details');panel.className='draft-build';panel.open=i===0;
   const heading=element('summary','Slot '+(i+1)+(m.name?' · '+m.name:''));panel.append(heading);
-  const fields=element('div');fields.className='fields';panel.append(fields);
+  const fields=element('div');fields.className='fields native-build-fields';panel.append(fields);
   const f={};const select=(key,label,values)=>f[key]=nativeSelect(fields,label,'native-'+i+'-'+key,values,m[key]);
   select('name','Especie',nativeLists.species.map(s=>s.name));select('item','Item',nativeLists.items.map(s=>s.name));
   select('nature','Nature',nativeLists.natures);
   select('ability','Ability',[]);select('megaForm','Forma Mega',[]);select('megaAbility','Mega Ability',[]);
-  const moveFields=element('div');moveFields.className='fields';panel.append(element('strong','Moves'),moveFields);
+  const moveFields=element('div');moveFields.className='fields native-build-moves';panel.append(element('strong','Moves'),moveFields);
   f.moves=m.moves.map((v,j)=>nativeSelect(moveFields,'Move '+(j+1),'native-'+i+'-move-'+j,[],v));
-  const points=element('div');points.className='fields';panel.append(element('strong','Stat Points'),points);
+  const points=element('div');points.className='fields native-build-points';panel.append(element('strong','Stat Points'),points);
   f.points={};const budget=element('p');panel.append(budget);
   function updateBudget(){const values=nativeStats.map(k=>f.points[k].valueAsNumber),total=values.reduce((a,b)=>a+b,0);
    budget.textContent='Asignados: '+total+' / 66';budget.className=values.some(n=>!Number.isInteger(n)||n<0||n>32)||total>66?'invalid-budget':'muted';}
