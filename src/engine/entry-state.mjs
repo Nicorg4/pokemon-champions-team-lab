@@ -2,7 +2,8 @@
 // Does not choose event order, infer rival abilities, or implement full combat.
 export const STAGE_KEYS=Object.freeze(['Atk','Def','SpA','SpD','Spe','accuracy','evasion']);
 const combatStats=STAGE_KEYS.slice(0,5);
-const blank=()=>Object.fromEntries(STAGE_KEYS.map(k=>[k,0]));
+// Fresh independent object in the declared STAGE_KEYS order.
+const blank=()=>({Atk:0,Def:0,SpA:0,SpD:0,Spe:0,accuracy:0,evasion:0});
 const clamp=n=>Math.max(-6,Math.min(6,n));
 const abilityKey=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 // Species IDs are an explicit restriction of the Commander mechanic, not a

@@ -5,7 +5,7 @@ import {combinations,opponentScenarios,revealScenarios,reserveScenarios,expandRe
 import {initializeBoard,actionCandidates,simulateTurn,replaceFainted,baseAccuracyBranches,createDamageOracle,actionThreat,boardValue} from './native-turn.mjs';
 export const NATIVE_DECISION_REVISION='native-decision-m16-v1';
 export const UNIFIED_DECISION_REVISION='native-decision-m23-v1';
-const key=a=>[a.actor,a.move??'',a.target??'',...(a.replacement?[a.replacement]:[])].join(':');
+const key=a=>`${a.actor??''}:${a.move??''}:${a.target??''}${a.replacement?':'+a.replacement:''}`;
 const planKey=p=>p.map(key).sort().join('|');
 const pairKey=xs=>xs.map(x=>typeof x==='number'?x:x.slot).sort((a,b)=>a-b).join(':');
 const sum=xs=>xs.reduce((a,b)=>a+b,0);
@@ -21,7 +21,8 @@ function actionsFor(b,side){
  return pair.length===2?pair.map(a=>actionCandidates(b,a)):[[],[]];
 }
 function planThreat(b,p,oracle){return sum(p.map(a=>actionThreat(b,a,oracle)));}
-function boundedPlans(board,side,oracle,max,optimize=false){
+// Exported for differential coverage; callers still use the same bounds.
+export function boundedPlans(board,side,oracle,max,optimize=false){
  const [a,b]=actionsFor(board,side);
  if(!a.length||!b.length)return {plans:[],total:0};
  const threatMemo=optimize?new Map():null;
@@ -33,32 +34,37 @@ function boundedPlans(board,side,oracle,max,optimize=false){
    return threatMemo.get(k);
   }));
  }
- const all=joint(a,b).filter(p=>!p[0].replacement||p[0].replacement!==p[1].replacement).map(p=>({p,key:planKey(p),threat:threat(p)}));
+ // Each action object is local to this candidate enumeration and never
+ // mutated. Reuse its exact original key, including distinct replacements.
+ const keys=new Map([...a,...b].map(x=>[x,key(x)]));
+ const actionKey=x=>keys.get(x);
+ const all=joint(a,b).filter(p=>!p[0].replacement||p[0].replacement!==p[1].replacement).map(p=>({p,key:[actionKey(p[0]),actionKey(p[1])].sort().join('|'),threat:threat(p)}));
  const ordered=sorted(all,(a,b)=>b.threat-a.threat||a.key.localeCompare(b.key,'en'));
  const selected=new Map();
  const add=row=>{if(row&&selected.size<max)selected.set(row.key,row.p);};
+ const findAndAdd=predicate=>{if(selected.size<max)add(ordered.find(predicate));};
  // First preserve best immediate offense and both focus-fire alternatives.
  add(ordered[0]);
  for(const target of board.actors.filter(x=>x.side!==side&&x.hp>0).map(x=>x.id))
-  add(ordered.find(x=>x.p.every(a=>a.kind==='damage'&&(a.target===target||a.target===null))));
+  findAndAdd(x=>x.p.every(a=>a.kind==='damage'&&(a.target===target||a.target===null)));
  // Keep distinct control actions on both sides of the pair, and joint
  // control+control where supported. No claim that this is exhaustive minimax.
  const strategic=[a,b].flatMap(list=>list.filter(x=>isControl(board,x)));
  const priorityKinds=['switch','parting','tailwind','trickroom','taunt','redirect','damage','help','protect','screen','wideguard','quickguard','boost','status','weather','terrain','heal'];
- strategic.sort((x,y)=>priorityKinds.indexOf(x.kind)-priorityKinds.indexOf(y.kind)||key(x).localeCompare(key(y),'en'));
+ strategic.sort((x,y)=>priorityKinds.indexOf(x.kind)-priorityKinds.indexOf(y.kind)||actionKey(x).localeCompare(actionKey(y),'en'));
  if(board.reserves){
   // Preserve a switch and pivot option for each actor before filling by
   // control priority. This is a bounded search, not exhaustive minimax.
   for(const list of [a,b]){
    for(const kind of ['switch','pivot']){
     const options=list.filter(x=>kind==='switch'?x.kind==='switch':x.kind!=='switch'&&x.replacement);
-    add(ordered.find(x=>x.p.some(y=>options.some(z=>key(z)===key(y)))));
+    if(selected.size<max){const optionKeys=new Set(options.map(actionKey));findAndAdd(x=>x.p.some(y=>optionKeys.has(actionKey(y))));}
    }
   }
  }
- for(const action of strategic)add(ordered.find(x=>x.p.some(y=>key(y)===key(action))));
- add(ordered.find(x=>x.p.every(y=>isControl(board,y))));
- for(const row of ordered)add(row);
+ for(const action of strategic){if(selected.size>=max)break;findAndAdd(x=>x.p.some(y=>actionKey(y)===actionKey(action)));}
+ findAndAdd(x=>x.p.every(y=>isControl(board,y)));
+ for(const row of ordered){if(selected.size>=max)break;add(row);}
  return {plans:[...selected.values()],total:all.length};
 }
 // M22: audit the bounded pool against a common, broader response universe.

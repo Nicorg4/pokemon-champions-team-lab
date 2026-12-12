@@ -5,6 +5,7 @@ on:
     branches: [develop]
     paths:
       - 'src/engine/native-*.mjs'
+      - 'src/engine/entry-state.mjs'
       - 'app/native-*-worker.mjs'
       - 'app/native-lead-pool.mjs'
       - 'scripts/native-lead-*.mjs'
@@ -25,7 +26,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 05491ca0183f9a4e5edd58a06fcf3a1844b1bfd9
+          ref: 35d004d15c914c8ece6aaac6842d056ca7841001
           path: private/perf-baseline
           persist-credentials: false
       - uses: actions/setup-node@v4

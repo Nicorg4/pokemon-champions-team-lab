@@ -9,6 +9,8 @@ import {moveCapability,WEATHER_ABILITIES,TERRAIN_ABILITIES,IMMUNE_ABILITIES,PRIO
 const ONE=4096,HALF=2048,BOOST=6144,DOUBLE=8192,QUARTER=1024,SCREEN=2732;
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const blank=()=>({Atk:0,Def:0,SpA:0,SpD:0,Spe:0});
+// Resolved entry state has two extra accuracy fields not used by T1 actors.
+const projectStages=s=>({Atk:s.Atk,Def:s.Def,SpA:s.SpA,SpD:s.SpD,Spe:s.Spe});
 const other=s=>s==='ours'?'rival':'ours';
 const live=a=>a.hp>0&&!a.swallowedBy;
 const able=a=>live(a)&&!a.blocked&&!a.flinch;
@@ -113,7 +115,7 @@ export function initializeBoard(own,rivals,ownMega=null,rivalMega=null,{ownReser
  function sync(){
   for(const a of b.actors){
    const e=eb.actors.find(x=>x.id===a.id);
-   a.stages=Object.fromEntries(Object.keys(blank()).map(k=>[k,e.stages[k]]));
+   a.stages=projectStages(e.stages);
    a.swallowedBy=e.swallowedBy;a.blocked=e.actionBlockedTurn===eb.turn;a.slowStartTurns=e.slowStartTurns;a.commanded=e.commanded;
   }
  }
@@ -166,7 +168,7 @@ function activateReplacement(b,a){
   const defenses=Object.fromEntries(active(b,other(a.side)).map(d=>[d.id,{Def:fixedStat(d.stats.Def,d.stages.Def),SpD:fixedStat(d.stats.SpD,d.stages.SpD)}]));
   eb=applyEntryEvent(eb,{type:'activate',id:a.id,defenses});
  }
- for(const e of eb.actors){const x=find(b,e.id);x.stages=Object.fromEntries(Object.keys(blank()).map(k=>[k,e.stages[k]]));x.slowStartTurns=e.slowStartTurns;}
+ for(const e of eb.actors){const x=find(b,e.id);x.stages=projectStages(e.stages);x.slowStartTurns=e.slowStartTurns;}
  abilityEntry(b,a);
  // Seeds also trigger for a new grounded or airborne holder when the
  // matching terrain already exists; consumption persists on the bench.
@@ -175,7 +177,7 @@ function activateReplacement(b,a){
  }
  for(const e of eb.actors){const x=find(b,e.id);Object.assign(e.stages,x.stages);}
  eb=applyEntryEvent(eb,{type:'commander-check'});
- for(const e of eb.actors){const x=find(b,e.id);x.stages=Object.fromEntries(Object.keys(blank()).map(k=>[k,e.stages[k]]));x.swallowedBy=e.swallowedBy;x.commanded=e.commanded;x.blocked=e.actionBlockedTurn===b.turn;}
+ for(const e of eb.actors){const x=find(b,e.id);x.stages=projectStages(e.stages);x.swallowedBy=e.swallowedBy;x.commanded=e.commanded;x.blocked=e.actionBlockedTurn===b.turn;}
 }
 function replaceActor(b,a,replacement,{forced=false,pivot=false}={}){
  const incoming=reserveOptions(b,a).find(x=>x.id===replacement);
@@ -200,6 +202,8 @@ function immune(a,d,m){
  if(m.type==='Ground'&&item(d,'airballoon'))return true;
  return IMMUNE_ABILITIES[d.ability]===m.type;
 }
+const LOW_HP_TYPES={overgrow:'Grass',blaze:'Fire',torrent:'Water',swarm:'Bug'};
+const TERRAIN_TYPES={grassy:'Grass',electric:'Electric',psychic:'Psychic'};
 function powerModifiers(b,a,d,m){
  const mods=[];
  if(TYPE_ITEMS[a.item]===m.type&&!a.consumed)mods.push(4915);
@@ -209,8 +213,8 @@ function powerModifiers(b,a,d,m){
  if(a.ability==='ironfist'&&flags(m,'punch'))mods.push(4915);
  if(a.ability==='toughclaws'&&flags(m,'contact'))mods.push(5325);
  if(a.ability==='flashfire'&&a.flashFire&&m.type==='Fire')mods.push(BOOST);
- if(a.hp*3<=a.stats.HP&&({overgrow:'Grass',blaze:'Fire',torrent:'Water',swarm:'Bug'})[a.ability]===m.type)mods.push(BOOST);
- if(grounded(a)&&({grassy:'Grass',electric:'Electric',psychic:'Psychic'})[b.field.terrain]===m.type)mods.push(5325);
+ if(a.hp*3<=a.stats.HP&&LOW_HP_TYPES[a.ability]===m.type)mods.push(BOOST);
+ if(grounded(a)&&TERRAIN_TYPES[b.field.terrain]===m.type)mods.push(5325);
  if(b.field.terrain==='misty'&&grounded(d)&&m.type==='Dragon')mods.push(HALF);
  if(b.field.terrain==='grassy'&&grounded(d)&&['earthquake','bulldoze','magnitude'].includes(m.id))mods.push(HALF);
  if(a.help)mods.push(BOOST);
@@ -239,7 +243,7 @@ export function createDamageOracle({maxEntries=24000,keyMode='object',pressureMo
   if(item(a,'expertbelt')&&effectiveness>1)finalModifiers.push(4915);
   if(effectiveness>1&&ability(d,'filter','solidrock'))finalModifiers.push(3072);
   if(d.ability==='multiscale'&&d.hp===d.stats.HP||d.ability==='icescales'&&!physical)finalModifiers.push(HALF);
-  if(active(b,d.side).some(x=>x.id!==d.id&&x.ability==='friendguard'))finalModifiers.push(3072);
+  if(b.actors.some(x=>x.side===d.side&&live(x)&&x.id!==d.id&&x.ability==='friendguard'))finalModifiers.push(3072);
   if(b.field[d.side][physical?'physical':'special']&&!m.critical&&a.ability!=='infiltrator')finalModifiers.push(SCREEN);
   let input,key;
   if(keyMode==='compact'&&!compactReference){
