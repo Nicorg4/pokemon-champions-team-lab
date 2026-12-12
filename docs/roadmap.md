@@ -217,3 +217,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M35.1: exact pre-reveal context reuse for local candidate comparison, simultaneous plan identity, separate selected/raw held deltas and compatible optional review-preparation case limit. No engine changes. CI pending.
 
 - M35.2: 30-reveal full public matrix (hidden and supplied rival builds), locked common selection, exact-board modeled action availability and repeated-reveal/independent batch parity. See [competitive qualification](m35-competitive-qualification.md). CI pending.
+
+- M35.1–2 checkpoint: M35.1 255 JS / 153 Python and actual-catalog package PASS; latest M35.2 public PASS, full 30-reveal source matrix and clean package pending. Diagnostic reuse and modeled action legality NOT VERIFIED pending matrix. No scoring or promotion; missing current private files still block final acceptance. See [M35 checkpoint](m35-competitive-qualification.md#checkpoint).
