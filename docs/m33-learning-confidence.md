@@ -11,3 +11,7 @@ Selection: historical recommended Bring must be adopted and match today's candid
 Cold-start: exact current build context only; no cross-team/season/engine/knowledge transfer. Legacy audit remains structural; no legacy learning eligibility inferred. No schema or recommendation changes. Public synthetic tests and integration pending.
 
 Next: expose evidence in UI, explicit evidence sufficiency/coverage and chronological evaluation; private current backup and independent competitive calibration required before any ranking policy.
+
+## M33.2 — product integration
+
+Expose authenticated loopback read-only native/journal/learning-shadow through the existing workspace/route. Render a separate collapsed Learning / Confidence panel after saved preview, restored preview and saved reveal. Current request serial/session guard prevents stale UI results. Report errors are informational and do not gate decisions. Candidate Selection/Lead and exact Live plan Tactical evidence, truncation, cutoff provenance and no-confidence warning visible. No worker input, decision snapshot or schema change. Real source package gate checks cold-start across M23/M31, restore and Live; documentation included in source package. CI pending.

@@ -171,3 +171,5 @@ and [M26 verification](m26-validation.md) document the first packaged candidate.
 - M32.8 verified public checkpoint: cumulative same-run 30.09% lower Analyze mean vs M31.21 (14.34 to 10.03 s at two workers), complete six-run snapshot parity; four workers only 3.75% faster with greater CPU and sampled RSS, two retained as recommended. Public 248 JS / 132 Python, clean actual-catalog package and restart/replay PASS; Chromium M31 7.977 s once, not consistently <8 s. M32.7 profile reuse measured and retained. Final pinned repeats/private Engine52 historical validation still pending. See [M32.8 checkpoint](m31-tactical-parity.md). M33 and M34 pending; M23 default unchanged.
 
 - M33.1: native journal strict shadow evidence, exact candidate/plan attribution and cutoff-scoped observation quality; no ranking changes. See docs/m33-learning-confidence.md. Public validation pending.
+
+- M33.2: integrate strict shadow evidence into stored preview/resume/Live UI, no worker input or ranking change; clean-source Chromium validation pending.

@@ -18,7 +18,7 @@ MANIFEST='TRIAL-MANIFEST.json'
 MAX_FILE=8*1024*1024
 MAX_TOTAL=32*1024*1024
 APP={'index.html','style.css','app.js','builder.js','product-data.js','damage-tool.js','native-builder.js','speed-tool.js','native-decision.js','native-decision-worker.mjs','native-lead-worker.mjs','native-lead-pool.mjs','native-register.js','trial-sprite-resolver.js','trial-shell.js'}
-DOCS={'m15-native-catalog.md','m23-unified-candidate.md','m24-competitive-trial.md','m25-performance-and-preparation.md','m26-trial-01.md','m27-product-restoration.md','legacy-ui-reference.md','baseline.md','roadmap.md','m30-battle-lifecycle.md','m31-tactical-parity.md'}
+DOCS={'m15-native-catalog.md','m23-unified-candidate.md','m24-competitive-trial.md','m25-performance-and-preparation.md','m26-trial-01.md','m27-product-restoration.md','legacy-ui-reference.md','baseline.md','roadmap.md','m30-battle-lifecycle.md','m31-tactical-parity.md','m33-learning-confidence.md'}
 REQUIRED={'app/'+p for p in APP}|{'README.md','scripts/trial.py','scripts/trial_version.py','scripts/prepare_trial.py','scripts/check_showdown_catalog.mjs','scripts/showdown-source.mjs','src/knowledge/native-catalog.mjs','src/engine/native-decision.mjs'}
 def allowed(name):
     if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_./-]+',name):return False

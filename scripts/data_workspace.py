@@ -31,6 +31,7 @@ class DataWorkspace:
             self.native_journal_detail=journal.detail
             self.native_journal_evidence=journal.evidence
             self.native_journal_live_evidence=journal.live_evidence
+            self.native_learning_shadow=journal.learning_shadow
             self.native_opponent_observations=journal.opponent_observations
             self.native_register_get=journal.register_get
             self.native_register_save=journal.register_save
