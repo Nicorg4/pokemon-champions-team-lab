@@ -45,7 +45,9 @@ function renderDamage(r){
  const root=$('damage-output');root.replaceChildren();
  const top=element('div');top.className='top';top.append(element('strong',r.min+'–'+r.max+' HP · '+r.percent.min.toFixed(1)+'–'+r.percent.max.toFixed(1)+'% del HP máximo'),element('p',r.immune?'Inmunidad resuelta.':r.survivesGuaranteed?'Sobrevive garantizado al golpe bajo estos supuestos.':'El golpe puede causar KO.'));
  for(const k of r.ko)top.append(element('p','KO en hasta '+k.hits+' golpe(s) acertado(s): '+(k.probability*100).toFixed(2)+'%'));
- top.append(element('p','Rolls (85–100): '+r.rolls.join(' / ')));root.append(top);
+ const range=element('div');range.className='damage-range';range.setAttribute('role','img');range.setAttribute('aria-label','Rango de daño: '+r.percent.min.toFixed(1)+' a '+r.percent.max.toFixed(1)+' por ciento de HP máximo; el rango visual se limita a 100%.');
+ for(const [label,value] of [['Daño mínimo',r.percent.min],['Daño máximo',r.percent.max]]){const row=element('div');row.className='damage-range-row';const bar=element('progress');bar.max=100;bar.value=Math.max(0,Math.min(100,value));bar.setAttribute('aria-label',label+' '+value.toFixed(1)+'%');row.append(element('span',label),bar,element('strong',value.toFixed(1)+'%'));range.append(row);}
+ top.append(range,element('p','Rolls (85–100): '+r.rolls.join(' / ')));root.append(top);
  const details=element('details');details.append(element('summary','Desglose de cálculo'));
  for(const [k,v] of Object.entries(r.trace))details.append(element('p',k+': '+v));
  details.append(element('p','Sin precisión, curación, Sash, multihit, cambios de estado ni habilidades inferidas. KO acumulado supone golpes acertados independientes con el mismo estado. '+r.revision));

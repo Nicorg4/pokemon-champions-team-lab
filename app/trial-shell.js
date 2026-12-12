@@ -18,6 +18,7 @@ function showTrialView(view){
  if(view==='battle')syncTrialSteps();
  if(typeof registerRenderAll==='function')for(const s of new Set(registerMounts.values()))registerRenderAll(s);
  if(view==='stats'){syncTrialStatsView();loadTrialStats();}
+ if(view==='damage')syncTrialTool();
  if(view==='log')showTrialLogSource(trialShell.logSource);
  window.scrollTo(0,0);
 }
@@ -349,7 +350,9 @@ function initTrialShell(state){
  subnav.append(shellButton('trial-subview-briefing','Battle briefing',()=>trialSetBattleSubview('briefing')),shellButton('trial-subview-register','Quick T1 / Register',()=>trialSetBattleSubview('register')));
  recommendation.append(subnav,brief,register,shellButton('trial-back-preview','← Opponent preview',()=>showTrialStep(1)),
   shellButton('trial-new-match','Nueva partida',()=>{if(nativeDecisionBusy||nativeSaving)return;$('native-next-match').click();if(!nativeAnalysis)showTrialStep(1);},'trial-primary'));
- const history=shellNode('section','trial-native-log');history.append(element('h2','Log · partidas nativas'),shellNode('div','trial-log-filters',null,'fields'),shellNode('p','trial-log-status'),shellNode('div','trial-log-table',null,'table-scroll'),shellNode('div','trial-log-pages',null,'trial-pagination'),$('native-journal-history'));const logTabs=shellNode('nav','trial-log-sources',null,'trial-subnav');logTabs.setAttribute('aria-label','Historial');
+ const history=shellNode('section','trial-native-log');const quickLog=shellNode('nav','trial-log-quick',null,'trial-subnav');quickLog.setAttribute('aria-label','Filtrar sesiones por estado');
+ for(const [key,label] of [['','Todas'],['preview','Sin reveal'],['reveal','Feedback pendiente'],['feedback','Finalizadas']])quickLog.append(shellButton('trial-log-quick-'+(key||'all'),label,()=>{$('trial-log-phase').value=key;loadTrialLog(0);}));
+ history.append(element('h2','Log · partidas nativas'),quickLog,shellNode('div','trial-log-filters',null,'fields'),shellNode('p','trial-log-status'),shellNode('div','trial-log-table',null,'table-scroll'),shellNode('div','trial-log-pages',null,'trial-pagination'),$('native-journal-history'));const logTabs=shellNode('nav','trial-log-sources',null,'trial-subnav');logTabs.setAttribute('aria-label','Historial');
  logTabs.append(shellButton('trial-log-native','Native sessions',()=>showTrialLogSource('native')),shellButton('trial-log-legacy','Legacy backup',()=>showTrialLogSource('legacy')));views.log.append(logTabs,history,$('legacy-data'));
  $('trial-log-legacy').disabled=!state.backup;
  const recent=shellNode('details','trial-recent-sessions');recent.append(element('summary','Acceso rápido a sesiones recientes'));
@@ -377,9 +380,11 @@ function initTrialShell(state){
  spriteToggle.type='checkbox';spriteToggle.checked=trialRemoteSpritePreference();spriteToggle.onchange=()=>setTrialRemoteSprites(spriteToggle.checked);
  spriteLabel.prepend(spriteToggle);spriteLabel.classList.add('trial-sprite-toggle');settings.append(spriteLabel);
  views.settings.append(settings,$('data-export'));
- views.damage.append($('damage-tool'),$('speed-tool'));
+ const toolsNav=shellNode('nav','trial-tool-nav',null,'trial-subnav');toolsNav.setAttribute('aria-label','Calculadoras');
+ toolsNav.append(shellButton('trial-tool-damage','Damage',()=>setTrialTool('damage')),shellButton('trial-tool-speed','Speed tiers',()=>setTrialTool('speed')));
+ views.damage.append(toolsNav,$('damage-tool'),$('speed-tool'));
  main.append(main.querySelector('footer'));
- trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',battleMode:'briefing',dialog,dialogBody,edited:null,state,statsSerial:0,statsSource:'both',statsCategory:'overview',logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),cleanSource:null,spriteIds:new Set(),spriteManifestReady:false,remoteSprites:spriteToggle.checked};
+ trialShell={views,nav:buttons,steps,stepButtons,step:0,view:'battle',battleMode:'briefing',tool:'damage',dialog,dialogBody,edited:null,state,statsSerial:0,statsSource:'both',statsCategory:'overview',logSerial:0,logOffset:0,logSource:'native',legacyLoaded:false,teamOverview:[],source:null,cleanDraft:JSON.stringify(nativeDraft()),cleanSource:null,spriteIds:new Set(),spriteManifestReady:false,remoteSprites:spriteToggle.checked};
  $('native-members').addEventListener('change',refreshTrialCards);
  $('native-name').addEventListener('input',()=>setTrialSource(null,null));
  // The modal owns a temporary edit until Save changes. No battle input
@@ -409,6 +414,17 @@ function initTrialHistoryFilters(view){
   root.addEventListener('change',()=>loadTrialLog(0));
  }else root.addEventListener('change',()=>loadTrialStats());
 }
+function syncTrialTool(){
+ const s=trialShell;if(!s)return;
+ for(const key of ['damage','speed']){
+  $(key+'-tool').hidden=key!==s.tool;
+  $('trial-tool-'+key).setAttribute('aria-current',key===s.tool?'page':'false');
+ }
+}
+function setTrialTool(key){
+ if(!trialShell||!['damage','speed'].includes(key))return;
+ trialShell.tool=key;showTrialView('damage');syncTrialTool();
+}
 function trialFilters(view){
  return Object.fromEntries((view==='log'?['team','season','revision','phase','result','registerState']:['team','season','revision']).map(k=>[k,$('trial-'+view+'-'+k).value]));
 }
@@ -433,6 +449,7 @@ function refreshTrialLogAfterJournal(){
 async function loadTrialLog(offset){
  const s=trialShell,serial=++s.logSerial,root=$('trial-log-table'),status=$('trial-log-status'),pages=$('trial-log-pages');
  status.textContent='Consultando partidas…';root.replaceChildren();pages.replaceChildren();
+ for(const b of $('trial-log-quick').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.id==='trial-log-quick-'+($('trial-log-phase').value||'all')));
  try{
   const r=await api('trial/history',{offset,limit:25,...trialFilters('log')});
   if(serial!==s.logSerial)return;
@@ -442,12 +459,14 @@ async function loadTrialLog(offset){
   for(const name of ['Fecha / Season','Equipo / Motor','Rivales','Estado','Register','Resultado','S / L / T','Detalle'])tr.append(element('th',name));head.append(tr);table.append(head,body);
   for(const row of r.rows){
    const t=element('tr');
+   t.dataset.phase=row.phase;t.dataset.result=row.result;
    for(const value of [row.availableAt.slice(0,16).replace('T',' ')+' UTC / '+row.season,row.team+' · '+row.revision,row.rivals.join(' / '),trialLabels[row.phase],(registerLabels[row.registerState]??'Sin Register')+(row.registerRevision?' · r'+row.registerRevision+' · '+row.registerTurns+' T'+(row.actualSelectionConfirmed?' · selección confirmada':''):''),trialLabels[row.result],[row.selection,row.lead,row.turn].map(k=>trialLabels[k]??'—').join(' / ')])t.append(element('td',value));
-   const cell=element('td'),button=shellButton(null,'Ver',()=>{
+   const cell=element('td'),button=shellButton(null,row.phase==='preview'?'Ver / reanudar':row.phase==='reveal'?'Ver / feedback':'Ver',()=>{
     const select=$('native-history');if(!Array.from(select.options).some(o=>o.value===row.id))select.append(new Option(row.team+' · '+row.availableAt,row.id));
     select.value=row.id;$('native-review-session').click();$('native-review-result').scrollIntoView({block:'start'});
-   });cell.append(button);t.append(cell);body.append(t);
+   });button.setAttribute('aria-label',button.textContent+' · '+row.team+' · '+row.availableAt);cell.append(button);t.append(cell);body.append(t);
   }
+  if(!r.rows.length)root.append(element('p','No hay sesiones para estos filtros.'));
   root.append(table);
   const back=shellButton('trial-log-prev','← Anterior',()=>loadTrialLog(Math.max(0,offset-25))),next=shellButton('trial-log-next','Siguiente →',()=>loadTrialLog(r.nextOffset));
   back.disabled=offset===0;next.disabled=r.nextOffset===null;pages.append(back,next);

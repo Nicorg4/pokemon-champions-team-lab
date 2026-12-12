@@ -233,6 +233,8 @@ def main():
                         page.set_viewport_size({'width':1600,'height':900})
                         page.click('#trial-stats-source-both');page.click('#trial-stats-category-overview')
                         page.click('#trial-nav-damage');shot(page,'08-real-catalog-damage')
+                        page.click('#trial-tool-speed');expect(page.locator('#speed-tool')).to_be_visible()
+                        page.click('#trial-tool-damage');expect(page.locator('#damage-tool')).to_be_visible()
                         page.click('#trial-nav-settings');shot(page,'09-real-catalog-settings')
                     elif phase==3:
                         page.locator('#trial-team-library [data-source=saved]').first.click()

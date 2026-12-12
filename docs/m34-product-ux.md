@@ -13,3 +13,7 @@ Roster readiness now derives from the actual catalog audit, not simply the prese
 ## M34.4 — Stats workspace navigation
 
 Native and legacy remain separate source panels; choose either or both without combining denominators. Summary, Teams, Pokémon, Leads, Rivals/Matchups and Feedback filter already computed descriptive cards, preserving independent source filters. Explicit known W/L count; recent results accessible labels and original storage-order warning. No fake matchup prediction, no new data inferred. Responsive source/category controls. Browser tests switch categories/sources and preserve filters, mobile overflow. CI pending.
+
+## M34.5 — Log queue and separate calculators
+
+Native Log quick phase filters (all, preview awaiting reveal, reveal awaiting feedback, finalized) drive the existing server filters and retain other filter values. Pending action labels reflect actual session phase, not assumed execution. Empty list explicit. Damage/Speed separate subviews retain form inputs; builder-launched Speed now navigates into its previously hidden workspace, and damage selects its own subview. Damage range bars use existing computed percentages, visual capped at 100%, actual numeric percentages preserved; no changed damage or speed math. Browser tests switch controls, calculate and filter without modifying source data. CI pending.

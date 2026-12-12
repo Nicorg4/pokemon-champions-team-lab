@@ -41,6 +41,7 @@ $('native-prepare-speed').onclick=()=>{
   if(a===b)throw Error('Elegí dos slots distintos');
   const r=nativeKnowledge.prepareSpeed({attacker:d.members[a],defender:d.members[b],attackerMega:$('native-atk-mega').checked,defenderMega:$('native-def-mega').checked});
   loadSpeedScenario(r);root.textContent='Speed cargada desde las builds; modificadores y prioridad en estado neutral. El presupuesto descuenta los SP de las otras cinco estadísticas.';
+  if(typeof setTrialTool==='function'&&document.body.classList.contains('trial-shell'))setTrialTool('speed');
   $('speed-tool').scrollIntoView({block:'start'});
  }catch(e){root.textContent=e.message;}
 };

@@ -143,7 +143,7 @@ $('native-prepare').onclick=()=>{
   for(const [prefix,types] of [['attacker',r.input.attackerTypes],['defender',r.input.defenderTypes]]){damageNode(prefix+'1').value=types[0];damageNode(prefix+'2').value=types[1]||'';}
   loadBuildDamageContext(r);
   root.textContent=r.move+' · '+r.sourceTarget+' · '+r.warnings.join(' ')+' Revisá nature y presupuesto del benchmark antes de ejecutarlo.';
-  if(typeof showTrialView==='function'&&document.body.classList.contains('trial-shell'))showTrialView('damage');
+  if(typeof setTrialTool==='function'&&document.body.classList.contains('trial-shell'))setTrialTool('damage');
  $('damage-tool').scrollIntoView({block:'start'});
  }catch(e){root.textContent=e.message;}
 };
