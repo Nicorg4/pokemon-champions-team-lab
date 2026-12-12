@@ -1,0 +1,35 @@
+// Local-only generated source, no browser or private builds. Fixtures exercise
+// preserved mechanics, not a complete game-legal damage model.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+const path=process.argv[2];assert.ok(path,'Provide generated forward module');
+assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'),'024aeef50cfb05dec500c7da927feaae9676498a0f5362f24d003c873b8ca194');
+const {createForwardMechanics,createJointRisk}=await import(pathToFileURL(path).href);
+const norm=x=>String(x||'').toLowerCase();
+const tags=x=>x==='Choice Specs'?{tags:['choice-lock']}:null;
+const meta={name:'Fixture Hit',category:'Special',type:'Fire',target:'single',power:100};
+const other={name:'Fixture Coverage',category:'Special',type:'Water',target:'single',power:90};
+const common={canonicalOpponentId:norm,normalizePokemonName:norm,canonicalMoveName:x=>x,canonicalAbilityName:x=>x,canonicalItemName:x=>x,abilityKnowledge:()=>null,itemKnowledge:tags,rivalKnownItem:()=>'',rivalKnownAbility:()=>'',ownBattleAbility:m=>m.ability,damageMoveMeta:x=>typeof x==='object'?x:{name:x},hydratedOwnMove:x=>x,v3rMoveCapabilities:()=>[],tacticalMoveMultiplier:m=>m.type==='Fire'?.5:2};
+const f=createForwardMechanics(common);
+const mon={name:'Synthetic',item:'Focus Sash'},event={target:mon,prob:1,meanPct:120,minPct:120,maxPct:120,koChance:1};
+const sash=f.m51TargetProjection(mon,[event],'ours');assert.equal(sash.expectedHP,1);assert.equal(sash.faintChance,0);
+assert.ok(f.m51TargetProjection(mon,[event,event],'ours').faintChance>.9);
+const disguise={name:'Synthetic',ability:'Disguise'};assert.equal(f.m51TargetProjection(disguise,[{...event,target:disguise}],'ours').expectedHP,100);
+assert.deepEqual(f.m51StageDelta({kind:'damage',move:{name:'Close Combat'}}),{Atk:0,Def:-1,SpA:0,SpD:-1,Spe:0});
+assert.equal(f.m51StageDelta({kind:'setup',move:{name:'Dragon Dance'}}).Spe,1);
+const choice={name:'Synthetic',item:'Choice Specs',moves:[meta,other]};
+const board=[{name:'Opponent'}],actions=[{kind:'damage',mon:choice,move:meta,meta,target:board[0]}];
+const forward={own:[{mon:choice,faintChance:0}],opponents:[{target:board[0],faintChance:0}]};
+const friction=f.rr23ChoiceLockFriction(actions,{members:[choice]},board,forward);
+assert.equal(friction.penalty,6.75);assert.equal(friction.rows[0].bestValue,2);assert.equal(friction.rows[0].lockedValue,.5);
+assert.equal(f.rr23ChoiceLockFriction(actions,{members:[choice]},board,{...forward,own:[{mon:choice,faintChance:.9}]}).penalty,0);
+const seed={mon:{name:'Synthetic',ability:'Unburden',item:'Grassy Seed'},action:{mon:{item:'Grassy Seed'}}};
+assert.equal(f.rr23UnburdenActivation(seed,{terrain:'Grassy'}),true);assert.equal(f.rr23UnburdenActivation(seed,{terrain:'Psychic'}),false);
+const risk=createJointRisk({...common,adaptiveKnowledgeFor:()=>({signals:[]}),controlProfileForPair:()=>({sleepUsers:[],redirectionUsers:[]}),m4OpponentMechanics:()=>({}),m42OpponentCapabilityProfile:r=>({C:id=>id==='setup'&&r.name==='Setter'?1:0}),fakeOutLegalInto:()=>true,fakeOutSuccessProbability:()=>1,readPreviewRivals:()=>[],readSpeedSimulation:()=>({}),megaFormsForBase:()=>[],tacticalOwnSpeed:()=>({}),tacticalThreatRows:()=>[],rrActionDamageFloor:()=>({supported:true,koChance:1}),tacticalActsBefore:()=>1,tacticalMoveAccuracy:()=>1,moveKnowledge:()=>null});
+const setter={name:'Setter'},striker={name:'Striker'},ally={name:'Ally'};
+const line=[{kind:'fakeout',mon:ally,move:{name:'Fake Out'},target:setter},{kind:'damage',mon:choice,move:meta,target:striker}];
+assert.ok(risk.rr25JointTurnAdjustment(line,{},[setter,striker]).adjust>0);
+const passive=[{kind:'protect',mon:ally},{kind:'protect',mon:choice}];assert.ok(risk.rr25JointTurnAdjustment(passive,{},[setter,striker]).adjust<0);
+console.log('PASS: Sash, Disguise, stages, Choice Lock, Unburden, joint setup denial and passive window');

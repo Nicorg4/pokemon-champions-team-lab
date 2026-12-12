@@ -1,0 +1,55 @@
+name: Competitive Trial 0.1 package
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'app/**'
+      - 'src/**'
+      - 'scripts/**'
+      - 'docs/m26-trial-01.md'
+      - '.github/workflows/trial-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/package_trial.py build artifacts/team-lab-trial-0.1.0-rc.1.zip
+      - run: python scripts/package_trial.py verify artifacts/team-lab-trial-0.1.0-rc.1.zip --extract "$RUNNER_TEMP/team-lab-trial"
+      - run: python -m pip install playwright==1.51.0
+      # Full real fresh catalog preparation, with no private user input.
+      # The temporary CI environment executes pinned secondary source code.
+      - run: |
+          cd "$RUNNER_TEMP/team-lab-trial"
+          python scripts/prepare_trial.py --build-catalog --accept-upstream-risk --catalog-only
+          TRIAL_SOURCE_UI_CAPTURE="$RUNNER_TEMP/trial-source-ui" python scripts/check_trial_source_ui.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trial-source-control-screenshots
+          path: ${{ runner.temp }}/trial-source-ui/*.png
+          if-no-files-found: error
+          retention-days: 7
+      # Upload only the source ZIP and its checksum, never the generated
+      # catalog, upstream dependencies, test data, DBs or evidence packs.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: team-lab-trial-0.1.0-rc.1-source-only
+          path: |
+            artifacts/team-lab-trial-0.1.0-rc.1.zip
+            artifacts/team-lab-trial-0.1.0-rc.1.zip.sha256
+          if-no-files-found: error
+          retention-days: 7

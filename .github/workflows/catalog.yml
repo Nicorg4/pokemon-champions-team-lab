@@ -1,0 +1,77 @@
+name: Pinned upstream catalog
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'scripts/showdown-source.mjs'
+      - 'scripts/check_showdown_catalog.mjs'
+      - 'scripts/prepare_trial.py'
+      - 'scripts/trial.py'
+      - 'src/knowledge/native-catalog.mjs'
+      - 'src/domain/**'
+      - 'src/engine/native-*.mjs'
+      - 'scripts/check_native_decision_source.mjs'
+      - 'scripts/native-lead-*.mjs'
+      - 'scripts/check_native_mechanics_source.mjs'
+      - 'scripts/check_native_cold_start.mjs'
+      - 'scripts/check_unified_cold_start.mjs'
+      - 'scripts/check_candidate_reveal_matrix.mjs'
+      - 'scripts/compare_native_candidates.mjs'
+      - '.github/workflows/catalog.yml'
+  pull_request:
+    paths:
+      - 'scripts/showdown-source.mjs'
+      - 'scripts/check_showdown_catalog.mjs'
+      - 'scripts/prepare_trial.py'
+      - 'scripts/trial.py'
+      - 'src/knowledge/native-catalog.mjs'
+      - 'src/domain/**'
+      - 'src/engine/native-*.mjs'
+      - 'scripts/check_native_decision_source.mjs'
+      - 'scripts/native-lead-*.mjs'
+      - 'scripts/check_native_mechanics_source.mjs'
+      - 'scripts/check_native_cold_start.mjs'
+      - 'scripts/check_unified_cold_start.mjs'
+      - 'scripts/check_candidate_reveal_matrix.mjs'
+      - 'scripts/compare_native_candidates.mjs'
+      - '.github/workflows/catalog.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: smogon/pokemon-showdown
+          ref: dd7a835cdc34cc02cbbfbc5c2e5dd6e21179ed24
+          path: private/showdown-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --omit=dev --ignore-scripts
+        working-directory: private/showdown-source
+      - run: node build
+        working-directory: private/showdown-source
+      - run: node scripts/check_showdown_catalog.mjs private/showdown-source
+      - run: node scripts/check_native_decision_source.mjs private/showdown-source
+      - run: node scripts/check_native_mechanics_source.mjs private/showdown-source
+      - run: node scripts/check_native_cold_start.mjs private/showdown-source
+      - run: node scripts/check_unified_cold_start.mjs private/showdown-source
+      - run: |
+          node scripts/showdown-source.mjs catalog private/showdown-source private/catalog/showdown-md.json > private/catalog-compiler-report.json
+          cat private/catalog-compiler-report.json
+          sha=$(python3 -c 'import json; print(json.load(open("private/catalog-compiler-report.json"))["sha256"])')
+          python3 scripts/prepare_trial.py --catalog private/catalog/showdown-md.json --sha256 "$sha"
+          python3 scripts/trial.py check
+      - run: node scripts/check_candidate_reveal_matrix.mjs private/catalog/showdown-md.json
+        timeout-minutes: 5
