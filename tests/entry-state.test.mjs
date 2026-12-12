@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createEntryBoard,applyEntryEvent,canAct,canSwitch,targetable,resolveFoeTargets,damageStageInput,speedStageInput,STAGE_KEYS} from '../src/engine/entry-state.mjs';
+import {createEntryBoard,applyEntryEvent,applyOwnedEntryEvent,canAct,canSwitch,targetable,resolveFoeTargets,damageStageInput,speedStageInput,STAGE_KEYS} from '../src/engine/entry-state.mjs';
 const mon=(id,side,slot,speciesNumber,ability,stages={})=>({id,side,slot,speciesNumber,ability,stages});
 const fixture=()=>createEntryBoard([mon('host','ours',0,977,'Unaware'),mon('fish','ours',1,978,'Commander'),mon('foe','rival',0,1,'Other'),mon('foe2','rival',1,2,'Other')]);
 const apply=(b,...events)=>events.reduce(applyEntryEvent,b);
@@ -59,4 +59,36 @@ test('Commander can activate when the host enters later; Mega before host preven
  const a=createEntryBoard([mon('fish','ours',1,978,'Commander')]);
  const b=apply(a,{type:'activate',id:'fish'},{type:'commander-check'},{type:'enter',actor:mon('host','ours',0,977,'Other')},{type:'commander-check'});assert.equal(get(b,'host').stages.Spe,2);
  const c=apply(a,{type:'activate',id:'fish'},{type:'mega-ability',id:'fish',ability:'Special Order'},{type:'enter',actor:mon('host','ours',0,977,'Other')},{type:'commander-check'});assert.equal(get(c,'host').commanded,false);assert.equal(get(c,'fish').stages.SpA,1);
+});
+
+test('owned entry events match immutable events at every step without changing source actors',()=>{
+ const input=[mon('host','ours',0,977,'Unaware',{Atk:-2}),mon('fish','ours',1,978,'Commander'),mon('download','rival',0,474,'Download'),mon('slow','rival',1,486,'Slow Start')];
+ const source=structuredClone(input),owned=createEntryBoard(input);
+ let reference=createEntryBoard(input);
+ const events=[
+  {type:'activate',id:'host'},
+  {type:'activate',id:'fish'},
+  {type:'commander-check'},
+  {type:'activate',id:'download',defenses:{host:{Def:100,SpD:120}}},
+  {type:'activate',id:'slow'},
+  {type:'stages',id:'host',delta:{Atk:1,Def:-2}},
+  {type:'faint',id:'host'},
+  {type:'end-turn',turn:1},
+  {type:'mega-ability',id:'fish',ability:'Special Order'},
+  {type:'enter',actor:mon('copy','ours',0,973,'Costar')},
+  {type:'activate',id:'copy'},
+  {type:'commander-check'},
+  {type:'clear-stages',id:'copy'},
+  {type:'end-turn',turn:2}
+ ];
+ for(const event of events){
+  const before=structuredClone(reference),previous=reference;
+  reference=applyEntryEvent(previous,structuredClone(event));
+  assert.deepEqual(previous,before);
+  assert.equal(applyOwnedEntryEvent(owned,structuredClone(event)),owned);
+  assert.deepEqual(owned,reference);
+ }
+ assert.deepEqual(input,source);
+ assert.equal(get(owned,'slow').slowStartTurns,3);
+ assert.equal(get(owned,'fish').stages.SpA,1);
 });

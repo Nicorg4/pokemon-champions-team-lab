@@ -4,7 +4,7 @@
 import {eff} from '../domain/types.mjs';
 import {damageInput,resolvedDamageRolls} from '../domain/resolved-damage.mjs';
 import {fixedStat} from './entry-stat.mjs';
-import {createEntryBoard,applyEntryEvent,canAct as entryCanAct} from './entry-state.mjs';
+import {createEntryBoard,applyOwnedEntryEvent,canAct as entryCanAct} from './entry-state.mjs';
 import {moveCapability,WEATHER_ABILITIES,TERRAIN_ABILITIES,IMMUNE_ABILITIES,PRIORITY_BLOCKERS,BOOST_BLOCKERS,CHOICE_ITEMS,TYPE_ITEMS} from './native-capabilities.mjs';
 const ONE=4096,HALF=2048,BOOST=6144,DOUBLE=8192,QUARTER=1024,SCREEN=2732;
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
@@ -111,7 +111,7 @@ export function initializeBoard(own,rivals,ownMega=null,rivalMega=null,{ownReser
  if(reserveMode){b.turn=1;b.reserves=[...ownReserve.map(m=>makeActor(m,'ours',-1,true)),...rivalReserve.map(m=>makeActor(m,'rival',-1,true))];}
  // Reuse the M12 resolved entry-state contract; custom field and Intimidate
  // effects are applied in the same explicit speed-ordered activation sequence.
- let eb=createEntryBoard(b.actors.map(a=>({id:a.id,side:a.side,slot:a.slot,speciesNumber:a.num,formId:a.formId,ability:a.ability})));
+ const eb=createEntryBoard(b.actors.map(a=>({id:a.id,side:a.side,slot:a.slot,speciesNumber:a.num,formId:a.formId,ability:a.ability})));
  function sync(){
   for(const a of b.actors){
    const e=eb.actors.find(x=>x.id===a.id);
@@ -122,16 +122,16 @@ export function initializeBoard(own,rivals,ownMega=null,rivalMega=null,{ownReser
  function captureStages(){
   for(const a of b.actors){
    const e=eb.actors.find(x=>x.id===a.id),delta=Object.fromEntries(Object.keys(a.stages).map(k=>[k,a.stages[k]-e.stages[k]]));
-   if(Object.values(delta).some(Boolean))eb=applyEntryEvent(eb,{type:'stages',id:a.id,delta});
+   if(Object.values(delta).some(Boolean))applyOwnedEntryEvent(eb,{type:'stages',id:a.id,delta});
   }
  }
  function activation(a,mega){
   if(a.ability!==null){
    const defenses=Object.fromEntries(active(b,other(a.side)).map(d=>[d.id,{Def:fixedStat(d.stats.Def,d.stages.Def),SpD:fixedStat(d.stats.SpD,d.stages.SpD)}]));
-   eb=applyEntryEvent(eb,{type:mega?'mega-ability':'activate',id:a.id,ability:a.ability,defenses});
+   applyOwnedEntryEvent(eb,{type:mega?'mega-ability':'activate',id:a.id,ability:a.ability,defenses});
    sync();
    abilityEntry(b,a);captureStages();
-   eb=applyEntryEvent(eb,{type:'commander-check'});sync();
+   applyOwnedEntryEvent(eb,{type:'commander-check'});sync();
   }
  }
  const entryOrder=[...b.actors].sort((a,d)=>speed(b,d)-speed(b,a)||a.id.localeCompare(d.id,'en'));
@@ -158,7 +158,7 @@ function resetVolatiles(a){
   first:true,protect:false,priorProtect:false,taunt:false,redirect:null,help:false,choiceLock:null,flashFire:false,slowStartTurns:0};
 }
 function activateReplacement(b,a){
- let eb=createEntryBoard(b.actors.map(x=>({id:x.id,side:x.side,slot:x.slot,speciesNumber:x.num,formId:x.formId,ability:x.ability,stages:x.stages})));
+ const eb=createEntryBoard(b.actors.map(x=>({id:x.id,side:x.side,slot:x.slot,speciesNumber:x.num,formId:x.formId,ability:x.ability,stages:x.stages})));
  eb.turn=b.turn;
  for(const e of eb.actors){
   const x=find(b,e.id);e.fainted=x.hp<=0;e.activated=x.id!==a.id;e.swallowedBy=x.swallowedBy;e.commanded=!!x.commanded;
@@ -166,7 +166,7 @@ function activateReplacement(b,a){
  }
  if(a.ability!==null){
   const defenses=Object.fromEntries(active(b,other(a.side)).map(d=>[d.id,{Def:fixedStat(d.stats.Def,d.stages.Def),SpD:fixedStat(d.stats.SpD,d.stages.SpD)}]));
-  eb=applyEntryEvent(eb,{type:'activate',id:a.id,defenses});
+  applyOwnedEntryEvent(eb,{type:'activate',id:a.id,defenses});
  }
  for(const e of eb.actors){const x=find(b,e.id);x.stages=projectStages(e.stages);x.slowStartTurns=e.slowStartTurns;}
  abilityEntry(b,a);
@@ -176,7 +176,7 @@ function activateReplacement(b,a){
   a.consumed=true;adjust(b,a,{[b.field.terrain==='grassy'||b.field.terrain==='electric'?'Def':'SpD']:1},a);
  }
  for(const e of eb.actors){const x=find(b,e.id);Object.assign(e.stages,x.stages);}
- eb=applyEntryEvent(eb,{type:'commander-check'});
+ applyOwnedEntryEvent(eb,{type:'commander-check'});
  for(const e of eb.actors){const x=find(b,e.id);x.stages=projectStages(e.stages);x.swallowedBy=e.swallowedBy;x.commanded=e.commanded;x.blocked=e.actionBlockedTurn===b.turn;}
 }
 function replaceActor(b,a,replacement,{forced=false,pivot=false}={}){

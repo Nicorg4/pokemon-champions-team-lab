@@ -73,6 +73,13 @@ function commanderCheck(b){
 // volatiles, residual damage, forced switches, or the complete move engine.
 export function applyEntryEvent(board,event){
  const b={turn:board.turn,actors:board.actors.map(a=>({...a,stages:{...a.stages}})),events:board.events.map(e=>({...e,...(e.delta?{delta:{...e.delta}}:{}),...(e.stages?{stages:{...e.stages}}:{})}))};
+ return applyOwnedEntryEvent(b,event);
+}
+// Fast path for an explicitly exclusive board, just created by the caller.
+// Do not use on externally shared or persisted state. On failure discard it;
+// unlike applyEntryEvent, this function does not promise rollback on throw.
+// Both APIs use the same event implementation and validations.
+export function applyOwnedEntryEvent(b,event){
  if(event.type==='commander-check'){commanderCheck(b);return b;}
  if(event.type==='end-turn'){
   if(event.turn!==b.turn)throw Error('Turn mismatch');
