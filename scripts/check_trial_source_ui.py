@@ -253,6 +253,9 @@ def main():
                         shot(page,'11-integrated-live')
                         page.click('#native-save-reveal')
                         expect(page.locator('#native-feedback-status')).to_contain_text('Reveal registrado')
+                        expect(page.locator('#trial-register-view')).to_be_visible()
+                        page.click('#trial-subview-briefing')
+                        expect(page.locator('#trial-briefing-view')).to_be_visible()
                         with page.expect_download() as ev:page.click('#native-export-analysis')
                         integrated_live=json.loads(Path(ev.value.path()).read_text())
                         assert integrated_live['preview']==integrated_saved['preview']
